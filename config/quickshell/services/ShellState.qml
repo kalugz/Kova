@@ -15,6 +15,7 @@ QtObject {
     property bool clipboardOpen: false
     property bool powerMenuOpen: false
     property bool cheatSheetOpen: false
+    property bool aboutOpen: false
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
     property real centerPillWidth: 224
@@ -49,6 +50,7 @@ QtObject {
         clipboardOpen = false;
         powerMenuOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
         if (controlCenterOpen && controlCenterTab === tabIdx) {
             closeControlCenterSmooth();
@@ -75,6 +77,7 @@ QtObject {
         clipboardOpen = false;
         powerMenuOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
         wallpaperPickerOpen = !wallpaperPickerOpen;
         if (wallpaperPickerOpen) {
@@ -89,6 +92,7 @@ QtObject {
         clipboardOpen = false;
         powerMenuOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
         launcherOpen = !launcherOpen;
     }
@@ -100,6 +104,7 @@ QtObject {
         launcherOpen = false;
         clipboardOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
         powerMenuOpen = !powerMenuOpen;
     }
@@ -111,8 +116,21 @@ QtObject {
         launcherOpen = false;
         clipboardOpen = false;
         powerMenuOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
         cheatSheetOpen = !cheatSheetOpen;
+    }
+
+    function toggleAbout() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        wallpaperPickerOpen = false;
+        launcherOpen = false;
+        clipboardOpen = false;
+        powerMenuOpen = false;
+        cheatSheetOpen = false;
+        closeMediaSmooth();
+        aboutOpen = !aboutOpen;
     }
 
     function toggleMediaPopup() {
@@ -123,6 +141,7 @@ QtObject {
         clipboardOpen = false;
         powerMenuOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         if (!mediaPopupOpen) {
             mediaCloseTimer.stop();
             mediaPopupVisible = true;
@@ -145,6 +164,7 @@ QtObject {
         clipboardOpen = false;
         powerMenuOpen = false;
         cheatSheetOpen = false;
+        aboutOpen = false;
         closeMediaSmooth();
     }
 

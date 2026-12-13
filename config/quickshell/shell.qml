@@ -55,6 +55,10 @@ ShellRoot {
             ShellState.toggleCheatSheet();
         }
 
+        function toggleAbout(): void {
+            ShellState.toggleAbout();
+        }
+
         function toggleLang(): void {
             ShellState.toggleLang();
         }
@@ -153,6 +157,19 @@ ShellRoot {
             required property var modelData
             active: ShellState.cheatSheetOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
             sourceComponent: CheatSheet {
+                screen: modelData
+            }
+        }
+    }
+
+    // Popup "About This System" (PPM w logo Arch lub SUPER + I)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.aboutOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: AboutPopup {
                 screen: modelData
             }
         }

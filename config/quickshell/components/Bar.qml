@@ -71,8 +71,13 @@ PanelWindow {
 
                 MouseArea {
                     anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            ShellState.toggleAbout();
+                            return;
+                        }
                         parent.secretClicks += 1;
                         secretReset.restart();
                         if (parent.secretClicks >= 3) {

@@ -113,7 +113,12 @@ Singleton {
             kbMouseWin: "Drag / resize window with mouse",
 
             // Misc
-            dockEmpty: "Dock"
+            dockEmpty: "Dock",
+            aboutTitle: "About This System",
+            aboutQuote: "Linux is the open-source operating system kernel first created by Linus Torvalds in 1991. Paired with Arch Linux, Hyprland (Lua), and Quickshell, it powers Vitrum.",
+            aboutCopy: "Copy specs",
+            aboutCopied: "Copied!",
+            kbAbout: "About This System (or RMB on Arch logo)"
         },
         pl: {
             tabPanel: "Panel",
@@ -212,7 +217,12 @@ Singleton {
             kbScratch: "Scratchpad (+ Alt przenosi okno)",
             kbMouseWin: "Przesuwanie / zmiana rozmiaru okna",
 
-            dockEmpty: "Dock"
+            dockEmpty: "Dock",
+            aboutTitle: "O tym systemie",
+            aboutQuote: "Linux to otwartoźródłowe jądro systemu operacyjnego stworzone przez Linusa Torvaldsa w 1991 roku. W połączeniu z Arch Linux, Hyprland (Lua) i Quickshell napędza Vitrum.",
+            aboutCopy: "Kopiuj info",
+            aboutCopied: "Skopiowano!",
+            kbAbout: "O tym systemie (lub PPM w logo Arch)"
         }
     })
 

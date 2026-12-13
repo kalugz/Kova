@@ -20,6 +20,7 @@ hl.bind(mainMod .. " + SHIFT + N",   hl.dsp.exec_cmd("qs ipc call shell toggleNo
 hl.bind(mainMod .. " + SHIFT + V",   hl.dsp.exec_cmd("qs ipc call shell toggleClipboard"))
 hl.bind(mainMod .. " + Escape",            hl.dsp.exec_cmd("qs ipc call shell togglePowerMenu"))
 hl.bind(mainMod .. " + slash",             hl.dsp.exec_cmd("qs ipc call shell toggleCheatSheet"))
+hl.bind(mainMod .. " + I",                 hl.dsp.exec_cmd("qs ipc call shell toggleAbout"))
 -- Secret language switcher (EN <-> PL)
 hl.bind(mainMod .. " + CTRL + ALT + L",    hl.dsp.exec_cmd("qs ipc call shell toggleLang"))
 hl.bind(mainMod .. " + A",           hl.dsp.exec_cmd("qs ipc call shell toggleMediaPopup"))
