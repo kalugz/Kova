@@ -8,6 +8,7 @@
 ![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
 ![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
 ![Arch Linux](https://img.shields.io/badge/Arch%20Linux-extra%20only-1793d1?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-f9e2af?style=for-the-badge)
 
 <br />
 
@@ -27,9 +28,13 @@
 | :---: | :---: |
 | ![Calendar & Weather](screenshots/desktop5.png) | ![App Launcher](screenshots/desktop3.png) |
 
-| Auto-Hide Liquid Glass Dock | Clean Desktop & Floating Bar |
+| 3D Wallpaper Carousel (Serpantinum Style) | Auto-Hide Liquid Glass Dock |
 | :---: | :---: |
-| ![Liquid Glass Dock](screenshots/desktop4.png) | ![Clean Desktop](screenshots/desktop.png) |
+| ![3D Wallpaper Carousel](screenshots/desktop8.png) | ![Liquid Glass Dock](screenshots/desktop4.png) |
+
+| Clean Desktop & Floating Bar |
+| :---: |
+| ![Clean Desktop](screenshots/desktop.png) |
 
 ---
 
@@ -43,7 +48,7 @@
   * **3D Wallpaper Carousel (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` perspective carousel powered by `awww` + live `matugen` recoloring.
   * **App Launcher (`SUPER + R`):** Spotlight-style launcher with built-in calculator (`=`) and shell runner (`>`).
   * **Auto-Hide Liquid Glass Dock:** Bottom-edge hover dock with macOS magnification and live running indicators.
-  * **Native Notification Daemon, PipeWire OSD, Power Menu (`SUPER + Esc`), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
+  * **Native Notification Daemon, PipeWire OSD, Power Menu (`SUPER + Esc`), About This System (`SUPER + I` / RMB on Arch logo), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
 * **Full Matugen v4 Color Pipeline:** One wallpaper dynamically recolors **Hyprland, Hyprlock, Quickshell, Kitty, Neovim (`lazy.nvim` + `alpha-nvim` + `lualine`), Cava, btop, GTK3/4, Qt6 (`qt6ct`), and Firefox (`userChrome.css`)** live.
 * **Shell & Terminal:** Zsh + Starship pill prompt + Fastfetch (`arch_small`) synced to Matugen ANSI colors.
 
@@ -74,6 +79,7 @@ chsh -s /usr/bin/zsh
 | `SUPER + Shift + N` | Notification Center (history + DND) |
 | `SUPER + Shift + V` | Clipboard Manager (text + image previews) |
 | `SUPER + Escape` | Power Menu (`L` / `S` / `E` / `R` / `P`) |
+| `SUPER + I` | About This System (or right-click Arch logo) |
 | `SUPER + /` | Searchable Keybinds Cheat Sheet |
 | `SUPER + F1` / `F2` | Game Mode / Liquid Glass ↔ Frosted Blur |
 | `SUPER + Shift + T` | Toggle Dark ↔ Light mode |
@@ -85,6 +91,15 @@ chsh -s /usr/bin/zsh
 
 ---
 
+## Customization
+
+* **Wallpapers:** Drop your images (`.png`, `.jpg`, `.webp`) into `~/Pictures/Wallpapers` — they appear automatically in the 3D carousel (`SUPER + W`).
+* **Weather location:** Edit `city`, `latitude`, and `longitude` at the top of `config/quickshell/services/WeatherService.qml` (uses Open-Meteo, no API key needed).
+* **Pinned Dock apps:** Edit the `pinnedApps` array in `config/quickshell/components/Dock.qml`.
+* **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` is loaded automatically on start and reload.
+
+---
+
 ## Syncing Local Changes
 
 Whenever you tweak files in `~/.config`, sync and push with:
@@ -93,3 +108,9 @@ Whenever you tweak files in `~/.config`, sync and push with:
 ~/Vitrum/sync-from-system.sh
 cd ~/Vitrum && git add -A && git commit -m "Update configs" && git push
 ```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
