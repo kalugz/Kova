@@ -1,4 +1,4 @@
-# Hyprland (Lua) + Quickshell — Material You & Liquid Glass Dotfiles
+# Vitrum
 
 A modern, cohesive Arch Linux Wayland desktop built around **Hyprland 0.57+ native Lua configuration**, **Quickshell (QtQuick/QML)**, and **Matugen v4** dynamic Material You theming — combining **Hyprland's native Acrylic Liquid Glass optical refraction** with a one-click toggle to classic **Frosted Kawase Blur**.
 
@@ -25,8 +25,8 @@ A modern, cohesive Arch Linux Wayland desktop built around **Hyprland 0.57+ nati
 Everything uses the official Arch `extra` repository — no AUR helper required.
 
 ```bash
-git clone <your-repo-url> ~/dotfiles
-cd ~/dotfiles
+git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
+cd ~/Vitrum
 chmod +x install.sh
 ./install.sh
 chsh -s /usr/bin/zsh
@@ -61,6 +61,6 @@ chsh -s /usr/bin/zsh
 Whenever you tweak files in `~/.config`, run:
 
 ```bash
-~/dotfiles/sync-from-system.sh
-cd ~/dotfiles && git add -A && git commit -m "Update dotfiles"
+~/Vitrum/sync-from-system.sh
+cd ~/Vitrum && git add -A && git commit -m "Update configs" && git push
 ```
