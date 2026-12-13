@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_FILE="$HOME/.config/quickshell/state.json"
+WALLPAPER=""
+MODE=""
+SCHEME=""
+
+# Odczyt aktualnego stanu z state.json jako wartości domyślne
+if [[ -f "$STATE_FILE" ]]; then
+    DEFAULT_WALL="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('wallpaper', ''))" 2>/dev/null || true)"
+    DEFAULT_MODE="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('mode', 'dark'))" 2>/dev/null || echo dark)"
+    DEFAULT_SCHEME="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('scheme', 'scheme-tonal-spot'))" 2>/dev/null || echo scheme-tonal-spot)"
+else
+    DEFAULT_WALL="/usr/share/hypr/wall0.png"
+    DEFAULT_MODE="dark"
+    DEFAULT_SCHEME="scheme-tonal-spot"
+fi
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --wallpaper|-w) WALLPAPER="$2"; shift 2 ;;
+        --mode|-m)      MODE="$2"; shift 2 ;;
+        --scheme|-s)    SCHEME="$2"; shift 2 ;;
+        *)
+            if [[ -z "$WALLPAPER" && -f "$1" ]]; then
+                WALLPAPER="$1"
+            fi
+            shift
+            ;;
+    esac
+done
+
+WALLPAPER="${WALLPAPER:-$DEFAULT_WALL}"
+MODE="${MODE:-$DEFAULT_MODE}"
+SCHEME="${SCHEME:-$DEFAULT_SCHEME}"
+
+if [[ ! -f "$WALLPAPER" ]]; then
+    echo "Błąd: nie znaleziono pliku tapety: $WALLPAPER" >&2
+    exit 1
+fi
+
+# 1. Ustawienie tapety z płynnym przejściem (awww)
+if command -v awww >/dev/null 2>&1; then
+    awww query >/dev/null 2>&1 || (awww-daemon >/dev/null 2>&1 & sleep 0.3)
+    awww img "$WALLPAPER" \
+        --transition-type grow \
+        --transition-pos 0.5,0.5 \
+        --transition-fps 60 \
+        --transition-duration 0.85
+fi
+
+# 2. Wygenerowanie palety Material You dla całego systemu (Matugen v4)
+if command -v matugen >/dev/null 2>&1; then
+    matugen image "$WALLPAPER" \
+        --mode "$MODE" \
+        --type "$SCHEME" \
+        --source-color-index 0
+else
+    echo "Uwaga: matugen nie jest jeszcze zainstalowany. Zainstaluj go poleceniem: sudo pacman -S matugen" >&2
+fi
+
+# 3. Synchronizacja trybu Dark/Light dla GTK/portali oraz przeładowanie Neovim
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
+    gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
+fi
+pkill -SIGUSR1 nvim 2>/dev/null || true
+
+# 4. Zapis aktualnego stanu w state.json (dla spójności przy uruchomieniu z terminala)
+if [[ -f "$STATE_FILE" ]]; then
+    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" <<'PY'
+import json, sys
+path, wall, mode, scheme = sys.argv[1:5]
+with open(path, "r") as f:
+    data = json.load(f)
+data["wallpaper"] = wall
+data["mode"] = mode
+data["scheme"] = scheme
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+PY
+fi

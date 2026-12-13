@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+THUMB_DIR = "/tmp/qs-cliphist-thumbs"
+IMG_RE = re.compile(r"^\[\[ binary data .* (png|jpe?g|webp|bmp|gif) .* \]\]$", re.IGNORECASE)
+
+
+def cmd_list():
+    os.makedirs(THUMB_DIR, exist_ok=True)
+    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
+    if res.returncode != 0:
+        print("[]")
+        return
+
+    items = []
+    for line in res.stdout.splitlines()[:60]:
+        if "\t" not in line:
+            continue
+        cid, preview = line.split("\t", 1)
+        m = IMG_RE.match(preview.strip())
+        is_img = bool(m)
+        img_path = ""
+        if is_img:
+            ext = m.group(1).lower()
+            img_path = os.path.join(THUMB_DIR, f"{cid}.{ext}")
+            if not os.path.exists(img_path):
+                dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+                if dec.returncode == 0 and dec.stdout:
+                    with open(img_path, "wb") as f:
+                        f.write(dec.stdout)
+                else:
+                    img_path = ""
+        items.append({
+            "id": cid,
+            "raw": line,
+            "preview": preview.strip(),
+            "isImage": is_img,
+            "imagePath": img_path,
+        })
+    print(json.dumps(items, ensure_ascii=False))
+
+
+def cmd_copy(cid):
+    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if dec.returncode == 0:
+        subprocess.run(["wl-copy"], input=dec.stdout)
+
+
+def cmd_delete(cid):
+    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
+    if res.returncode == 0:
+        for line in res.stdout.splitlines():
+            if line.startswith(cid + "\t"):
+                subprocess.run(["cliphist", "delete"], input=(line + "\n").encode())
+                break
+    if os.path.isdir(THUMB_DIR):
+        for fn in os.listdir(THUMB_DIR):
+            if fn.startswith(cid + "."):
+                try:
+                    os.remove(os.path.join(THUMB_DIR, fn))
+                except OSError:
+                    pass
+
+
+def cmd_wipe():
+    subprocess.run(["cliphist", "wipe"], capture_output=True)
+    shutil.rmtree(THUMB_DIR, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] == "list":
+        cmd_list()
+    elif sys.argv[1] == "copy" and len(sys.argv) >= 3:
+        cmd_copy(sys.argv[2])
+    elif sys.argv[1] == "delete" and len(sys.argv) >= 3:
+        cmd_delete(sys.argv[2])
+    elif sys.argv[1] == "wipe":
+        cmd_wipe()

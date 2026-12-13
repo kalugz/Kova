@@ -1,0 +1,53 @@
+[config]
+# Wymagane w Matugen v4 przy uruchamianiu ze skryptów / bez terminala
+source_color_index = 0
+
+# Tapetą zarządza skrypt ~/.local/bin/rice-theme przez awww
+
+[templates.hyprland]
+input_path  = '/home/kalugz/.config/matugen/templates/hyprland-colors.lua'
+output_path = '/home/kalugz/.config/hypr/colors.lua'
+post_hook   = 'hyprctl reload || true'
+
+[templates.hyprlock]
+input_path  = '/home/kalugz/.config/matugen/templates/hyprlock-colors.conf'
+output_path = '/home/kalugz/.config/hypr/hyprlock-colors.conf'
+
+[templates.quickshell]
+input_path  = '/home/kalugz/.config/matugen/templates/quickshell-colors.json'
+output_path = '/home/kalugz/.config/quickshell/colors.json'
+
+[templates.kitty]
+input_path  = '/home/kalugz/.config/matugen/templates/kitty-colors.conf'
+output_path = '/home/kalugz/.config/kitty/colors.conf'
+post_hook   = 'pkill -SIGUSR1 kitty || true'
+
+[templates.nvim]
+input_path  = '/home/kalugz/.config/matugen/templates/nvim-colors.lua'
+output_path = '/home/kalugz/.config/nvim/lua/matugen_colors.lua'
+
+[templates.gtk3]
+input_path  = '/home/kalugz/.config/matugen/templates/gtk-colors.css'
+output_path = '/home/kalugz/.config/gtk-3.0/colors.css'
+
+[templates.gtk4]
+input_path  = '/home/kalugz/.config/matugen/templates/gtk-colors.css'
+output_path = '/home/kalugz/.config/gtk-4.0/colors.css'
+
+[templates.firefox]
+input_path  = '/home/kalugz/.config/matugen/templates/firefox-colors.css'
+output_path = '/home/kalugz/.config/matugen/generated/firefox-colors.css'
+
+[templates.cava]
+input_path  = '/home/kalugz/.config/matugen/templates/cava-config'
+output_path = '/home/kalugz/.config/cava/config'
+post_hook   = 'pkill -SIGUSR1 cava || true'
+
+[templates.btop]
+input_path  = '/home/kalugz/.config/matugen/templates/btop.theme'
+output_path = '/home/kalugz/.config/btop/themes/matugen.theme'
+post_hook   = 'pkill -SIGUSR2 btop || true'
+
+[templates.qt6ct]
+input_path  = '/home/kalugz/.config/matugen/templates/qt6ct-colors.conf'
+output_path = '/home/kalugz/.config/qt6ct/colors/matugen.conf'

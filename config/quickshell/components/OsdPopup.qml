@@ -1,0 +1,118 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import "../services"
+
+PanelWindow {
+    id: osd
+
+    // Pływająca kapsuła OSD u dołu ekranu — nigdy nie zabiera focusu klawiatury!
+    WlrLayershell.namespace: "quickshell-glass-osd"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+
+    anchors {
+        bottom: true
+    }
+
+    margins {
+        bottom: 48
+    }
+
+    implicitWidth: 288
+    implicitHeight: 74
+    color: "transparent"
+
+    readonly property bool isMic: AudioService.osdKind === "mic"
+    readonly property bool isMuted: isMic ? AudioService.micMuted : AudioService.muted
+    readonly property real level: isMic ? AudioService.micVolume : AudioService.volume
+    readonly property string icon: isMic ? AudioService.micIcon : AudioService.volumeIcon
+
+    property bool shown: false
+    Component.onCompleted: Qt.callLater(() => { shown = AudioService.osdOpen; })
+
+    Connections {
+        target: AudioService
+        function onOsdOpenChanged() {
+            osd.shown = AudioService.osdOpen;
+        }
+    }
+
+    GlassPill {
+        id: pill
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: shown ? 10 : -8
+        width: 268
+        height: 54
+        cornerRadius: 27
+
+        opacity: shown ? 1.0 : 0.0
+        scale: shown ? 1.0 : 0.90
+
+        Behavior on anchors.bottomMargin {
+            NumberAnimation {
+                duration: osd.shown ? 280 : 190
+                easing.type: osd.shown ? Easing.OutBack : Easing.InCubic
+                easing.overshoot: 0.9
+            }
+        }
+        Behavior on opacity { NumberAnimation { duration: osd.shown ? 180 : 160 } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: osd.shown ? 280 : 180
+                easing.type: osd.shown ? Easing.OutBack : Easing.InCubic
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            spacing: 14
+
+            Text {
+                text: osd.icon
+                font.family: Theme.fontIcon
+                font.pixelSize: 20
+                color: osd.isMuted ? Theme.errorColor : Theme.primary
+            }
+
+            // Pasek poziomu w kolorach Material You
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 8
+                radius: 4
+                color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.24)
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * (osd.isMuted ? 0.0 : Math.min(1.0, osd.level))
+                    radius: 4
+
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: osd.isMuted ? Theme.errorColor : Theme.primary }
+                        GradientStop { position: 1.0; color: osd.isMuted ? Theme.errorColor : Theme.tertiary }
+                    }
+
+                    Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                }
+            }
+
+            Text {
+                Layout.preferredWidth: 40
+                horizontalAlignment: Text.AlignRight
+                text: osd.isMuted ? "MUTE" : (Math.round(osd.level * 100) + "%")
+                font.family: Theme.fontMono
+                font.pixelSize: 12
+                font.bold: true
+                color: osd.isMuted ? Theme.errorColor : Theme.fgSurface
+            }
+        }
+    }
+}

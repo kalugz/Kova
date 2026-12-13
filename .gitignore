@@ -1,0 +1,6 @@
+.DS_Store
+*.bak
+*.log
+config/matugen/generated/
+config/btop/themes/matugen.theme
+config/qt6ct/colors/matugen.conf

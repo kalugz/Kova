@@ -1,0 +1,739 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Services.SystemTray
+import "../services"
+
+PanelWindow {
+    id: barWindow
+
+    WlrLayershell.namespace: "quickshell-glass-bar"
+
+    anchors {
+        top: true
+        left: true
+        right: true
+    }
+
+    margins {
+        top: 10
+        left: 14
+        right: 14
+    }
+
+    implicitHeight: 42
+    color: "transparent"
+
+    readonly property bool isThisScreenActive: ShellState.activeScreen === "" || (screen && ShellState.activeScreen === screen.name)
+    readonly property bool hideCenterForIsland: ShellState.mediaPopupVisible && isThisScreenActive
+    readonly property bool hideRightForControl: ShellState.controlCenterVisible && isThisScreenActive
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+    }
+
+    Item {
+        anchors.fill: parent
+
+        // LEWA STRONA: Przycisk Launchera (Arch) + Obszary robocze
+        RowLayout {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            spacing: 10
+
+            // Przycisk App Launchera (sekret: potrójny szybki klik przełącza język EN <-> PL!)
+            GlassPill {
+                Layout.fillHeight: true
+                implicitWidth: 42
+                cornerRadius: 21
+                interactive: true
+                active: ShellState.launcherOpen
+
+                property int secretClicks: 0
+                Timer {
+                    id: secretReset
+                    interval: 750
+                    repeat: false
+                    onTriggered: parent.secretClicks = 0
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰣇"
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 17
+                    color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        parent.secretClicks += 1;
+                        secretReset.restart();
+                        if (parent.secretClicks >= 3) {
+                            parent.secretClicks = 0;
+                            secretReset.stop();
+                            ShellState.closeAll();
+                            ShellState.toggleLang();
+                        } else {
+                            ShellState.toggleLauncher();
+                        }
+                    }
+                }
+            }
+
+            // Obszary robocze Hyprland (Material You pills)
+            GlassPill {
+                Layout.fillHeight: true
+                implicitWidth: wsRow.implicitWidth + 18
+                cornerRadius: 21
+
+                RowLayout {
+                    id: wsRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Repeater {
+                        model: 6
+
+                        Rectangle {
+                            required property int index
+                            readonly property int wsId: index + 1
+                            readonly property bool isActive: Hyprland.focusedMonitor?.activeWorkspace?.id === wsId
+                            readonly property bool isOccupied: {
+                                const list = Hyprland.workspaces.values;
+                                for (let i = 0; i < list.length; i++) {
+                                    if (list[i].id === wsId) return true;
+                                }
+                                return false;
+                            }
+
+                            implicitWidth: isActive ? 30 : 22
+                            implicitHeight: 22
+                            radius: 11
+
+                            color: isActive
+                                ? Theme.primary
+                                : (isOccupied
+                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                                    : "transparent")
+
+                            Behavior on implicitWidth { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                            Behavior on color { ColorAnimation { duration: 200 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: parent.wsId
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.bold: parent.isActive
+                                color: parent.isActive
+                                    ? Theme.fgPrimary
+                                    : (parent.isOccupied ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant)
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Hyprland.dispatch("workspace " + parent.wsId)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Statystyki systemu: CPU · RAM · Temp (klik odpala btop w Kitty!)
+            GlassPill {
+                Layout.fillHeight: true
+                implicitWidth: statsRow.implicitWidth + 20
+                cornerRadius: 21
+                interactive: true
+
+                RowLayout {
+                    id: statsRow
+                    anchors.centerIn: parent
+                    spacing: 9
+
+                    RowLayout {
+                        spacing: 4
+                        Text {
+                            text: "󰻠"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.primary
+                        }
+                        Text {
+                            text: SystemStatsService.cpuPercent + "%"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.fgSurface
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 4
+                        Text {
+                            text: "󰍛"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.tertiary
+                        }
+                        Text {
+                            text: SystemStatsService.ramPercent + "%"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.fgSurface
+                        }
+                    }
+
+                    RowLayout {
+                        visible: SystemStatsService.cpuTemp > 0
+                        spacing: 3
+                        Text {
+                            text: "󰔏"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.secondary
+                        }
+                        Text {
+                            text: SystemStatsService.cpuTemp + "°"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.fgSurface
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: SystemStatsService.openBtop()
+                }
+            }
+        }
+
+        // ŚRODKOWA DYNAMIC ISLAND — idealnie wyśrodkowana na ekranie!
+        // Gdy rozwinięta (MediaPopup), chowa się płynnie bo MediaPopup powiększa się z dokładnie tego miejsca.
+        GlassPill {
+            id: dynamicIsland
+            anchors.centerIn: parent
+            height: parent.height
+            implicitWidth: Math.min(centerRow.implicitWidth + 24, MediaService.hasPlayer ? 560 : 420)
+            width: implicitWidth
+            cornerRadius: 21
+            interactive: true
+            visible: !barWindow.hideCenterForIsland
+
+            onWidthChanged: {
+                if (width > 60 && barWindow.isThisScreenActive) {
+                    ShellState.centerPillWidth = width;
+                }
+            }
+
+            Behavior on implicitWidth { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.toggleMediaPopup()
+            }
+
+            RowLayout {
+                id: centerRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                // Zegar
+                Text {
+                    text: Qt.formatDateTime(clock.date, "HH:mm")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Theme.primary
+                }
+
+                // Tryb spoczynkowy (gdy nic nie gra)
+                Rectangle {
+                    visible: !MediaService.hasPlayer
+                    width: 4
+                    height: 4
+                    radius: 2
+                    color: Theme.outline
+                }
+
+                Text {
+                    visible: !MediaService.hasPlayer
+                    text: Qt.formatDateTime(clock.date, "ddd, dd MMM")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 13
+                    color: Theme.fgSurfaceVariant
+                }
+
+                Rectangle {
+                    visible: !MediaService.hasPlayer && windowTitle.text.length > 0
+                    width: 1
+                    height: 14
+                    color: Theme.glassBorder
+                }
+
+                Text {
+                    id: windowTitle
+                    visible: !MediaService.hasPlayer
+                    Layout.maximumWidth: 200
+                    text: Hyprland.focusedMonitor?.activeWorkspace?.lastIpcObject?.lastwindowtitle ?? ""
+                    font.family: Theme.fontUi
+                    font.pixelSize: 13
+                    color: Theme.fgSurface
+                    elide: Text.ElideRight
+                }
+
+                // Tryb Dynamic Island Media (gdy działa odtwarzacz MPRIS)
+                Rectangle {
+                    visible: MediaService.hasPlayer
+                    width: 1
+                    height: 16
+                    color: Theme.glassBorder
+                }
+
+                // Zaokrąglona mini okładka albumu
+                Item {
+                    visible: MediaService.hasPlayer
+                    implicitWidth: 26
+                    implicitHeight: 26
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 8
+                        color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                        border.width: 1
+                        border.color: MediaService.isPlaying ? Theme.primary : Theme.glassBorder
+                    }
+
+                    RoundedImage {
+                        id: miniArt
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        radius: 7
+                        source: MediaService.artUrl
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰝚"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: Theme.primary
+                        visible: miniArt.status !== Image.Ready
+                    }
+                }
+
+                // Mini 6-słupkowy wizualizer Cava
+                Row {
+                    visible: MediaService.hasPlayer && MediaService.isPlaying
+                    spacing: 2
+                    height: 16
+
+                    Repeater {
+                        model: 6
+
+                        Item {
+                            required property int index
+                            width: 3
+                            height: 16
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                readonly property real val: MediaService.bars[parent.index * 2 + 2] ?? 0
+                                height: Math.max(4, (val / 100.0) * 16)
+                                radius: 1.5
+                                color: parent.index % 2 === 0 ? Theme.primary : Theme.tertiary
+                                Behavior on height { NumberAnimation { duration: 65; easing.type: Easing.OutQuad } }
+                            }
+                        }
+                    }
+                }
+
+                // Tytuł utworu
+                Text {
+                    visible: MediaService.hasPlayer
+                    Layout.maximumWidth: 210
+                    text: MediaService.artist.length > 0
+                        ? (MediaService.title + " — " + MediaService.artist)
+                        : MediaService.title
+                    font.family: Theme.fontUi
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: Theme.fgSurface
+                    elide: Text.ElideRight
+                }
+
+                // Mini przyciski sterowania bezpośrednio na wyspie
+                RowLayout {
+                    visible: MediaService.hasPlayer
+                    spacing: 2
+
+                    Rectangle {
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        radius: 12
+                        color: prevMouse.containsMouse ? Theme.glassFillHover : "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰒮"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: Theme.fgSurfaceVariant
+                        }
+
+                        MouseArea {
+                            id: prevMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: MediaService.previous()
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        radius: 13
+                        color: MediaService.isPlaying
+                            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
+                            : (playMouse.containsMouse ? Theme.glassFillHover : "transparent")
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: MediaService.isPlaying ? "󰏤" : "󰐊"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 14
+                            color: Theme.primary
+                        }
+
+                        MouseArea {
+                            id: playMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: MediaService.playPause()
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        radius: 12
+                        color: nextMouse.containsMouse ? Theme.glassFillHover : "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰒭"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: Theme.fgSurfaceVariant
+                        }
+
+                        MouseArea {
+                            id: nextMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: MediaService.next()
+                        }
+                    }
+                }
+            }
+        }
+
+        // PRAWA STRONA: [REC HUD] + [SystemTray] + [Główna prawa kapsuła]
+        RowLayout {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            spacing: 8
+            visible: !barWindow.hideRightForControl
+
+            // Pulsująca czerwona pigułka nagrywania (widoczna tylko podczas nagrywania!)
+            GlassPill {
+                visible: RecorderService.isRecording
+                Layout.fillHeight: true
+                implicitWidth: recRow.implicitWidth + 20
+                cornerRadius: 21
+                interactive: true
+                border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
+
+                RowLayout {
+                    id: recRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Rectangle {
+                        id: recDot
+                        width: 9
+                        height: 9
+                        radius: 4.5
+                        color: Theme.errorColor
+
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            running: RecorderService.isRecording
+                            NumberAnimation { from: 1.0; to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                            NumberAnimation { from: 0.25; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                        }
+                    }
+
+                    Text {
+                        text: "REC " + RecorderService.formattedTime
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: Theme.errorColor
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: RecorderService.stop()
+                }
+            }
+
+            // Zasobnik systemowy (SystemTray — widoczny tylko gdy działają apki w tle!)
+            GlassPill {
+                visible: SystemTray.items.values.length > 0
+                Layout.fillHeight: true
+                implicitWidth: trayRow.implicitWidth + 16
+                cornerRadius: 21
+
+                RowLayout {
+                    id: trayRow
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Repeater {
+                        model: SystemTray.items
+
+                        delegate: Item {
+                            id: trayDelegate
+                            required property var modelData
+                            implicitWidth: 26
+                            implicitHeight: 26
+
+                            QsMenuAnchor {
+                                id: trayMenu
+                                anchor.window: barWindow
+                                anchor.item: trayDelegate
+                                menu: trayDelegate.modelData.menu
+                            }
+
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                source: trayDelegate.modelData.icon
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        if (trayDelegate.modelData.hasMenu) trayMenu.open();
+                                    } else {
+                                        if (trayDelegate.modelData.onlyMenu && trayDelegate.modelData.hasMenu) {
+                                            trayMenu.open();
+                                        } else {
+                                            trayDelegate.modelData.activate(0, 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Główna prawa kapsuła (Głośność, Powiadomienia, Tapety, Dark/Light, Control Center)
+            GlassPill {
+                id: rightPill
+                Layout.fillHeight: true
+                implicitWidth: rightRow.implicitWidth + 16
+                width: implicitWidth
+                cornerRadius: 21
+
+                onWidthChanged: {
+                    if (width > 60 && barWindow.isThisScreenActive) {
+                        ShellState.rightPillWidth = width;
+                    }
+                }
+
+            RowLayout {
+                id: rightRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                // Głośność (scroll reguluje + odpala OSD, klik wycisza)
+                GlassPill {
+                    interactive: true
+                    implicitWidth: volRow.implicitWidth + 14
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    RowLayout {
+                        id: volRow
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        Text {
+                            text: AudioService.volumeIcon
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 15
+                            color: AudioService.muted ? Theme.errorColor : Theme.primary
+                        }
+
+                        Text {
+                            text: AudioService.muted ? "MUTE" : (Math.round(AudioService.volume * 100) + "%")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: AudioService.muted ? Theme.errorColor : Theme.fgSurface
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: AudioService.toggleMute()
+                        onWheel: wheel => {
+                            AudioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
+                        }
+                    }
+                }
+
+                // Przycisk Powiadomień (dzwonek + licznik nieprzeczytanych + prawy klik DND)
+                GlassPill {
+                    interactive: true
+                    active: NotificationService.unreadCount > 0 && !NotificationService.dnd
+                    implicitWidth: notifRow.implicitWidth + 14
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    RowLayout {
+                        id: notifRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        Text {
+                            text: NotificationService.dnd
+                                ? "󰂛"
+                                : (NotificationService.unreadCount > 0 ? "󰂞" : "󰂚")
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 15
+                            color: NotificationService.dnd
+                                ? Theme.outline
+                                : (NotificationService.unreadCount > 0 ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                        }
+
+                        Text {
+                            visible: NotificationService.unreadCount > 0 && !NotificationService.dnd
+                            text: NotificationService.unreadCount > 9 ? "9+" : String(NotificationService.unreadCount)
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.fgPrimaryContainer
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                NotificationService.toggleDnd();
+                            } else {
+                                ShellState.toggleNotifications();
+                            }
+                        }
+                    }
+                }
+
+                GlassPill {
+                    interactive: true
+                    active: ShellState.wallpaperPickerOpen
+                    implicitWidth: 32
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰸉"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 16
+                        color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleWallpaperPicker()
+                    }
+                }
+
+                GlassPill {
+                    interactive: true
+                    implicitWidth: 32
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Theme.isDark ? "󰖔" : "󰖙"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 16
+                        color: Theme.primary
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleMode()
+                    }
+                }
+
+                GlassPill {
+                    interactive: true
+                    active: ShellState.controlCenterOpen
+                    implicitWidth: 36
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰘮"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 16
+                        color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleControlCenter()
+                    }
+                }
+            }
+            }
+        }
+    }
+}

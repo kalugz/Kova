@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OUT_DIR="$HOME/Videos/Recordings"
+mkdir -p "$OUT_DIR"
+
+if ! command -v wf-recorder >/dev/null 2>&1; then
+    notify-send -u critical -a "Nagrywanie" "Brak wf-recorder" "Zainstaluj go poleceniem: sudo pacman -S wf-recorder"
+    exit 1
+fi
+
+stop_recording() {
+    if pgrep -x wf-recorder >/dev/null 2>&1; then
+        pkill -INT -x wf-recorder || true
+        sleep 0.4
+        LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
+        if [[ -n "$LAST_FILE" ]]; then
+            printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
+            notify-send -a "Nagrywanie" "Nagranie zapisane!" "$(basename "$LAST_FILE") (ścieżka w schowku)"
+        else
+            notify-send -a "Nagrywanie" "Zatrzymano nagrywanie"
+        fi
+    fi
+}
+
+case "${1:-toggle}" in
+    stop)
+        stop_recording
+        ;;
+    start-screen)
+        if pgrep -x wf-recorder >/dev/null 2>&1; then
+            stop_recording
+            exit 0
+        fi
+        MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
+        FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
+        nohup wf-recorder -o "$MONITOR" -f "$FILE" >/dev/null 2>&1 &
+        notify-send -a "Nagrywanie" "Nagrywanie ekranu ($MONITOR)" "Kliknij czerwoną pigułkę na pasku, aby zatrzymać."
+        ;;
+    start-region)
+        if pgrep -x wf-recorder >/dev/null 2>&1; then
+            stop_recording
+            exit 0
+        fi
+        GEOM="$(slurp 2>/dev/null || true)"
+        [[ -z "$GEOM" ]] && exit 0
+        FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
+        nohup wf-recorder -g "$GEOM" -f "$FILE" >/dev/null 2>&1 &
+        notify-send -a "Nagrywanie" "Nagrywanie wycinka" "Kliknij czerwoną pigułkę na pasku, aby zatrzymać."
+        ;;
+esac

@@ -1,0 +1,47 @@
+# Starship — Material You Pill Prompt
+# Kolory ANSI (green=primary, yellow=tertiary, blue=secondary, red=error)
+# automatycznie zmieniają się razem z tapetą przez Matugen + Kitty!
+
+add_newline = true
+command_timeout = 1000
+
+format = """
+[](fg:green)\
+$directory\
+[](fg:green)\
+$git_branch\
+$git_status\
+$cmd_duration\
+$line_break\
+$character"""
+
+[directory]
+style = "bg:green fg:black bold"
+format = "[ 󰉋 $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[directory.substitutions]
+"~" = "󰋜 ~"
+"Documents" = "󰈙 Docs"
+"Downloads" = "󰇚 DL"
+"Pictures" = "󰋩 Pics"
+
+[git_branch]
+symbol = "󰘬 "
+style = "bg:yellow fg:black bold"
+format = " [](fg:yellow)[ $symbol$branch ]($style)[](fg:yellow)"
+
+[git_status]
+style = "fg:blue bold"
+format = " [$all_status$ahead_behind]($style)"
+
+[cmd_duration]
+min_time = 1500
+style = "fg:bright-black"
+format = " [󱦟 $duration]($style)"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold yellow)"

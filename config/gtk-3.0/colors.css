@@ -1,0 +1,23 @@
+/* Automatycznie wygenerowane przez Matugen (GTK3 / GTK4 / libadwaita) */
+@define-color accent_color #afd18c;
+@define-color accent_fg_color #1d3703;
+@define-color accent_bg_color #afd18c;
+
+@define-color window_bg_color #11140e;
+@define-color window_fg_color #e2e3d9;
+
+@define-color view_bg_color #1a1d16;
+@define-color view_fg_color #e2e3d9;
+
+@define-color headerbar_bg_color #1e211a;
+@define-color headerbar_fg_color #e2e3d9;
+@define-color headerbar_border_color #44483e;
+
+@define-color card_bg_color #282b24;
+@define-color card_fg_color #e2e3d9;
+
+@define-color popover_bg_color #282b24;
+@define-color popover_fg_color #e2e3d9;
+
+@define-color destructive_color #ffb4ab;
+@define-color destructive_fg_color #690005;
