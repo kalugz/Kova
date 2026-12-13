@@ -23,7 +23,7 @@ PanelWindow {
     readonly property var actions: [
         { key: "L", icon: "󰌾", label: I18n.t("lock"),     danger: false, cmd: ["hyprlock"] },
         { key: "S", icon: "󰒲", label: I18n.t("suspend"),  danger: false, cmd: ["systemctl", "suspend"] },
-        { key: "E", icon: "󰍃", label: I18n.t("logout"),   danger: false, cmd: ["hyprctl", "dispatch", "exit"] },
+        { key: "E", icon: "󰍃", label: I18n.t("logout"),   danger: false, cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
         { key: "R", icon: "󰜉", label: I18n.t("reboot"),   danger: false, cmd: ["systemctl", "reboot"] },
         { key: "P", icon: "󰐥", label: I18n.t("shutdown"), danger: true,  cmd: ["systemctl", "poweroff"] }
     ]
