@@ -1,28 +1,57 @@
+<div align="center">
+
 # Vitrum
 
-A modern, cohesive Arch Linux Wayland desktop built around **Hyprland 0.57+ native Lua configuration**, **Quickshell (QtQuick/QML)**, and **Matugen v4** dynamic Material You theming — combining **Hyprland's native Acrylic Liquid Glass optical refraction** with a one-click toggle to classic **Frosted Kawase Blur**.
+**Material You & Native Liquid Glass desktop for Hyprland (Lua) + Quickshell + Matugen v4**
+
+![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-89b4fa?style=for-the-badge)
+![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
+![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
+![Arch Linux](https://img.shields.io/badge/Arch%20Linux-extra%20only-1793d1?style=for-the-badge)
+
+<br />
+
+![Vitrum — Dynamic Island & Liquid Glass](screenshots/desktop6.png)
+
+</div>
+
+---
+
+## Gallery
+
+| Control Center (Liquid Glass) | Control Center (Frosted Blur) |
+| :---: | :---: |
+| ![Control Center Liquid Glass](screenshots/desktop2.png) | ![Control Center Frosted Blur](screenshots/desktop7.png) |
+
+| Dynamic Island — Calendar & Weather | App Launcher |
+| :---: | :---: |
+| ![Calendar & Weather](screenshots/desktop5.png) | ![App Launcher](screenshots/desktop3.png) |
+
+| Auto-Hide Liquid Glass Dock | Clean Desktop & Floating Bar |
+| :---: | :---: |
+| ![Liquid Glass Dock](screenshots/desktop4.png) | ![Clean Desktop](screenshots/desktop.png) |
 
 ---
 
 ## Highlights
 
-* **Native Hyprland Lua Config (`hyprland.lua`):** Modularized into `env`, `monitors` (auto-loads `nwg-displays`), `autostart`, `appearance`, `input`, `binds`, and `rules`, with Lua-driven **Game Mode** (`SUPER + F1`) and **Liquid Glass ↔ Frosted Blur** (`SUPER + F2`).
+* **Native Hyprland 0.57+ Lua Config (`hyprland.lua`):** Clean modular architecture (`env`, `monitors` with `nwg-displays` auto-load, `autostart`, `appearance`, `input`, `binds`, `rules`) with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
 * **All-in-One Quickshell Desktop:**
-  * **Top Floating Bar:** Arch launcher button, dynamic workspaces, live CPU/RAM/Temp stats (click → `btop`), morphing **Dynamic Island**, `SystemTray` with native context menus, pulsing **Screen Recorder HUD**, PipeWire volume control (scroll + click mute), and notification bell.
+  * **Floating Top Bar:** Arch launcher button, dynamic workspaces, live CPU/RAM/Temp pill (click → `btop`), morphing **Dynamic Island**, `SystemTray` with native D-Bus menus, pulsing **Screen Recorder HUD**, PipeWire volume wheel control, and notification bell.
   * **Dynamic Island (`SUPER + A`):** 240Hz spring-morphing glass card with two tabs — **Media** (MPRIS controls, rounded album art, clickable progress bar, 16-bar live `cava` PipeWire visualizer) and **Calendar + Weather** (monthly calendar + Open-Meteo live weather).
-  * **Control Center (`SUPER + Space`):** 240Hz spring-morphing 3-tab panel — **Panel** (Liquid Glass toggle, Night Light, DND, Dark/Light, PipeWire Speaker & Mic sliders with expandable device switchers, 5 Matugen schemes), **Alerts** (notification history), and **Clipboard** (`cliphist` with live search & image previews).
-  * **Serpantinum-Style 3D Wallpaper Carousel (`SUPER + W`):** Slanted 3D `PathView` perspective carousel powered by `awww` + `matugen` live recoloring.
-  * **App Launcher (`SUPER + R`):** Spotlight-style launcher with built-in calculator (`=`) and command runner (`>`).
-  * **Auto-Hide Liquid Glass Dock:** Smooth bottom-edge hover dock with macOS magnification and live running indicators.
+  * **Control Center (`SUPER + Space`):** 240Hz spring-morphing 3-tab panel — **Panel** (Liquid Glass ↔ Frosted Blur, Night Light, DND, Dark/Light, PipeWire Speaker & Mic sliders with expandable device switchers, 5 Matugen schemes), **Alerts** (notification history), and **Clip** (`cliphist` with live search & image previews).
+  * **3D Wallpaper Carousel (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` perspective carousel powered by `awww` + live `matugen` recoloring.
+  * **App Launcher (`SUPER + R`):** Spotlight-style launcher with built-in calculator (`=`) and shell runner (`>`).
+  * **Auto-Hide Liquid Glass Dock:** Bottom-edge hover dock with macOS magnification and live running indicators.
   * **Native Notification Daemon, PipeWire OSD, Power Menu (`SUPER + Esc`), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
-* **Full Matugen v4 Color Pipeline:** One wallpaper updates **Hyprland, Hyprlock, Quickshell, Kitty, Neovim (`lazy.nvim` + `lualine`), Cava, btop, GTK3/4, Qt6 (`qt6ct`), and Firefox (`userChrome.css`)** live.
+* **Full Matugen v4 Color Pipeline:** One wallpaper dynamically recolors **Hyprland, Hyprlock, Quickshell, Kitty, Neovim (`lazy.nvim` + `alpha-nvim` + `lualine`), Cava, btop, GTK3/4, Qt6 (`qt6ct`), and Firefox (`userChrome.css`)** live.
 * **Shell & Terminal:** Zsh + Starship pill prompt + Fastfetch (`arch_small`) synced to Matugen ANSI colors.
 
 ---
 
 ## Quick Install (Arch Linux)
 
-Everything uses the official Arch `extra` repository — no AUR helper required.
+All dependencies live in the official Arch `extra` repository — no AUR helper required.
 
 ```bash
 git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
@@ -56,9 +85,9 @@ chsh -s /usr/bin/zsh
 
 ---
 
-## Syncing Future Tweaks
+## Syncing Local Changes
 
-Whenever you tweak files in `~/.config`, run:
+Whenever you tweak files in `~/.config`, sync and push with:
 
 ```bash
 ~/Vitrum/sync-from-system.sh
