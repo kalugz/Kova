@@ -66,6 +66,48 @@ require("lazy").setup({
     { "nvim-tree/nvim-web-devicons", lazy = true },
 
     {
+        "goolord/alpha-nvim",
+        dependencies = { "nvim-tree/nvim-web-devicons" },
+        config = function()
+            local alpha = require("alpha")
+            local dashboard = require("alpha.themes.dashboard")
+            dashboard.section.header.val = {
+                "                   -`                    ",
+                "                  .o+`                   ",
+                "                 `ooo/                   ",
+                "                `+oooo:                  ",
+                "               `+oooooo:                 ",
+                "               -+oooooo+:                ",
+                "             `/:-:++oooo+:               ",
+                "            `/++++/+++++++:              ",
+                "           `/++++++++++++++:             ",
+                "          `/+++ooooooooooooo/`           ",
+                "         ./ooosssso++osssssso+`          ",
+                "        .oossssso-````/ossssss+`         ",
+                "       -osssssso.      :ssssssso.        ",
+                "      :osssssss/        osssso+++.       ",
+                "     /ossssssss/        +ssssooo/-       ",
+                "   `/ossssso+/:-        -:/+osssso+-     ",
+                "  `+sso+:-`                 `.-/+oso:    ",
+                " `++:.                           `-/+/   ",
+                " .`                                 `/   ",
+            }
+            dashboard.section.buttons.val = {
+                dashboard.button("f", "󰍉  Find file",        "<cmd>Telescope find_files<cr>"),
+                dashboard.button("r", "󰄉  Recent files",     "<cmd>Telescope oldfiles<cr>"),
+                dashboard.button("g", "󰊄  Live grep",        "<cmd>Telescope live_grep<cr>"),
+                dashboard.button("e", "󰙅  File explorer",    "<cmd>Neotree toggle<cr>"),
+                dashboard.button("c", "󰒓  Hyprland config",  "<cmd>e ~/.config/hypr/hyprland.lua<cr>"),
+                dashboard.button("q", "󰗼  Quit Neovim",      "<cmd>qa<cr>"),
+            }
+            dashboard.section.footer.val = "Arch Linux • Hyprland Lua • Material You"
+            dashboard.section.header.opts.hl = "Keyword"
+            dashboard.section.footer.opts.hl = "Comment"
+            alpha.setup(dashboard.opts)
+        end,
+    },
+
+    {
         "nvim-lualine/lualine.nvim",
         dependencies = { "nvim-tree/nvim-web-devicons" },
         config = function() apply_matugen() end,
