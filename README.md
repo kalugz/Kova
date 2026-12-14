@@ -7,7 +7,7 @@
 ![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-89b4fa?style=for-the-badge)
 ![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
 ![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
-![Arch Linux](https://img.shields.io/badge/Arch%20Linux-extra%20only-1793d1?style=for-the-badge)
+![Distro](https://img.shields.io/badge/Arch%20%26%20CachyOS-Ready-1793d1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-f9e2af?style=for-the-badge)
 
 <br />
@@ -40,86 +40,32 @@
 
 ## Highlights
 
-* **Native Hyprland 0.57+ Lua Config (`hyprland.lua`):** Clean modular architecture (`env`, `monitors` with `nwg-displays` auto-load, `autostart`, `appearance`, `input`, `binds`, `rules`) with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
-* **All-in-One Quickshell Desktop:**
-  * **Floating Top Bar:** Arch launcher button (RMB → About), dynamic workspaces, live CPU/RAM/Temp pill (click → `btop`), morphing **Dynamic Island**, `SystemTray` with native D-Bus menus, live **Pomodoro Focus HUD**, pulsing **Screen Recorder HUD**, Wi-Fi/Bluetooth indicator, PipeWire volume wheel control, and notification bell.
-  * **Dynamic Island (`SUPER + A`):** 240Hz spring-morphing 3-tab glass card — **Media** (MPRIS controls, rounded album art, clickable seek bar, 16-bar live `cava` PipeWire visualizer), **Calendar + Weather** (monthly grid + Open-Meteo live weather), and **Focus (`SUPER + O`)** (Pomodoro 25/5/15 timer + persistent Quick Todo checklist).
-  * **Control Center (`SUPER + Space`):** 240Hz spring-morphing 3-tab panel — **Panel** (Wi-Fi & Bluetooth quick tiles, Liquid Glass ↔ Frosted Blur, Night Light, DND, Dark/Light, PipeWire Speaker & Mic sliders with expandable device switchers, inline **Per-App Volume Mixer**, **10-Band EQ** toggle, 5 Matugen schemes), **Alerts** (notification history), and **Clip** (3 sub-tabs: `cliphist` text & image history, **Emoji Picker**, and **Nerd Font Icon Picker** with recents).
-  * **10-Tab Vitrum Settings (`SUPER + ,`):** Dedicated sections for **Glass & Layout**, **Theme & Walls** (Matugen swatches, **Wallpaper Auto-Slideshow**, **Auto Day/Night**), **Bar & Dock**, **Desktop Widgets**, **Audio & Mixer** (Per-App PipeWire Mixer), **Equalizer** (Serpantinum-style 10-Band PipeWire DSP Equalizer with spline curve & 7 presets), **Display & Night** (Night Light warmth & schedule + `nwg-displays`), **Wi-Fi & Bluetooth** (`nmcli` + `bluetoothctl`), **Weather & Region**, and **System**.
-  * **5 Draggable Desktop Layer Widgets (`WlrLayer.Bottom`):** Independent **Hero Clock**, **Weather**, **System Monitor**, **Now Playing**, and **Mini Calendar** cards — drag anywhere directly on the desktop with magnetic 8px snapping, click-through empty space (`Region` mask), and persistent layout.
-  * **Mission Control Workspace Overview (`SUPER + Tab`):** Wide Liquid Glass window switcher with **live real-time `ScreencopyView` window previews**, workspace filter pills, instant search, keyboard navigation, and one-click window closing.
-  * **3D Wallpaper Carousel & Wallhaven Browser (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` carousel for local wallpapers + built-in **Wallhaven Online** tab to search, download to `~/Pictures/Wallpapers`, and apply via `awww` + `matugen` in one click.
-  * **Raycast-Style Super-Launcher (`SUPER + R`):** Fuzzy app search + built-in **Calculator (`=`)**, **Shell Runner (`>`)**, **Web Search (`?`)** (Google/YouTube/Arch Wiki/GitHub), **Instant File Finder (`~`)** via `fd`, and **Quick Actions Palette (`@`)**.
-  * **Native Liquid Glass Lockscreen (`SUPER + L`):** Built directly in Quickshell via `WlSessionLock` + `PamContext` — blurred wallpaper, Hero Clock, weather, live **Media controls on the lockscreen**, shake feedback on wrong password, and quick power controls (with automatic `hyprlock` fallback).
-  * **Smart Intellihide Liquid Glass Dock:** Automatically stays visible on empty workspaces, hides when windows open, and slides up on bottom-edge hover with macOS magnification and running indicators.
-  * **Native Notification Daemon, PipeWire OSD, Power Menu (`SUPER + Esc`), About This System (`SUPER + I`), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
-* **Full Matugen v4 Color Pipeline:** One wallpaper dynamically recolors **Hyprland, Hyprlock, Quickshell, Kitty, Neovim (`lazy.nvim` + `alpha-nvim` + `lualine`), Cava, btop, GTK3/4, Qt6 (`qt6ct`), and Firefox (`userChrome.css`)** live.
-* **Shell & Terminal:** Zsh + Starship pill prompt + Fastfetch (`arch_small`) synced to Matugen ANSI colors.
+* **Native Hyprland 0.57+ Lua Config (`hyprland.lua`):** Modular architecture (`env`, `monitors` with `nwg-displays` auto-load, `autostart`, `appearance`, `input`, `binds`, `rules`) with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
+* **Floating Top Bar:** Arch launcher button (RMB → About), dynamic workspaces, live CPU/RAM/Temp pill (click → `btop`), morphing **Dynamic Island**, `SystemTray` with native D-Bus menus, live **Pomodoro Focus HUD**, pulsing **Screen Recorder HUD**, Wi-Fi/Bluetooth status, PipeWire volume wheel control, and notification bell.
+* **Dynamic Island (`SUPER + A`):** 240Hz spring-morphing 3-tab glass card — **Media** (MPRIS controls, rounded album art, clickable seek bar, 16-bar live `cava` visualizer), **Calendar + Weather** (monthly grid + Open-Meteo live weather), and **Focus (`SUPER + O`)** (Pomodoro 25/5/15 timer + persistent Quick Todo).
+* **Control Center (`SUPER + Space`):** 3-tab morphing panel — **Panel** (Wi-Fi & Bluetooth tiles, Liquid Glass ↔ Frosted Blur, Night Light, DND, Dark/Light, PipeWire Speaker & Mic sliders with device switchers, inline **Per-App Volume Mixer**, **10-Band EQ** toggle, 5 Matugen schemes), **Alerts** (notification history), and **Clip** (`cliphist` text/image history, **Emoji Picker**, and **Nerd Font Icon Picker**).
+* **10-Tab Vitrum Settings (`SUPER + ,`):** Full GUI for **Glass & Layout**, **Theme & Walls** (Matugen swatches, **Auto-Slideshow**, **Auto Day/Night**), **Bar & Dock**, **Desktop Widgets**, **Audio & Mixer**, **Equalizer** (10-Band PipeWire DSP EQ with spline curve & 7 presets), **Display & Night** (`nwg-displays` + warmth schedule), **Wi-Fi & Bluetooth** (`nmcli` + `bluetoothctl`), **Weather & Region**, and **System**.
+* **5 Draggable Desktop Layer Widgets (`WlrLayer.Bottom`):** Independent **Hero Clock**, **Weather**, **System Monitor**, **Now Playing**, and **Mini Calendar** cards — drag anywhere directly on the desktop with magnetic 8px snapping, click-through empty space (`Region` mask), and persistent layout.
+* **Mission Control Overview (`SUPER + Tab`):** Wide Liquid Glass window switcher with **live real-time `ScreencopyView` previews**, workspace filter pills, instant search, keyboard navigation, and one-click window closing.
+* **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` carousel for local wallpapers + built-in **Wallhaven Online** browser to search, download to `~/Pictures/Wallpapers`, and apply via `awww` + `matugen` in one click.
+* **Raycast-Style Super-Launcher (`SUPER + R`):** Fuzzy app search + built-in **Calculator (`=`)**, **Shell Runner (`>`)**, **Web Search (`?`)** (Google/YouTube/Arch Wiki/GitHub), **Instant File Finder (`~`)** via `fd`, and **Quick Actions (`@`)**.
+* **Native Liquid Glass Lockscreen (`SUPER + L`):** Built directly in Quickshell via `WlSessionLock` + `PamContext` — blurred wallpaper, Hero Clock, weather, live **Media controls**, shake feedback on wrong password, and power actions (with automatic `hyprlock` fallback).
+* **Smart Intellihide Dock & Native Daemons:** Auto-hiding Liquid Glass dock with macOS magnification, plus native Notification Daemon, PipeWire OSD, Power Menu (`SUPER + Esc`), About This System (`SUPER + I`), and searchable Keybinds Cheat Sheet (`SUPER + /`).
+* **Full Matugen v4 Color Pipeline:** One wallpaper dynamically recolors **Hyprland, Hyprlock, Quickshell, Kitty, Neovim (`lazy.nvim` + `alpha-nvim` + `lualine`), Cava, btop, GTK3/4, Qt6 (`qt6ct`), and Firefox (`userChrome.css`)** live, paired with Zsh + Starship + Fastfetch.
 
 ---
 
-## Quick Install (Arch Linux)
+## Quick Install (Arch Linux & CachyOS)
 
-All dependencies live in the official Arch `extra` repository — no AUR helper required.
+> [!IMPORTANT]
+> **Back up your existing dotfiles before running `install.sh`!**
+> The installer deploys configs to `~/.config/` and `~/.zshrc`. Run `cp -r ~/.config ~/.config.bak` first if you want to keep your previous setup safe.
+
+Designed for **Arch Linux** and Arch-based distributions (**CachyOS**, **EndeavourOS**). Most packages install straight from official repositories (or Chaotic-AUR on CachyOS):
 
 ```bash
-git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
+git clone [https://github.com/kalugz/Vitrum.git](https://github.com/kalugz/Vitrum.git) ~/Vitrum
 cd ~/Vitrum
 chmod +x install.sh
 ./install.sh
 chsh -s /usr/bin/zsh
-```
-
----
-
-## Keybinds
-
-| Shortcut | Action |
-| :--- | :--- |
-| `SUPER + R` / `D` | Super-Launcher (`=` calc, `>` cmd, `?` web, `~` files, `@` actions) |
-| `SUPER + Tab` | Workspace Overview & Live Window Switcher (Mission Control) |
-| `SUPER + Space` | Control Center (Wi-Fi/BT, audio mixer, EQ, themes, alerts, clip) |
-| `SUPER + A` | Dynamic Island (Media + Cava / Calendar + Weather / Focus) |
-| `SUPER + O` | Focus / Pomodoro Timer & Quick Todo |
-| `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Online Browser |
-| `SUPER + ,` | Vitrum Settings (10-tab Glass, Theme, Widgets, Mixer, EQ, Wi-Fi/BT) |
-| `SUPER + Shift + N` | Notification Center (history + DND) |
-| `SUPER + Shift + V` | Clipboard Manager (text + image previews) |
-| `SUPER + .` | Emoji & Nerd Font Icon Picker (Clip tab) |
-| `SUPER + Escape` | Power Menu (`L` / `S` / `E` / `R` / `P`) |
-| `SUPER + I` | About This System (or right-click Arch logo) |
-| `SUPER + /` | Searchable Keybinds Cheat Sheet |
-| `SUPER + F1` / `F2` | Game Mode / Liquid Glass ↔ Frosted Blur |
-| `SUPER + Shift + T` | Toggle Dark ↔ Light mode |
-| `Print` / `SUPER + Shift + S` | Region Screenshot + Satty editor |
-| `SUPER + Shift + R` / `Alt + R` | Record Screen / Region (`wf-recorder`) |
-| `SUPER + Shift + C` | Color Picker (`hyprpicker`) |
-| `SUPER + L` | Native Liquid Glass Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
-| `SUPER + Q` / `B` / `N` | Kitty / Firefox / Neovim |
-
----
-
-## Customization
-
-* **Live GUI Settings:** Press `SUPER + ,` (or click the gear icon in Control Center / Dock) to adjust Liquid Glass refraction, blur, rounding, gaps, dock behavior, desktop widgets, weather city, 10-band PipeWire EQ, Wi-Fi/Bluetooth, slideshow interval, and day/night schedules without touching config files.
-* **Desktop Widgets:** Drag any desktop widget card directly with your mouse to reposition it (snaps to an 8px grid and persists to `state.json`), or toggle individual widgets in **Vitrum Settings → Desktop Widgets**.
-* **Wallpapers:** Drop local images (`.png`, `.jpg`, `.webp`) into `~/Pictures/Wallpapers`, or download straight from the built-in **Wallhaven** tab (`SUPER + W`).
-* **Pinned Dock apps:** Edit the `pinnedApps` array in `config/quickshell/components/Dock.qml`.
-* **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` is loaded automatically on start and reload.
-
----
-
-## Syncing Local Changes
-
-Whenever you tweak files in `~/.config`, sync and push with:
-
-```bash
-~/Vitrum/sync-from-system.sh
-cd ~/Vitrum && git add -A && git commit -m "Update configs" && git push
-```
-
----
-
-## License
-
-Released under the [MIT License](LICENSE).
