@@ -607,14 +607,14 @@ QtObject {
             property string mode: "dark"
             property string scheme: "scheme-tonal-spot"
             property string wallpaper: "/usr/share/hypr/wall0.png"
-            property bool liquidGlass: true
+            property bool liquidGlass: false
             property bool nightLight: false
             property int nightLightTemp: 4200
             property string lang: "en"
 
             property int refraction: 12
             property int bulb: 26
-            property int blurSize: 4
+            property int blurSize: 6
             property int rounding: 18
             property int gapsOut: 12
             property int gapsIn: 6

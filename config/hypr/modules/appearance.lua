@@ -26,7 +26,7 @@ local function get_num(key, default)
     return tonumber(val) or default
 end
 
-local liquid_glass   = get_bool("liquidGlass", true)
+local liquid_glass   = get_bool("liquidGlass", false)
 local refraction     = get_num("refraction", 12)
 local bulb           = get_num("bulb", 26)
 local blur_size      = get_num("blurSize", liquid_glass and 4 or 6)

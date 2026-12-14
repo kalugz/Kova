@@ -347,10 +347,10 @@ PanelWindow {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            ShellState.liquidGlass = true;
+                                            ShellState.liquidGlass = false;
                                             ShellState.refraction = 12;
                                             ShellState.bulb = 26;
-                                            ShellState.blurSize = 4;
+                                            ShellState.blurSize = 6;
                                             ShellState.rounding = 18;
                                             ShellState.gapsOut = 12;
                                             ShellState.gapsIn = 6;
