@@ -8,3 +8,4 @@ singleton SystemStatsService 1.0 SystemStatsService.qml
 singleton RecorderService 1.0 RecorderService.qml
 singleton WeatherService 1.0 WeatherService.qml
 singleton NetworkService 1.0 NetworkService.qml
+singleton FocusService 1.0 FocusService.qml

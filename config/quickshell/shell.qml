@@ -63,8 +63,37 @@ ShellRoot {
             ShellState.toggleSettings(0);
         }
 
+        function toggleOverview(): void {
+            ShellState.toggleOverview();
+        }
+
+        function toggleEmojiPicker(): void {
+            ShellState.toggleEmojiPicker();
+        }
+
+        function openFocusPopup(): void {
+            ShellState.openFocusPopup();
+        }
+
+        function lockScreen(): void {
+            ShellState.lockScreen();
+        }
+
         function toggleLang(): void {
             ShellState.toggleLang();
+        }
+    }
+
+    // Desktop Layer Widgets (WlrLayer.Bottom — sits behind all windows)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.showDesktopWidgets
+            sourceComponent: DesktopWidgets {
+                screen: modelData
+            }
         }
     }
 
@@ -192,6 +221,19 @@ ShellRoot {
         }
     }
 
+    // Workspace Overview & Window Switcher (SUPER + Tab)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.overviewOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: WindowOverview {
+                screen: modelData
+            }
+        }
+    }
+
     // Expanded Dynamic Island (Media + Cava / Calendar + Weather)
     Variants {
         model: Quickshell.screens
@@ -217,6 +259,9 @@ ShellRoot {
             }
         }
     }
+
+    // Native Liquid Glass Session Lockscreen (WlSessionLock + PAM)
+    LockScreen {}
 
     // Floating notification toasts (hidden while Control Center is open)
     Variants {

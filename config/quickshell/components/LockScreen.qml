@@ -1,0 +1,475 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Services.Pam
+import "../services"
+
+// Native Liquid Glass Wayland Session Lockscreen (WlSessionLock + PAM + Media Controls)
+Scope {
+    id: lockRoot
+
+    property string passText: ""
+    property string pendingPassword: ""
+    property bool authenticating: false
+    property string errorText: ""
+    property int shakeTick: 0
+
+    readonly property string userName: Quickshell.env("USER") || "user"
+
+    function submitPassword() {
+        if (authenticating || passText.length === 0) return;
+        errorText = "";
+        pendingPassword = passText;
+        passText = "";
+        authenticating = true;
+        if (!pam.start()) {
+            authenticating = false;
+            pendingPassword = "";
+            errorText = "PAM authentication unavailable";
+        }
+    }
+
+    Connections {
+        target: ShellState
+        function onLockScreenOpenChanged() {
+            if (!ShellState.lockScreenOpen) {
+                if (pam.active) pam.abort();
+                lockRoot.passText = "";
+                lockRoot.pendingPassword = "";
+                lockRoot.authenticating = false;
+                lockRoot.errorText = "";
+            }
+        }
+    }
+
+    PamContext {
+        id: pam
+        config: "hyprlock"
+        user: lockRoot.userName
+
+        onPamMessage: {
+            if (pam.responseRequired) {
+                pam.respond(lockRoot.pendingPassword);
+                lockRoot.pendingPassword = "";
+            }
+        }
+
+        onCompleted: result => {
+            lockRoot.authenticating = false;
+            lockRoot.pendingPassword = "";
+            if (result === PamResult.Success) {
+                lockRoot.passText = "";
+                lockRoot.errorText = "";
+                ShellState.unlockScreen();
+            } else {
+                lockRoot.passText = "";
+                lockRoot.errorText = I18n.t("lockWrongPass");
+                lockRoot.shakeTick += 1;
+            }
+        }
+
+        onError: err => {
+            lockRoot.authenticating = false;
+            lockRoot.pendingPassword = "";
+            lockRoot.errorText = "PAM: " + PamError.toString(err);
+            lockRoot.shakeTick += 1;
+        }
+    }
+
+    SystemClock {
+        id: lockClock
+        precision: SystemClock.Seconds
+    }
+
+    WlSessionLock {
+        id: sessionLock
+        locked: ShellState.lockScreenOpen
+
+        WlSessionLockSurface {
+            id: lockSurface
+            color: Theme.surface
+
+            // Full-screen blurred wallpaper background
+            Image {
+                id: bgWall
+                anchors.fill: parent
+                source: ShellState.currentWallpaper ? ("file://" + ShellState.currentWallpaper) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: false
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                source: bgWall
+                blurEnabled: true
+                blur: 0.72
+                blurMax: 48
+                visible: bgWall.status === Image.Ready
+            }
+
+            // Soft tinted scrim for guaranteed legibility
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.34 : 0.18) }
+                    GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.56 : 0.32) }
+                }
+            }
+
+            // Clicking anywhere refocuses the password field
+            MouseArea {
+                anchors.fill: parent
+                onClicked: passField.forceActiveFocus()
+            }
+
+            // Main centered Liquid Glass lock column
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: 420
+                spacing: 18
+
+                // Date + Weather pill
+                GlassPill {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: topMetaRow.implicitWidth + 28
+                    implicitHeight: 34
+                    cornerRadius: 17
+
+                    RowLayout {
+                        id: topMetaRow
+                        anchors.centerIn: parent
+                        spacing: 10
+
+                        Text {
+                            text: {
+                                const d = lockClock.date;
+                                const wd = I18n.weekdays[(d.getDay() + 6) % 7] || "";
+                                const mn = I18n.months[d.getMonth()] || "";
+                                return wd + ", " + d.getDate() + " " + mn;
+                            }
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: Theme.fgSurface
+                        }
+
+                        Rectangle { width: 4; height: 4; radius: 2; color: Theme.primary }
+
+                        Text {
+                            text: WeatherService.icon + " " + WeatherService.tempC + "°C"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: Theme.tertiary
+                        }
+                    }
+                }
+
+                // Huge Hero Clock
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 4
+
+                    Text {
+                        text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 96
+                        font.weight: Font.Bold
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        text: ":"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 84
+                        font.weight: Font.Bold
+                        color: Theme.primary
+                        Layout.bottomMargin: 8
+                    }
+
+                    Text {
+                        text: Qt.formatDateTime(lockClock.date, "mm")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 96
+                        font.weight: Font.Light
+                        color: Theme.fgSurface
+                    }
+                }
+
+                // Now Playing Media Card (controls music directly on the lockscreen!)
+                GlassPill {
+                    visible: MediaService.hasPlayer
+                    Layout.fillWidth: true
+                    implicitHeight: 84
+                    cornerRadius: 24
+
+                    RoundedImage {
+                        anchors.fill: parent
+                        radius: 24
+                        source: MediaService.artUrl
+                        imageOpacity: MediaService.artUrl.length > 0 ? 0.16 : 0.0
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        Item {
+                            implicitWidth: 58
+                            implicitHeight: 58
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 15
+                                color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.5)
+                            }
+                            RoundedImage {
+                                id: lockArt
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                radius: 14
+                                source: MediaService.artUrl
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰝚"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 22
+                                color: Theme.primary
+                                visible: lockArt.status !== Image.Ready
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                Layout.fillWidth: true
+                                text: MediaService.title
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: MediaService.artist || MediaService.playerName
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                color: Theme.fgSurfaceVariant
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 4
+                            Rectangle {
+                                implicitWidth: 28; implicitHeight: 28; radius: 14; color: "transparent"
+                                Text { anchors.centerIn: parent; text: "󰒮"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.fgSurface }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.previous() }
+                            }
+                            Rectangle {
+                                implicitWidth: 36; implicitHeight: 36; radius: 18; color: Theme.primary
+                                Text { anchors.centerIn: parent; text: MediaService.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.fgPrimary }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.playPause() }
+                            }
+                            Rectangle {
+                                implicitWidth: 28; implicitHeight: 28; radius: 14; color: "transparent"
+                                Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.fgSurface }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.next() }
+                            }
+                        }
+                    }
+                }
+
+                // Liquid Glass Password Authentication Card
+                GlassPill {
+                    id: authCard
+                    Layout.fillWidth: true
+                    implicitHeight: authCol.implicitHeight + 32
+                    cornerRadius: 28
+
+                    property real shakeX: 0
+                    transform: Translate { x: authCard.shakeX }
+
+                    Connections {
+                        target: lockRoot
+                        function onShakeTickChanged() {
+                            shakeAnim.restart();
+                        }
+                    }
+
+                    SequentialAnimation {
+                        id: shakeAnim
+                        NumberAnimation { target: authCard; property: "shakeX"; to: -12; duration: 45 }
+                        NumberAnimation { target: authCard; property: "shakeX"; to: 12; duration: 55 }
+                        NumberAnimation { target: authCard; property: "shakeX"; to: -8; duration: 50 }
+                        NumberAnimation { target: authCard; property: "shakeX"; to: 8; duration: 50 }
+                        NumberAnimation { target: authCard; property: "shakeX"; to: 0; duration: 45 }
+                    }
+
+                    ColumnLayout {
+                        id: authCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 12
+
+                        // User badge
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 10
+
+                            Rectangle {
+                                implicitWidth: 38
+                                implicitHeight: 38
+                                radius: 19
+                                color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.72)
+                                border.width: 1.5
+                                border.color: Theme.primary
+                                Text { anchors.centerIn: parent; text: "󰣇"; font.family: Theme.fontIcon; font.pixelSize: 20; color: Theme.primary }
+                            }
+
+                            ColumnLayout {
+                                spacing: 0
+                                Text { text: lockRoot.userName; font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: Theme.fgSurface }
+                                Text { text: "Vitrum • Hyprland"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                            }
+                        }
+
+                        // Password input pill
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            radius: 23
+                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.45 : 0.60)
+                            border.width: 1.5
+                            border.color: lockRoot.errorText.length > 0
+                                ? Theme.errorColor
+                                : (passField.activeFocus ? Theme.primary : Theme.glassBorder)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 16
+                                anchors.rightMargin: 6
+                                spacing: 10
+
+                                Text { text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 16; color: lockRoot.errorText.length > 0 ? Theme.errorColor : Theme.primary }
+
+                                TextInput {
+                                    id: passField
+                                    Layout.fillWidth: true
+                                    echoMode: TextInput.Password
+                                    passwordCharacter: "●"
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 14
+                                    color: Theme.fgSurface
+                                    selectionColor: Theme.primaryContainer
+                                    selectedTextColor: Theme.fgPrimaryContainer
+                                    clip: true
+                                    focus: true
+                                    enabled: !lockRoot.authenticating
+
+                                    Connections {
+                                        target: lockRoot
+                                        function onPassTextChanged() {
+                                            if (passField.text !== lockRoot.passText) {
+                                                passField.text = lockRoot.passText;
+                                            }
+                                        }
+                                        function onAuthenticatingChanged() {
+                                            if (!lockRoot.authenticating) passField.forceActiveFocus();
+                                        }
+                                    }
+
+                                    onTextEdited: {
+                                        lockRoot.passText = text;
+                                        if (lockRoot.errorText.length > 0) lockRoot.errorText = "";
+                                    }
+
+                                    Component.onCompleted: forceActiveFocus()
+                                    Keys.onReturnPressed: lockRoot.submitPassword()
+                                    Keys.onEnterPressed: lockRoot.submitPassword()
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: lockRoot.authenticating ? I18n.t("lockAuthenticating") : I18n.t("lockPlaceholder")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 13
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        visible: passField.text.length === 0
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 34
+                                    implicitHeight: 34
+                                    radius: 17
+                                    color: Theme.primary
+                                    opacity: lockRoot.authenticating ? 0.55 : 1.0
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: lockRoot.authenticating ? "󰑐" : "󰌿"
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 16
+                                        color: Theme.fgPrimary
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: lockRoot.submitPassword()
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: lockRoot.errorText.length > 0
+                            Layout.alignment: Qt.AlignHCenter
+                            text: lockRoot.errorText
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: Theme.errorColor
+                        }
+                    }
+                }
+            }
+
+            // Bottom-right quick power buttons
+            RowLayout {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 24
+                spacing: 8
+
+                GlassPill {
+                    implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    Text { anchors.centerIn: parent; text: "󰒲"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.fgSurface }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["systemctl", "suspend"]) }
+                }
+
+                GlassPill {
+                    implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    Text { anchors.centerIn: parent; text: "󰜉"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.fgSurface }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
+                }
+
+                GlassPill {
+                    implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    Text { anchors.centerIn: parent; text: "󰐥"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.errorColor }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["systemctl", "poweroff"]) }
+                }
+            }
+        }
+    }
+}

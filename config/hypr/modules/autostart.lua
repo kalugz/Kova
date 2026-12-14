@@ -14,7 +14,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 
-    -- Idle manager and blue-light filter
+    -- Idle manager, blue-light filter, and PipeWire 10-band EQ restore
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprsunset")
+    hl.exec_cmd("~/.local/bin/qs-eq restore")
 end)

@@ -1,34 +1,40 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../services"
 
 PanelWindow {
     id: launcher
 
-    // Floating centered popup with immediate keyboard focus
+    // Raycast-style Liquid Glass Super-Launcher:
+    // Apps | = calc | > cmd | ? web search | ~ file search (fd) | @ quick actions
     WlrLayershell.namespace: "quickshell-glass-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 580
-    implicitHeight: 470
+    implicitWidth: 600
+    implicitHeight: 492
     color: "transparent"
 
     property string query: ""
     property int selectedIndex: 0
+    property var fileResults: []
+    property bool searchingFiles: false
 
-    // Special modes: "= 2+2" (calculator) or "> command" (shell execution)
-    readonly property bool isCalcMode: query.trim().startsWith("=")
-    readonly property bool isCmdMode: query.trim().startsWith(">")
+    readonly property bool isCalcMode:   query.trim().startsWith("=")
+    readonly property bool isCmdMode:    query.trim().startsWith(">")
+    readonly property bool isWebMode:    query.trim().startsWith("?")
+    readonly property bool isFileMode:   query.trim().startsWith("~")
+    readonly property bool isActionMode: query.trim().startsWith("@")
+    readonly property bool isSpecialList: isWebMode || isFileMode || isActionMode
 
     readonly property string calcResult: {
         if (!isCalcMode) return "";
         const expr = query.trim().slice(1).trim();
         if (expr.length === 0) return "";
-        // Safe filter: allow math characters only
         if (!/^[0-9+\-*/().,%\s^]+$/.test(expr)) return "";
         try {
             const safeExpr = expr.replace(/,/g, ".").replace(/\^/g, "**");
@@ -40,9 +46,51 @@ PanelWindow {
         return "";
     }
 
-    // Sorted list of applications matching the search query
+    // Web search engines (? mode)
+    readonly property var webItems: {
+        if (!isWebMode) return [];
+        const q = query.trim().slice(1).trim();
+        const enc = encodeURIComponent(q);
+        return [
+            { id: "google",  icon: "󰊭", title: q.length > 0 ? ("Google: " + q) : "Google Search",      desc: "https://www.google.com",            url: "https://www.google.com/search?q=" + enc },
+            { id: "yt",      icon: "󰗃", title: q.length > 0 ? ("YouTube: " + q) : "YouTube Search",    desc: "https://www.youtube.com",           url: "https://www.youtube.com/results?search_query=" + enc },
+            { id: "arch",    icon: "󰣇", title: q.length > 0 ? ("Arch Wiki: " + q) : "Arch Wiki",       desc: "https://wiki.archlinux.org",        url: "https://wiki.archlinux.org/index.php?search=" + enc },
+            { id: "github",  icon: "󰊢", title: q.length > 0 ? ("GitHub: " + q) : "GitHub Search",      desc: "https://github.com",                url: "https://github.com/search?q=" + enc },
+            { id: "ddg",     icon: "󰇥", title: q.length > 0 ? ("DuckDuckGo: " + q) : "DuckDuckGo",     desc: "https://duckduckgo.com",            url: "https://duckduckgo.com/?q=" + enc }
+        ];
+    }
+
+    // Quick Vitrum & Hyprland command palette (@ mode)
+    readonly property var allActions: [
+        { id: "glass",     icon: "󰂵", title: "Toggle Liquid Glass / Frosted Blur", desc: "Switch Hyprland acrylic & kawase",     k: "glass blur acrylic frosted" },
+        { id: "theme",     icon: "󰖔", title: "Toggle Dark / Light Mode",           desc: "Switch Matugen palette mode",          k: "dark light mode theme matugen" },
+        { id: "night",     icon: "󰈈", title: "Toggle Night Light",                 desc: "Toggle hyprsunset warm filter",        k: "night light sunset warm" },
+        { id: "game",      icon: "󰊗", title: "Toggle Game Mode",                   desc: "Disable blur, shadows & animations",   k: "game fps performance" },
+        { id: "eq",        icon: "󰺢", title: "Toggle 10-Band Equalizer",           desc: "Enable/disable PipeWire EQ",           k: "eq equalizer audio sound" },
+        { id: "eq-bass",   icon: "󰺢", title: "EQ Preset: Bass Boost",              desc: "Apply Bass Boost PipeWire EQ",         k: "eq bass boost audio" },
+        { id: "eq-gaming", icon: "󰺢", title: "EQ Preset: Gaming (Footsteps)",      desc: "Apply Gaming PipeWire EQ",             k: "eq gaming footsteps audio" },
+        { id: "eq-flat",   icon: "󰺢", title: "EQ Preset: Flat (Reset)",            desc: "Reset Equalizer bands to 0 dB",        k: "eq flat reset" },
+        { id: "dnd",       icon: "󰂛", title: "Toggle Do Not Disturb",              desc: "Mute incoming notification toasts",    k: "dnd notifications mute" },
+        { id: "wall",      icon: "󰸉", title: "Open 3D Wallpaper Picker",           desc: "Local 3D carousel & Wallhaven",        k: "wallpaper wallhaven background" },
+        { id: "settings",  icon: "󰒓", title: "Open Vitrum Settings",               desc: "Configure glass, dock, audio, wifi",   k: "settings config preferences" },
+        { id: "overview",  icon: "󰖲", title: "Open Workspace Overview",            desc: "Mission Control window switcher",      k: "overview windows mission control" },
+        { id: "focus",     icon: "󱎫", title: "Open Focus / Pomodoro & Todo",       desc: "Start timer or manage tasks",          k: "focus pomodoro timer todo" },
+        { id: "about",     icon: "󰣇", title: "About This System",                  desc: "Show distro & hardware specs",         k: "about system specs info" },
+        { id: "reload",    icon: "󰑐", title: "Reload Hyprland Config",             desc: "Run hyprctl reload",                   k: "reload hyprland refresh" },
+        { id: "sync",      icon: "󰓦", title: "Sync Configs to ~/Vitrum",           desc: "Run sync-from-system.sh",              k: "sync dotfiles git vitrum" },
+        { id: "lock",      icon: "󰌾", title: "Lock Screen",                        desc: "Launch lockscreen",                    k: "lock hyprlock session" }
+    ]
+
+    readonly property var filteredActions: {
+        if (!isActionMode) return [];
+        const q = query.trim().slice(1).trim().toLowerCase();
+        if (q.length === 0) return allActions;
+        return allActions.filter(a => a.title.toLowerCase().includes(q) || a.k.includes(q) || a.id.includes(q));
+    }
+
+    // Sorted list of matching applications (default mode)
     readonly property var filteredApps: {
-        if (isCalcMode || isCmdMode) return [];
+        if (isCalcMode || isCmdMode || isSpecialList) return [];
         const q = query.trim().toLowerCase();
         const all = [...DesktopEntries.applications.values].filter(a => a && !a.noDisplay && a.name);
 
@@ -67,18 +115,117 @@ PanelWindow {
             else if (generic.includes(q) || keywords.includes(q)) score = 30;
             else if (comment.includes(q)) score = 15;
 
-            if (score > 0) {
-                scored.push({ app: app, score: score });
-            }
+            if (score > 0) scored.push({ app: app, score: score });
         }
 
         scored.sort((a, b) => (b.score !== a.score) ? (b.score - a.score) : a.app.name.localeCompare(b.app.name));
         return scored.map(x => x.app);
     }
 
+    readonly property var activeSpecialModel: isWebMode ? webItems : (isFileMode ? fileResults : (isActionMode ? filteredActions : []))
+
     onQueryChanged: {
         selectedIndex = 0;
         if (appList) appList.positionViewAtBeginning();
+        if (specialList) specialList.positionViewAtBeginning();
+        if (isFileMode) {
+            const fq = query.trim().slice(1).trim();
+            if (fq.length > 0) {
+                searchingFiles = true;
+                fdDebounce.restart();
+            } else {
+                fdDebounce.stop();
+                fdProc.running = false;
+                searchingFiles = false;
+                fileResults = [];
+            }
+        } else {
+            fdDebounce.stop();
+            searchingFiles = false;
+        }
+    }
+
+    Timer {
+        id: fdDebounce
+        interval: 140
+        repeat: false
+        onTriggered: {
+            const fq = launcher.query.trim().slice(1).trim();
+            if (fq.length === 0) return;
+            fdProc.running = false;
+            fdProc.command = [
+                "fd", "--max-results", "25", "--max-depth", "5",
+                "--exclude", ".git", "--exclude", "node_modules", "--exclude", ".cache",
+                fq, Quickshell.env("HOME")
+            ];
+            fdProc.running = true;
+        }
+    }
+
+    Process {
+        id: fdProc
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                launcher.searchingFiles = false;
+                const home = Quickshell.env("HOME");
+                const lines = data.trim().split("\n").filter(l => l.length > 0);
+                launcher.fileResults = lines.map(p => {
+                    const clean = p.replace(/\/+$/, "");
+                    const isDir = p.endsWith("/");
+                    const name = clean.split("/").pop() || clean;
+                    const rel = clean.startsWith(home) ? ("~" + clean.slice(home.length)) : clean;
+                    return {
+                        id: p,
+                        icon: isDir ? "󰉋" : "󰈙",
+                        title: name,
+                        desc: rel,
+                        path: clean
+                    };
+                });
+            }
+        }
+        onRunningChanged: {
+            if (!running) launcher.searchingFiles = false;
+        }
+    }
+
+    function runActionId(aid) {
+        ShellState.closeAll();
+        switch (aid) {
+            case "glass":     ShellState.toggleLiquidGlass(); break;
+            case "theme":     ShellState.toggleMode(); break;
+            case "night":     ShellState.toggleNightLight(); break;
+            case "game":      ShellState.toggleGameMode(); break;
+            case "eq":        ShellState.toggleEq(); break;
+            case "eq-bass":   ShellState.applyEqPreset("Bass", [6, 5, 3.5, 1.5, 0, 0, 0.5, 1, 1.5, 1]); break;
+            case "eq-gaming": ShellState.applyEqPreset("Gaming", [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1]); break;
+            case "eq-flat":   ShellState.applyEqPreset("Flat", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); break;
+            case "dnd":       NotificationService.toggleDnd(); break;
+            case "wall":      ShellState.toggleWallpaperPicker(); break;
+            case "settings":  ShellState.toggleSettings(0); break;
+            case "overview":  ShellState.toggleOverview(); break;
+            case "focus":     ShellState.openFocusPopup(); break;
+            case "about":     ShellState.toggleAbout(); break;
+            case "reload":    Quickshell.execDetached(["hyprctl", "reload"]); break;
+            case "sync":      Quickshell.execDetached(["bash", "-lc", "$HOME/Vitrum/sync-from-system.sh && notify-send -a 'Vitrum' 'Synced to ~/Vitrum' 'Ready to commit & push!'"]); break;
+            case "lock":      ShellState.lockScreen(); break;
+        }
+    }
+
+    function triggerSpecialItem(item) {
+        if (!item) return;
+        if (isWebMode) {
+            const q = query.trim().slice(1).trim();
+            const targetUrl = q.length > 0 ? item.url : item.desc;
+            Quickshell.execDetached(["firefox", targetUrl]);
+            ShellState.closeAll();
+        } else if (isFileMode) {
+            Quickshell.execDetached(["xdg-open", item.path]);
+            ShellState.closeAll();
+        } else if (isActionMode) {
+            runActionId(item.id);
+        }
     }
 
     function launchSelected() {
@@ -94,6 +241,13 @@ PanelWindow {
             if (cmd.length > 0) {
                 Quickshell.execDetached(["bash", "-lc", cmd]);
                 ShellState.closeAll();
+            }
+            return;
+        }
+        if (isSpecialList) {
+            const list = activeSpecialModel;
+            if (list.length > 0 && selectedIndex >= 0 && selectedIndex < list.length) {
+                triggerSpecialItem(list[selectedIndex]);
             }
             return;
         }
@@ -113,10 +267,12 @@ PanelWindow {
     }
 
     function moveSelection(delta) {
-        const count = filteredApps.length;
+        const list = isSpecialList ? activeSpecialModel : filteredApps;
+        const count = list.length;
         if (count === 0) return;
         selectedIndex = (selectedIndex + delta + count) % count;
-        appList.positionViewAtIndex(selectedIndex, ListView.Contain);
+        if (isSpecialList && specialList) specialList.positionViewAtIndex(selectedIndex, ListView.Contain);
+        else if (appList) appList.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
     GlassPill {
@@ -142,7 +298,11 @@ PanelWindow {
                     spacing: 12
 
                     Text {
-                        text: launcher.isCalcMode ? "󰃬" : (launcher.isCmdMode ? "󰆍" : "󰍉")
+                        text: launcher.isCalcMode ? "󰃬"
+                            : (launcher.isCmdMode ? "󰆍"
+                            : (launcher.isWebMode ? "󰖟"
+                            : (launcher.isFileMode ? "󰉋"
+                            : (launcher.isActionMode ? "󱐋" : "󰍉"))))
                         font.family: Theme.fontIcon
                         font.pixelSize: 19
                         color: Theme.primary
@@ -160,15 +320,11 @@ PanelWindow {
                         focus: true
 
                         onTextChanged: launcher.query = text
-
                         Component.onCompleted: forceActiveFocus()
 
                         Keys.onEscapePressed: {
-                            if (text.length > 0) {
-                                text = "";
-                            } else {
-                                ShellState.closeAll();
-                            }
+                            if (text.length > 0) text = "";
+                            else ShellState.closeAll();
                         }
                         Keys.onDownPressed: launcher.moveSelection(1)
                         Keys.onUpPressed: launcher.moveSelection(-1)
@@ -187,21 +343,19 @@ PanelWindow {
                             }
                         }
 
-                        // Placeholder
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: I18n.t("searchApps")
                             font.family: Theme.fontUi
-                            font.pixelSize: 14
+                            font.pixelSize: 13
                             color: Theme.fgSurfaceVariant
                             opacity: 0.72
                             visible: searchInput.text.length === 0
                         }
                     }
 
-                    // Result counter or clear button
                     Text {
-                        visible: !launcher.isCalcMode && !launcher.isCmdMode && launcher.query.length === 0
+                        visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0
                         text: launcher.filteredApps.length + " " + I18n.t("appsCount")
                         font.family: Theme.fontMono
                         font.pixelSize: 11
@@ -249,12 +403,7 @@ PanelWindow {
                     anchors.margins: 18
                     spacing: 14
 
-                    Text {
-                        text: "󰃬"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 28
-                        color: Theme.primary
-                    }
+                    Text { text: "󰃬"; font.family: Theme.fontIcon; font.pixelSize: 28; color: Theme.primary }
 
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -267,7 +416,6 @@ PanelWindow {
                             font.bold: launcher.calcResult.length > 0
                             color: launcher.calcResult.length > 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                         }
-
                         Text {
                             visible: launcher.calcResult.length > 0
                             text: I18n.t("calcCopy")
@@ -299,21 +447,14 @@ PanelWindow {
                     anchors.margins: 18
                     spacing: 14
 
-                    Text {
-                        text: "󰆍"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 24
-                        color: Theme.tertiary
-                    }
+                    Text { text: "󰆍"; font.family: Theme.fontIcon; font.pixelSize: 24; color: Theme.tertiary }
 
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
 
                         Text {
-                            text: launcher.query.trim().length > 1
-                                ? launcher.query.trim().slice(1).trim()
-                                : I18n.t("cmdHint")
+                            text: launcher.query.trim().length > 1 ? launcher.query.trim().slice(1).trim() : I18n.t("cmdHint")
                             font.family: Theme.fontMono
                             font.pixelSize: 14
                             font.bold: launcher.query.trim().length > 1
@@ -321,13 +462,7 @@ PanelWindow {
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
-
-                        Text {
-                            text: I18n.t("cmdRun")
-                            font.family: Theme.fontUi
-                            font.pixelSize: 11
-                            color: Theme.fgSurfaceVariant
-                        }
+                        Text { text: I18n.t("cmdRun"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
                     }
                 }
 
@@ -338,10 +473,108 @@ PanelWindow {
                 }
             }
 
-            // Application list
+            // Special list view: Web search (?), File search (~), Quick actions (@)
+            ListView {
+                id: specialList
+                visible: launcher.isSpecialList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 6
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: launcher.activeSpecialModel
+
+                delegate: Rectangle {
+                    id: spRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool isSelected: index === launcher.selectedIndex
+
+                    width: ListView.view.width
+                    height: 50
+                    radius: 15
+                    color: isSelected
+                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.62 : 0.82)
+                        : (spMouse.containsMouse
+                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.42)
+                            : "transparent")
+                    border.width: isSelected ? 1 : 0
+                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
+                    Behavior on color { ColorAnimation { duration: 130 } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12; anchors.rightMargin: 14
+                        spacing: 12
+
+                        Rectangle {
+                            implicitWidth: 32; implicitHeight: 32; radius: 10
+                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
+                            Text {
+                                anchors.centerIn: parent
+                                text: spRow.modelData.icon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 16
+                                color: Theme.primary
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                Layout.fillWidth: true
+                                text: spRow.modelData.title
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: spRow.isSelected ? Font.DemiBold : Font.Medium
+                                color: spRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: spRow.modelData.desc
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.fgSurfaceVariant
+                                elide: Text.ElideMiddle
+                            }
+                        }
+
+                        Rectangle {
+                            visible: spRow.isSelected
+                            implicitWidth: 26; implicitHeight: 22; radius: 7
+                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
+                            Text { anchors.centerIn: parent; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                        }
+                    }
+
+                    MouseArea {
+                        id: spMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: launcher.selectedIndex = spRow.index
+                        onClicked: launcher.triggerSpecialItem(spRow.modelData)
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: launcher.isFileMode && launcher.fileResults.length === 0
+                    text: launcher.searchingFiles
+                        ? I18n.t("fileSearching")
+                        : (launcher.query.trim().length <= 1 ? I18n.t("fileSearchHint") : I18n.t("noFilesFound"))
+                    font.family: Theme.fontUi
+                    font.pixelSize: 13
+                    color: Theme.fgSurfaceVariant
+                }
+            }
+
+            // Application list (default mode)
             ListView {
                 id: appList
-                visible: !launcher.isCalcMode && !launcher.isCmdMode
+                visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 6
@@ -369,26 +602,21 @@ PanelWindow {
 
                     border.width: isSelected ? 1 : 0
                     border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-
                     Behavior on color { ColorAnimation { duration: 140 } }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 14
+                        anchors.leftMargin: 12; anchors.rightMargin: 14
                         spacing: 12
 
-                        // App icon (with Nerd Font fallback)
                         Item {
-                            implicitWidth: 34
-                            implicitHeight: 34
+                            implicitWidth: 34; implicitHeight: 34
 
                             Image {
                                 id: appImg
                                 anchors.fill: parent
                                 source: appRow.resolvedIcon
-                                sourceSize.width: 64
-                                sourceSize.height: 64
+                                sourceSize.width: 64; sourceSize.height: 64
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                                 visible: status === Image.Ready
@@ -410,7 +638,6 @@ PanelWindow {
                             }
                         }
 
-                        // Name + description
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
@@ -437,21 +664,12 @@ PanelWindow {
                             }
                         }
 
-                        // Enter indicator on selected item
                         Rectangle {
                             visible: appRow.isSelected
-                            implicitWidth: 26
-                            implicitHeight: 22
-                            radius: 7
+                            implicitWidth: 26; implicitHeight: 22; radius: 7
                             color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: "󰌑"
-                                font.family: Theme.fontIcon
-                                font.pixelSize: 13
-                                color: Theme.primary
-                            }
+                            Text { anchors.centerIn: parent; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
                         }
                     }
 
@@ -468,7 +686,7 @@ PanelWindow {
 
             // Empty search state
             Item {
-                visible: !launcher.isCalcMode && !launcher.isCmdMode && launcher.filteredApps.length === 0
+                visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.filteredApps.length === 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
@@ -492,25 +710,10 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 14
 
-                Text {
-                    text: I18n.t("navHint")
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
-                Text {
-                    text: I18n.t("launchHint")
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
+                Text { text: I18n.t("navHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                Text { text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
                 Item { Layout.fillWidth: true }
-                Text {
-                    text: I18n.t("closeHint")
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
+                Text { text: I18n.t("closeHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
             }
         }
     }

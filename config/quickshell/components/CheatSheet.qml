@@ -35,7 +35,10 @@ PanelWindow {
                 { keys: ["SUPER", "W"],            desc: I18n.t("kbWall") },
                 { keys: ["SUPER", "Shift", "N"],   desc: I18n.t("kbNotif") },
                 { keys: ["SUPER", "Shift", "V"],   desc: I18n.t("kbClip") },
+                { keys: ["SUPER", "."],            desc: I18n.t("kbEmoji") },
+                { keys: ["SUPER", "O"],            desc: I18n.t("kbPomodoro") },
                 { keys: ["SUPER", "Esc"],          desc: I18n.t("kbPower") },
+                { keys: ["SUPER", "Tab"],          desc: I18n.t("kbOverview") },
                 { keys: ["SUPER", ","],            desc: I18n.t("kbSettings") },
                 { keys: ["SUPER", "I"],            desc: I18n.t("kbAbout") },
                 { keys: ["SUPER", "/"],            desc: I18n.t("kbSheet") }

@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: popup
 
-    // Dynamic Island: 2 tabs (Media + Cava | Calendar + Weather) in one morphing card
+    // Dynamic Island: 3 tabs (Media + Cava | Calendar + Weather | Focus Pomodoro + Todo)
     WlrLayershell.namespace: "quickshell-glass-media"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -21,7 +21,7 @@ PanelWindow {
         top: 10
     }
 
-    property int activeTab: MediaService.hasPlayer ? 0 : 1 // 0 = Media, 1 = Calendar + Weather
+    property int activeTab: ShellState.mediaTab >= 0 ? ShellState.mediaTab : (MediaService.hasPlayer ? 0 : 1) // 0 = Media, 1 = Calendar, 2 = Focus
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth() // 0..11
 
@@ -69,10 +69,10 @@ PanelWindow {
         calMonth = now.getMonth();
     }
 
-    readonly property real cardWidth: 454
-    readonly property real cardHeight: activeTab === 0 ? 264 : 382
+    readonly property real cardWidth: 468
+    readonly property real cardHeight: activeTab === 0 ? 264 : (activeTab === 1 ? 382 : 426)
     implicitWidth: Math.max(cardWidth, ShellState.centerPillWidth) + 24
-    implicitHeight: 410
+    implicitHeight: 452
     color: "transparent"
 
     property bool isExpanded: false
@@ -82,6 +82,10 @@ PanelWindow {
         target: ShellState
         function onMediaPopupOpenChanged() {
             popup.isExpanded = ShellState.mediaPopupOpen;
+            if (!ShellState.mediaPopupOpen) ShellState.mediaTab = -1;
+        }
+        function onMediaTabChanged() {
+            if (ShellState.mediaTab >= 0) popup.activeTab = ShellState.mediaTab;
         }
     }
 
@@ -191,7 +195,7 @@ PanelWindow {
 
                         // Island tab switcher
                         GlassPill {
-                            implicitWidth: 196
+                            implicitWidth: 282
                             implicitHeight: 30
                             cornerRadius: 15
 
@@ -243,6 +247,35 @@ PanelWindow {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: popup.activeTab = 1
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: 12
+                                    color: popup.activeTab === 2
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85)
+                                        : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 4
+                                        Text { text: "󱎫"; font.family: Theme.fontIcon; font.pixelSize: 12; color: popup.activeTab === 2 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                        Text {
+                                            text: FocusService.pendingCount > 0 ? (I18n.t("focusTab") + " (" + FocusService.pendingCount + ")") : I18n.t("focusTab")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: popup.activeTab === 2 ? Font.DemiBold : Font.Normal
+                                            color: popup.activeTab === 2 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: popup.activeTab = 2
                                     }
                                 }
                             }
@@ -690,6 +723,327 @@ PanelWindow {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: WeatherService.refresh()
+                            }
+                        }
+                    }
+
+                    // ==========================================
+                    // TAB 2: FOCUS (POMODORO TIMER + QUICK TODO)
+                    // ==========================================
+                    ColumnLayout {
+                        visible: popup.activeTab === 2
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 10
+
+                        // Pomodoro card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 138
+                            radius: 18
+                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.28 : 0.36)
+                            border.width: 1
+                            border.color: FocusService.running
+                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.60)
+                                : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 8
+
+                                // Mode pills + session dots
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: [
+                                            { id: "focus", lbl: I18n.t("focusModeWork") + " 25m" },
+                                            { id: "short", lbl: I18n.t("focusModeShort") + " 5m" },
+                                            { id: "long",  lbl: I18n.t("focusModeLong") + " 15m" }
+                                        ]
+
+                                        Rectangle {
+                                            required property var modelData
+                                            readonly property bool sel: FocusService.phase === modelData.id
+                                            implicitWidth: mLbl.implicitWidth + 14
+                                            implicitHeight: 22
+                                            radius: 11
+                                            color: sel
+                                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85)
+                                                : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.35)
+
+                                            Text {
+                                                id: mLbl
+                                                anchors.centerIn: parent
+                                                text: parent.modelData.lbl
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 10
+                                                font.weight: parent.sel ? Font.DemiBold : Font.Normal
+                                                color: parent.sel ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: FocusService.setPhase(parent.modelData.id)
+                                            }
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    // 4-session Pomodoro cycle indicator dots
+                                    Row {
+                                        spacing: 4
+                                        Repeater {
+                                            model: 4
+                                            Rectangle {
+                                                required property int index
+                                                width: 7; height: 7; radius: 3.5
+                                                color: (FocusService.completedSessions % 4) > index || (FocusService.completedSessions > 0 && FocusService.completedSessions % 4 === 0)
+                                                    ? Theme.primary
+                                                    : Qt.rgba(Theme.outline.r, Theme.outline.g, Theme.outline.b, 0.45)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Big countdown + Start/Pause/Reset/Skip controls
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Text {
+                                        text: FocusService.formattedTime
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 36
+                                        font.bold: true
+                                        color: FocusService.phase === "focus" ? Theme.fgSurface : Theme.tertiary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    GlassPill {
+                                        implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                                        Text { anchors.centerIn: parent; text: "-5"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.adjustMinutes(-5) }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                                        Text { anchors.centerIn: parent; text: "+5"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.adjustMinutes(5) }
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: playTxt.implicitWidth + 24
+                                        implicitHeight: 32
+                                        radius: 16
+                                        color: FocusService.running ? Theme.tertiary : Theme.primary
+                                        Behavior on color { ColorAnimation { duration: 160 } }
+
+                                        Text {
+                                            id: playTxt
+                                            anchors.centerIn: parent
+                                            text: FocusService.running ? ("󰏤 " + I18n.t("focusPause")) : ("󰐊 " + I18n.t("focusStart"))
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            font.weight: Font.Bold
+                                            color: FocusService.running ? Theme.fgTertiary : Theme.fgPrimary
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.toggleRunning() }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: 30; implicitHeight: 30; cornerRadius: 15; interactive: true
+                                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurface }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.resetTimer() }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: 30; implicitHeight: 30; cornerRadius: 15; interactive: true
+                                        Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurfaceVariant }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.skipPhase() }
+                                    }
+                                }
+
+                                // Smooth progress bar
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 5
+                                    radius: 2.5
+                                    color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.22)
+
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                        width: parent.width * FocusService.progress
+                                        radius: 2.5
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+                                            GradientStop { position: 0.0; color: Theme.primary }
+                                            GradientStop { position: 1.0; color: Theme.tertiary }
+                                        }
+                                        Behavior on width { NumberAnimation { duration: 300 } }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick Todo add bar + clear done button
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            GlassPill {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                cornerRadius: 17
+                                active: todoInput.activeFocus
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12; anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Text { text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+
+                                    TextInput {
+                                        id: todoInput
+                                        Layout.fillWidth: true
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 12
+                                        color: Theme.fgSurface
+                                        selectionColor: Theme.primaryContainer
+                                        selectedTextColor: Theme.fgPrimaryContainer
+                                        clip: true
+
+                                        Keys.onReturnPressed: {
+                                            if (text.trim().length > 0) {
+                                                FocusService.addTask(text);
+                                                text = "";
+                                            }
+                                        }
+                                        Keys.onEnterPressed: {
+                                            if (text.trim().length > 0) {
+                                                FocusService.addTask(text);
+                                                text = "";
+                                            }
+                                        }
+                                        Keys.onEscapePressed: {
+                                            if (text.length > 0) text = "";
+                                            else ShellState.closeAll();
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: I18n.t("todoPlaceholder")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            color: Theme.fgSurfaceVariant
+                                            opacity: 0.7
+                                            visible: todoInput.text.length === 0
+                                        }
+                                    }
+                                }
+                            }
+
+                            GlassPill {
+                                visible: FocusService.tasks.length > FocusService.pendingCount
+                                implicitWidth: clrDoneLbl.implicitWidth + 18
+                                implicitHeight: 34
+                                cornerRadius: 17
+                                interactive: true
+
+                                Text { id: clrDoneLbl; anchors.centerIn: parent; text: I18n.t("todoClearDone"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.errorColor }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.clearDoneTasks() }
+                            }
+                        }
+
+                        // Scrollable Quick Todo checklist
+                        ListView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 5
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: FocusService.tasks
+
+                            delegate: Rectangle {
+                                id: todoRow
+                                required property var modelData
+                                width: ListView.view.width
+                                height: 34
+                                radius: 12
+                                color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, modelData.done ? 0.14 : 0.28)
+                                border.width: 1
+                                border.color: Qt.rgba(1, 1, 1, modelData.done ? 0.06 : 0.14)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10; anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Rectangle {
+                                        width: 18; height: 18; radius: 6
+                                        color: todoRow.modelData.done ? Theme.primary : "transparent"
+                                        border.width: 1.5
+                                        border.color: todoRow.modelData.done ? Theme.primary : Theme.outline
+
+                                        Text {
+                                            visible: todoRow.modelData.done
+                                            anchors.centerIn: parent
+                                            text: "󰄬"
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 11
+                                            color: Theme.fgPrimary
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: FocusService.toggleTask(todoRow.modelData.id)
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: todoRow.modelData.text
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 12
+                                        font.strikeout: todoRow.modelData.done
+                                        color: todoRow.modelData.done ? Theme.outline : Theme.fgSurface
+                                        elide: Text.ElideRight
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: FocusService.toggleTask(todoRow.modelData.id)
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "󰅖"
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 12
+                                        color: Theme.fgSurfaceVariant
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: FocusService.removeTask(todoRow.modelData.id)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: FocusService.tasks.length === 0
+                                text: I18n.t("todoEmpty")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                color: Theme.fgSurfaceVariant
                             }
                         }
                     }

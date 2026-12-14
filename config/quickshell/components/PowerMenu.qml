@@ -21,7 +21,7 @@ PanelWindow {
     property bool entered: false
 
     readonly property var actions: [
-        { key: "L", icon: "󰌾", label: I18n.t("lock"),     danger: false, cmd: ["hyprlock"] },
+        { key: "L", icon: "󰌾", label: I18n.t("lock"),     danger: false, cmd: null, action: "lock" },
         { key: "S", icon: "󰒲", label: I18n.t("suspend"),  danger: false, cmd: ["systemctl", "suspend"] },
         { key: "E", icon: "󰍃", label: I18n.t("logout"),   danger: false, cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
         { key: "R", icon: "󰜉", label: I18n.t("reboot"),   danger: false, cmd: ["systemctl", "reboot"] },
@@ -32,7 +32,11 @@ PanelWindow {
         if (idx < 0 || idx >= actions.length) return;
         const act = actions[idx];
         ShellState.closeAll();
-        Quickshell.execDetached(act.cmd);
+        if (act.action === "lock") {
+            ShellState.lockScreen();
+        } else if (act.cmd) {
+            Quickshell.execDetached(act.cmd);
+        }
     }
 
     Component.onCompleted: {

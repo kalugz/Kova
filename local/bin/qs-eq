@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+ENV = {**os.environ, "LC_ALL": "C"}
+if "XDG_RUNTIME_DIR" not in ENV:
+    ENV["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+
+RUNTIME_DIR = ENV["XDG_RUNTIME_DIR"]
+PID_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq.pid")
+PREV_SINK_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq-prev-sink")
+CONF_PATH = os.path.join(RUNTIME_DIR, "vitrum-eq-chain.conf")
+STATE_FILE = os.path.expanduser("~/.config/quickshell/state.json")
+
+BANDS = [
+    ("eq_band_1",  "bq_lowshelf",  32.0,    0.71),
+    ("eq_band_2",  "bq_peaking",   64.0,    1.41),
+    ("eq_band_3",  "bq_peaking",   125.0,   1.41),
+    ("eq_band_4",  "bq_peaking",   250.0,   1.41),
+    ("eq_band_5",  "bq_peaking",   500.0,   1.41),
+    ("eq_band_6",  "bq_peaking",   1000.0,  1.41),
+    ("eq_band_7",  "bq_peaking",   2000.0,  1.41),
+    ("eq_band_8",  "bq_peaking",   4000.0,  1.41),
+    ("eq_band_9",  "bq_peaking",   8000.0,  1.41),
+    ("eq_band_10", "bq_highshelf", 16000.0, 0.71),
+]
+
+
+def run(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV)
+    except Exception:
+        class R:
+            returncode = 1
+            stdout = ""
+            stderr = ""
+        return R()
+
+
+def dump_nodes():
+    r = run(["pw-dump", "Node"])
+    if r.returncode != 0:
+        return []
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        return []
+
+
+def find_node_by_name(node_name):
+    for obj in dump_nodes():
+        props = obj.get("info", {}).get("props", {})
+        if props.get("node.name") == node_name:
+            return obj.get("id")
+    return None
+
+
+def get_default_sink_info():
+    r = run(["wpctl", "inspect", "@DEFAULT_AUDIO_SINK@"])
+    if r.returncode != 0:
+        return None, None
+    node_id = None
+    node_name = None
+    for line in r.stdout.splitlines():
+        s = line.strip()
+        if s.startswith("id "):
+            try:
+                node_id = int(s.split()[1].rstrip(","))
+            except ValueError:
+                pass
+        elif "node.name =" in s:
+            node_name = s.split("=", 1)[1].strip().strip('"')
+    return node_id, node_name
+
+
+def is_eq_running():
+    if os.path.exists(PID_FILE):
+        try:
+            pid = int(open(PID_FILE).read().strip())
+            os.kill(pid, 0)
+            return pid
+        except Exception:
+            pass
+    return None
+
+
+def write_chain_conf(gains, target_sink_name=""):
+    nodes_cfg = []
+    for i, (bname, label, freq, q) in enumerate(BANDS):
+        g = gains[i] if i < len(gains) else 0.0
+        nodes_cfg.append(f"""                    {{
+                        type    = builtin
+                        name    = {bname}
+                        label   = {label}
+                        control = {{ "Freq" = {freq:.1f} "Q" = {q:.2f} "Gain" = {g:.2f} }}
+                    }}""")
+
+    links_cfg = []
+    for i in range(len(BANDS) - 1):
+        links_cfg.append(f'                    {{ output = "{BANDS[i][0]}:Out" input = "{BANDS[i + 1][0]}:In" }}')
+
+    target_line = f'                target.object = "{target_sink_name}"\n' if target_sink_name else ""
+
+    conf = f"""# Auto-generated Vitrum 10-Band PipeWire Equalizer
+context.properties = {{
+    log.level = 0
+}}
+
+context.spa-libs = {{
+    audio.convert.* = audioconvert/libspa-audioconvert
+    support.*       = support/libspa-support
+}}
+
+context.modules = [
+    {{ name = libpipewire-module-rt
+        args = {{ }}
+        flags = [ ifexists nofail ]
+    }}
+    {{ name = libpipewire-module-protocol-native }}
+    {{ name = libpipewire-module-client-node }}
+    {{ name = libpipewire-module-adapter }}
+    {{ name = libpipewire-module-filter-chain
+        args = {{
+            node.description = "Vitrum 10-Band EQ"
+            media.name       = "Vitrum 10-Band EQ"
+            filter.graph = {{
+                nodes = [
+{chr(10).join(nodes_cfg)}
+                ]
+                links = [
+{chr(10).join(links_cfg)}
+                ]
+            }}
+            audio.channels = 2
+            audio.position = [ FL FR ]
+            capture.props = {{
+                node.name        = "vitrum_eq_sink"
+                node.description = "Vitrum 10-Band EQ"
+                media.class      = Audio/Sink
+            }}
+            playback.props = {{
+                node.name      = "vitrum_eq_output"
+                node.passive   = true
+{target_line}            }}
+        }}
+    }}
+]
+"""
+    with open(CONF_PATH, "w") as f:
+        f.write(conf)
+
+
+def parse_gains(args):
+    gains = []
+    for a in args[:10]:
+        try:
+            gains.append(max(-12.0, min(12.0, float(a))))
+        except ValueError:
+            gains.append(0.0)
+    while len(gains) < 10:
+        gains.append(0.0)
+    return gains
+
+
+def load_saved_state():
+    try:
+        data = json.load(open(STATE_FILE))
+        enabled = bool(data.get("eqEnabled", False))
+        csv_val = data.get("eqBandsCsv", "")
+        if isinstance(csv_val, str) and csv_val.strip():
+            gains = parse_gains([x.strip() for x in csv_val.split(",")])
+        else:
+            raw = data.get("eqBands", [0] * 10)
+            gains = parse_gains(raw if isinstance(raw, list) else [])
+        return enabled, gains
+    except Exception:
+        return False, [0.0] * 10
+
+
+def apply_gains_live(gains):
+    eq_id = find_node_by_name("vitrum_eq_sink")
+    if eq_id is None:
+        return False
+    parts = []
+    for i, (bname, _, _, _) in enumerate(BANDS):
+        g = gains[i] if i < len(gains) else 0.0
+        parts.append(f'"{bname}:Gain" {g:.2f}')
+    param_str = "{ params = [ " + " ".join(parts) + " ] }"
+    r = run(["pw-cli", "set-param", str(eq_id), "Props", param_str])
+    return r.returncode == 0
+
+
+def cmd_on(gains):
+    pid = is_eq_running()
+    if pid and find_node_by_name("vitrum_eq_sink") is not None:
+        apply_gains_live(gains)
+        return
+
+    # Stop stale process if any
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            time.sleep(0.15)
+        except Exception:
+            pass
+
+    prev_id, prev_name = get_default_sink_info()
+    target_name = ""
+    if prev_name and prev_name != "vitrum_eq_sink":
+        target_name = prev_name
+        with open(PREV_SINK_FILE, "w") as f:
+            f.write(prev_name)
+    elif os.path.exists(PREV_SINK_FILE):
+        target_name = open(PREV_SINK_FILE).read().strip()
+
+    write_chain_conf(gains, target_name)
+    proc = subprocess.Popen(
+        ["pipewire", "-c", CONF_PATH],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        env=ENV,
+    )
+    with open(PID_FILE, "w") as f:
+        f.write(str(proc.pid))
+
+    # Wait briefly for vitrum_eq_sink to register in PipeWire, then make it default
+    eq_id = None
+    for _ in range(25):
+        eq_id = find_node_by_name("vitrum_eq_sink")
+        if eq_id is not None:
+            break
+        time.sleep(0.08)
+
+    if eq_id is not None:
+        run(["wpctl", "set-default", str(eq_id)])
+        apply_gains_live(gains)
+
+
+def cmd_off():
+    # Restore hardware sink first so playback transitions smoothly
+    if os.path.exists(PREV_SINK_FILE):
+        prev_name = open(PREV_SINK_FILE).read().strip()
+        if prev_name and prev_name != "vitrum_eq_sink":
+            prev_id = find_node_by_name(prev_name)
+            if prev_id is not None:
+                run(["wpctl", "set-default", str(prev_id)])
+
+    pid = is_eq_running()
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+    try:
+        os.remove(PID_FILE)
+    except OSError:
+        pass
+
+
+def cmd_set(gains):
+    if find_node_by_name("vitrum_eq_sink") is not None:
+        apply_gains_live(gains)
+
+
+def cmd_retarget(sink_name):
+    if not sink_name or sink_name == "vitrum_eq_sink":
+        return
+    with open(PREV_SINK_FILE, "w") as f:
+        f.write(sink_name)
+    if is_eq_running():
+        _, gains = load_saved_state()
+        cmd_off()
+        time.sleep(0.15)
+        cmd_on(gains)
+
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if action == "on":
+        gains = parse_gains(sys.argv[2:]) if len(sys.argv) > 2 else load_saved_state()[1]
+        cmd_on(gains)
+    elif action == "off":
+        cmd_off()
+    elif action == "set":
+        gains = parse_gains(sys.argv[2:])
+        cmd_set(gains)
+    elif action == "retarget" and len(sys.argv) >= 3:
+        cmd_retarget(sys.argv[2])
+    elif action == "restore":
+        enabled, gains = load_saved_state()
+        if enabled:
+            cmd_on(gains)
+    elif action == "status":
+        running = is_eq_running() is not None and find_node_by_name("vitrum_eq_sink") is not None
+        print("on" if running else "off")

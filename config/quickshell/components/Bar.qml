@@ -461,13 +461,57 @@ PanelWindow {
             }
         }
 
-        // RIGHT SIDE: [REC HUD] + [SystemTray] + [Main right pill]
+        // RIGHT SIDE: [FOCUS HUD] + [REC HUD] + [SystemTray] + [Main right pill]
         RowLayout {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             spacing: 8
             visible: !barWindow.hideRightForControl
+
+            // Active Pomodoro / Focus countdown pill (visible only while timer is active)
+            GlassPill {
+                visible: FocusService.activeOnBar
+                Layout.fillHeight: true
+                implicitWidth: focusRow.implicitWidth + 20
+                cornerRadius: 21
+                interactive: true
+                active: FocusService.running
+                border.color: FocusService.phase === "focus"
+                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.78)
+                    : Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.78)
+
+                RowLayout {
+                    id: focusRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        text: FocusService.phase === "focus" ? "󱎫" : "󰅶"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 14
+                        color: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
+                    }
+
+                    Text {
+                        text: FocusService.formattedTime
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: FocusService.running ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) FocusService.toggleRunning();
+                        else ShellState.openFocusPopup();
+                    }
+                }
+            }
 
             // Pulsing red recording pill (visible only while recording)
             GlassPill {

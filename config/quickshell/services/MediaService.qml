@@ -39,7 +39,16 @@ QtObject {
     readonly property bool canSeek: activePlayer ? (activePlayer.canSeek ?? false) : false
 
     function playPause() {
-        if (activePlayer) activePlayer.playPause();
+        if (!activePlayer) return;
+        if (activePlayer.canTogglePlaying && typeof activePlayer.togglePlaying === "function") {
+            activePlayer.togglePlaying();
+        } else if (isPlaying && typeof activePlayer.pause === "function") {
+            activePlayer.pause();
+        } else if (!isPlaying && typeof activePlayer.play === "function") {
+            activePlayer.play();
+        } else {
+            Quickshell.execDetached(["playerctl", "play-pause"]);
+        }
     }
 
     function next() {

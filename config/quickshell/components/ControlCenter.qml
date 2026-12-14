@@ -33,6 +33,7 @@ PanelWindow {
     property string clipQuery: ""
     property bool sinkListOpen: false
     property bool sourceListOpen: false
+    property bool mixerListOpen: false
 
     readonly property var filteredClipboard: {
         const q = clipQuery.trim().toLowerCase();
@@ -731,6 +732,91 @@ PanelWindow {
                                     }
                                 }
                             }
+
+                            // Compact Per-App Mixer + Equalizer quick row
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 32
+                                    cornerRadius: 14
+                                    interactive: true
+                                    active: panel.mixerListOpen
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text {
+                                            text: "󰎈"
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 13
+                                            color: panel.mixerListOpen ? Theme.fgPrimaryContainer : Theme.primary
+                                        }
+                                        Text {
+                                            text: I18n.t("appMixerTitle").split(" ")[0] + (AudioService.appStreams.length > 0 ? (" (" + AudioService.appStreams.length + ")") : "")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: panel.mixerListOpen ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            panel.sinkListOpen = false;
+                                            panel.sourceListOpen = false;
+                                            panel.mixerListOpen = !panel.mixerListOpen;
+                                        }
+                                    }
+                                }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 32
+                                    cornerRadius: 14
+                                    interactive: true
+                                    active: ShellState.eqEnabled
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text {
+                                            text: "󰺢"
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 14
+                                            color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.tertiary
+                                        }
+                                        Text {
+                                            text: ShellState.eqEnabled ? ("EQ • " + ShellState.eqPreset) : "Equalizer"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mouse => {
+                                            if (mouse.button === Qt.RightButton) ShellState.toggleSettings(4);
+                                            else ShellState.toggleEq();
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Expandable inline Per-App Volume Mixer
+                            AppMixerList {
+                                visible: panel.mixerListOpen
+                                Layout.fillWidth: true
+                                showEmptyHint: true
+                            }
                         }
 
                         Text {
@@ -861,8 +947,7 @@ PanelWindow {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: mouse => {
                                         if (mouse.button === Qt.RightButton) {
-                                            ShellState.closeAll();
-                                            ShellState.runCommand(["hyprlock"]);
+                                            ShellState.lockScreen();
                                         } else {
                                             ShellState.togglePowerMenu();
                                         }
@@ -1064,15 +1149,73 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // TAB 2: CLIPBOARD (cliphist)
+                    // TAB 2: CLIPBOARD + EMOJI + NERD FONT ICONS
                     // ==========================================
                     ColumnLayout {
                         visible: ShellState.controlCenterTab === 2
                         Layout.fillWidth: true
                         spacing: 10
 
-                        // Search bar + Wipe clipboard
+                        // Sub-tab switcher: History | Emoji | Icons
                         RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { idx: 0, icon: "󰅍", label: I18n.t("clipSubHistory") },
+                                    { idx: 1, icon: "󰞅", label: I18n.t("clipSubEmoji") },
+                                    { idx: 2, icon: "󰣇", label: I18n.t("clipSubIcons") }
+                                ]
+
+                                GlassPill {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    cornerRadius: 15
+                                    interactive: true
+                                    active: ShellState.clipSubTab === modelData.idx
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 5
+                                        Text {
+                                            text: parent.parent.modelData.icon
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 13
+                                            color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        }
+                                        Text {
+                                            text: parent.parent.modelData.label
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: parent.parent.active ? Font.DemiBold : Font.Normal
+                                            color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            ShellState.clipSubTab = parent.modelData.idx;
+                                            if (parent.modelData.idx === 0) ShellState.refreshClipboard();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sub-tab 1 & 2: Emoji / Nerd Font Picker
+                        EmojiPickerGrid {
+                            visible: ShellState.clipSubTab === 1 || ShellState.clipSubTab === 2
+                            Layout.fillWidth: true
+                            mode: ShellState.clipSubTab === 2 ? "icons" : "emoji"
+                        }
+
+                        // Sub-tab 0: Search bar + Wipe clipboard
+                        RowLayout {
+                            visible: ShellState.clipSubTab === 0
                             Layout.fillWidth: true
                             spacing: 8
 
@@ -1149,8 +1292,9 @@ PanelWindow {
 
                         // Clipboard entries list (text + image previews)
                         ListView {
+                            visible: ShellState.clipSubTab === 0
                             Layout.fillWidth: true
-                            implicitHeight: 332
+                            implicitHeight: 294
                             spacing: 7
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds

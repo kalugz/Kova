@@ -10,6 +10,8 @@ QtObject {
     property bool controlCenterOpen: false
     property bool controlCenterVisible: false
     property int controlCenterTab: 0 // 0 = Panel, 1 = Alerts, 2 = Clipboard
+    property int clipSubTab: 0       // 0 = History, 1 = Emoji, 2 = Nerd Font Icons
+    property int mediaTab: -1        // -1 = auto, 0 = Media, 1 = Calendar, 2 = Focus
     property bool wallpaperPickerOpen: false
     property bool launcherOpen: false
     property bool clipboardOpen: false
@@ -18,6 +20,8 @@ QtObject {
     property bool aboutOpen: false
     property bool settingsOpen: false
     property int settingsTab: 0
+    property bool overviewOpen: false
+    property bool lockScreenOpen: false
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
     property bool gameMode: false
@@ -44,14 +48,54 @@ QtObject {
     property alias gapsIn: stateAdapter.gapsIn
     property alias activeOpacity: stateAdapter.activeOpacity
 
+    property bool desktopEditMode: false
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
     property alias showBarStats: stateAdapter.showBarStats
     property alias showClockSeconds: stateAdapter.showClockSeconds
     property alias use12hClock: stateAdapter.use12hClock
+    property alias showDesktopWidgets: stateAdapter.showDesktopWidgets
+    property alias wClock: stateAdapter.wClock
+    property alias wClockX: stateAdapter.wClockX
+    property alias wClockY: stateAdapter.wClockY
+    property alias wWeather: stateAdapter.wWeather
+    property alias wWeatherX: stateAdapter.wWeatherX
+    property alias wWeatherY: stateAdapter.wWeatherY
+    property alias wStats: stateAdapter.wStats
+    property alias wStatsX: stateAdapter.wStatsX
+    property alias wStatsY: stateAdapter.wStatsY
+    property alias wMedia: stateAdapter.wMedia
+    property alias wMediaX: stateAdapter.wMediaX
+    property alias wMediaY: stateAdapter.wMediaY
+    property alias wCalendar: stateAdapter.wCalendar
+    property alias wCalendarX: stateAdapter.wCalendarX
+    property alias wCalendarY: stateAdapter.wCalendarY
 
     property alias weatherCity: stateAdapter.weatherCity
     property alias weatherLat: stateAdapter.weatherLat
     property alias weatherLon: stateAdapter.weatherLon
+
+    // 10-Band PipeWire Equalizer state
+    property alias eqEnabled: stateAdapter.eqEnabled
+    property alias eqPreset: stateAdapter.eqPreset
+    property alias eqBandsCsv: stateAdapter.eqBandsCsv
+    property alias recentSymbolsCsv: stateAdapter.recentSymbolsCsv
+    property alias slideshowEnabled: stateAdapter.slideshowEnabled
+    property alias slideshowMinutes: stateAdapter.slideshowMinutes
+    property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
+    property alias autoNightLight: stateAdapter.autoNightLight
+    readonly property var recentSymbols: {
+        const raw = (recentSymbolsCsv || "").split("\u001f").filter(s => s.length > 0);
+        return raw;
+    }
+    readonly property var eqBands: {
+        const raw = (eqBandsCsv || "0,0,0,0,0,0,0,0,0,0").split(",");
+        const out = [];
+        for (let i = 0; i < 10; i++) {
+            const v = parseFloat(raw[i]);
+            out.push(isNaN(v) ? 0.0 : Math.max(-12.0, Math.min(12.0, v)));
+        }
+        return out;
+    }
 
     function closeModals() {
         wallpaperPickerOpen = false;
@@ -61,11 +105,48 @@ QtObject {
         cheatSheetOpen = false;
         aboutOpen = false;
         settingsOpen = false;
+        overviewOpen = false;
     }
 
     function toggleControlCenter() { openControlCenterTab(0); }
     function toggleNotifications() { openControlCenterTab(1); }
-    function toggleClipboard()     { openControlCenterTab(2); }
+    function toggleClipboard()     { clipSubTab = 0; openControlCenterTab(2); }
+    function toggleEmojiPicker()   {
+        if (controlCenterOpen && controlCenterTab === 2 && clipSubTab === 1) {
+            closeControlCenterSmooth();
+            return;
+        }
+        clipSubTab = 1;
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeModals();
+        closeMediaSmooth();
+        controlCenterTab = 2;
+        ccCloseTimer.stop();
+        controlCenterVisible = true;
+        controlCenterOpen = true;
+    }
+
+    function openFocusPopup() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeModals();
+        if (mediaPopupOpen && mediaTab === 2) {
+            closeMediaSmooth();
+        } else {
+            mediaTab = 2;
+            mediaCloseTimer.stop();
+            mediaPopupVisible = true;
+            mediaPopupOpen = true;
+        }
+    }
+
+    function copySymbol(sym) {
+        if (!sym) return;
+        Quickshell.execDetached(["wl-copy", sym]);
+        const next = [sym].concat(recentSymbols.filter(s => s !== sym)).slice(0, 12);
+        recentSymbolsCsv = next.join("\u001f");
+        stateFile.writeAdapter();
+    }
 
     function openControlCenterTab(tabIdx) {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
@@ -145,6 +226,49 @@ QtObject {
         settingsOpen = next;
     }
 
+    function toggleOverview() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        const next = !overviewOpen;
+        closeModals();
+        overviewOpen = next;
+    }
+
+    function lockScreen() {
+        closeAll();
+        lockScreenOpen = true;
+    }
+
+    function unlockScreen() {
+        lockScreenOpen = false;
+    }
+
+    function nextRandomWallpaper() {
+        const list = wallpapers || [];
+        if (list.length === 0) {
+            refreshWallpapers();
+            return;
+        }
+        let idx = Math.floor(Math.random() * list.length);
+        if (list.length > 1 && list[idx] === currentWallpaper) {
+            idx = (idx + 1) % list.length;
+        }
+        applyWallpaper(list[idx]);
+    }
+
+    function checkDayNightSchedule() {
+        const h = new Date().getHours();
+        const isNight = (h >= 20 || h < 7);
+        if (autoThemeSchedule) {
+            const wantMode = isNight ? "dark" : "light";
+            if (mode !== wantMode) toggleMode();
+        }
+        if (autoNightLight) {
+            if (nightLight !== isNight) toggleNightLight();
+        }
+    }
+
     function toggleMediaPopup() {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
@@ -203,6 +327,23 @@ QtObject {
         stateFile.writeAdapter();
     }
 
+    function setWidgetPos(key, nx, ny) {
+        const cx = Math.max(0.0, Math.min(1.0, Math.round(nx * 1000) / 1000));
+        const cy = Math.max(0.0, Math.min(1.0, Math.round(ny * 1000) / 1000));
+        stateAdapter[key + "X"] = cx;
+        stateAdapter[key + "Y"] = cy;
+        stateFile.writeAdapter();
+    }
+
+    function resetWidgetPositions() {
+        stateAdapter.wClockX = 0.50;    stateAdapter.wClockY = 0.04;
+        stateAdapter.wWeatherX = 0.02;  stateAdapter.wWeatherY = 0.04;
+        stateAdapter.wStatsX = 0.98;    stateAdapter.wStatsY = 0.04;
+        stateAdapter.wMediaX = 0.50;    stateAdapter.wMediaY = 0.30;
+        stateAdapter.wCalendarX = 0.98; stateAdapter.wCalendarY = 0.26;
+        stateFile.writeAdapter();
+    }
+
     function setAppearanceNumber(prop, val) {
         stateAdapter[prop] = val;
         applyHyprAppearance();
@@ -254,6 +395,47 @@ QtObject {
         weatherLon = lon;
         stateFile.writeAdapter();
         WeatherService.refresh();
+    }
+
+    function toggleEq() {
+        eqEnabled = !eqEnabled;
+        stateFile.writeAdapter();
+        const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+        if (eqEnabled) {
+            Quickshell.execDetached([script, "on"].concat(eqBands.map(v => v.toFixed(1))));
+        } else {
+            Quickshell.execDetached([script, "off"]);
+        }
+    }
+
+    function setEqBand(idx, dbVal) {
+        if (idx < 0 || idx >= 10) return;
+        const arr = eqBands.slice();
+        arr[idx] = Math.max(-12.0, Math.min(12.0, Math.round(dbVal * 2.0) / 2.0));
+        eqPreset = "Custom";
+        eqBandsCsv = arr.map(v => v.toFixed(1)).join(",");
+        eqApplyTimer.restart();
+    }
+
+    function applyEqPreset(name, values) {
+        const arr = [];
+        for (let i = 0; i < 10; i++) {
+            const v = (values && i < values.length) ? values[i] : 0.0;
+            arr.push(Math.max(-12.0, Math.min(12.0, v)));
+        }
+        eqPreset = name;
+        eqBandsCsv = arr.map(v => v.toFixed(1)).join(",");
+        const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+        if (!eqEnabled && name !== "Flat") {
+            eqEnabled = true;
+            stateFile.writeAdapter();
+            Quickshell.execDetached([script, "on"].concat(arr.map(v => v.toFixed(1))));
+        } else {
+            stateFile.writeAdapter();
+            if (eqEnabled) {
+                Quickshell.execDetached([script, "set"].concat(arr.map(v => v.toFixed(1))));
+            }
+        }
     }
 
     function applyWallpaper(path) {
@@ -340,6 +522,38 @@ QtObject {
         }
     }
 
+    property Timer eqApplyTimer: Timer {
+        interval: 45
+        repeat: false
+        onTriggered: {
+            stateFile.writeAdapter();
+            if (root.eqEnabled) {
+                const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                Quickshell.execDetached([script, "set"].concat(root.eqBands.map(v => v.toFixed(1))));
+            }
+        }
+    }
+
+    // Automatic wallpaper slideshow timer
+    property Timer slideshowTimer: Timer {
+        interval: Math.max(1, root.slideshowMinutes) * 60000
+        repeat: true
+        running: root.slideshowEnabled
+        onTriggered: root.nextRandomWallpaper()
+    }
+
+    // Automatic Day/Night Theme & Night Light schedule check (every 60s)
+    property Timer scheduleTimer: Timer {
+        interval: 60000
+        repeat: true
+        running: root.autoThemeSchedule || root.autoNightLight
+        triggeredOnStart: true
+        onTriggered: root.checkDayNightSchedule()
+    }
+
+    // Populate wallpapers list at startup so slideshow works immediately
+    Component.onCompleted: refreshWallpapers()
+
     property FileView stateFile: FileView {
         id: stateFile
         path: Qt.resolvedUrl("../state.json")
@@ -368,10 +582,35 @@ QtObject {
             property bool showBarStats: true
             property bool showClockSeconds: false
             property bool use12hClock: false
+            property bool showDesktopWidgets: true
+            property bool wClock: true
+            property real wClockX: 0.50
+            property real wClockY: 0.04
+            property bool wWeather: true
+            property real wWeatherX: 0.02
+            property real wWeatherY: 0.04
+            property bool wStats: true
+            property real wStatsX: 0.98
+            property real wStatsY: 0.04
+            property bool wMedia: true
+            property real wMediaX: 0.50
+            property real wMediaY: 0.30
+            property bool wCalendar: false
+            property real wCalendarX: 0.98
+            property real wCalendarY: 0.26
 
             property string weatherCity: "Gorzów Wlkp."
             property real weatherLat: 52.7325
             property real weatherLon: 15.2369
+
+            property bool eqEnabled: false
+            property string eqPreset: "Flat"
+            property string eqBandsCsv: "0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0"
+            property string recentSymbolsCsv: ""
+            property bool slideshowEnabled: false
+            property int slideshowMinutes: 30
+            property bool autoThemeSchedule: false
+            property bool autoNightLight: false
         }
     }
 

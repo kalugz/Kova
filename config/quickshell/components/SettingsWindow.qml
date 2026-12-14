@@ -480,9 +480,109 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         spacing: 8
                                         Text { text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.tertiary }
-                                        Text { text: I18n.t("wallpapers") + " (3D Carousel)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                                        Text { text: I18n.t("wallpapers") + " (3D Carousel & Wallhaven)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.fgSurface }
                                     }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleWallpaperPicker() }
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
+                                // Wallpaper Slideshow + Day/Night Schedule toggles
+                                Repeater {
+                                    model: [
+                                        { prop: "slideshowEnabled",  label: I18n.t("setSlideshow"),      val: ShellState.slideshowEnabled },
+                                        { prop: "autoThemeSchedule", label: I18n.t("setAutoDayNight"),   val: ShellState.autoThemeSchedule },
+                                        { prop: "autoNightLight",    label: I18n.t("setAutoNightLight"), val: ShellState.autoNightLight }
+                                    ]
+
+                                    GlassPill {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        implicitHeight: 46
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: modelData.val
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 16; anchors.rightMargin: 16
+
+                                            Text {
+                                                text: parent.parent.modelData.label
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                                color: parent.parent.modelData.val ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Rectangle {
+                                                width: 42; height: 24; radius: 12
+                                                color: parent.parent.modelData.val ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
+
+                                                Rectangle {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: parent.parent.parent.modelData.val ? 21 : 3
+                                                    width: 18; height: 18; radius: 9
+                                                    color: parent.parent.parent.modelData.val ? Theme.fgPrimary : Theme.fgSurface
+                                                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                ShellState.setSetting(parent.modelData.prop, !parent.modelData.val);
+                                                if (parent.modelData.prop === "autoThemeSchedule" || parent.modelData.prop === "autoNightLight") {
+                                                    ShellState.checkDayNightSchedule();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Slideshow interval selector + Next Now button
+                                RowLayout {
+                                    visible: ShellState.slideshowEnabled
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [15, 30, 60, 120]
+
+                                        GlassPill {
+                                            required property int modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 34
+                                            cornerRadius: 14
+                                            interactive: true
+                                            active: ShellState.slideshowMinutes === modelData
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: parent.modelData + " min"
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 11
+                                                font.bold: parent.active
+                                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.setSetting("slideshowMinutes", parent.modelData)
+                                            }
+                                        }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: nextWallLbl.implicitWidth + 22
+                                        implicitHeight: 34
+                                        cornerRadius: 14
+                                        interactive: true
+                                        Text { id: nextWallLbl; anchors.centerIn: parent; text: "󰑐 " + I18n.t("setSlideshowNext"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.primary }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.nextRandomWallpaper() }
+                                    }
                                 }
                             }
 
@@ -532,12 +632,13 @@ PanelWindow {
                                     }
                                 }
 
-                                // Top bar toggles
+                                // Top bar & desktop toggles
                                 Repeater {
                                     model: [
-                                        { prop: "showBarStats",     label: I18n.t("setShowStats"), val: ShellState.showBarStats },
-                                        { prop: "showClockSeconds", label: I18n.t("setShowSec"),   val: ShellState.showClockSeconds },
-                                        { prop: "use12hClock",      label: I18n.t("setClock12h"),  val: ShellState.use12hClock }
+                                        { prop: "showDesktopWidgets", label: I18n.t("setShowDesktopWidgets"), val: ShellState.showDesktopWidgets },
+                                        { prop: "showBarStats",       label: I18n.t("setShowStats"),          val: ShellState.showBarStats },
+                                        { prop: "showClockSeconds",   label: I18n.t("setShowSec"),            val: ShellState.showClockSeconds },
+                                        { prop: "use12hClock",        label: I18n.t("setClock12h"),           val: ShellState.use12hClock }
                                     ]
 
                                     GlassPill {
@@ -581,6 +682,109 @@ PanelWindow {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: ShellState.setSetting(parent.modelData.prop, !parent.modelData.val)
+                                        }
+                                    }
+                                }
+
+                                // Individual Desktop Widgets toggles & Arrange Mode
+                                Text {
+                                    visible: ShellState.showDesktopWidgets
+                                    text: I18n.t("setDesktopWidgetsTitle")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: Theme.fgSurfaceVariant
+                                }
+
+                                GridLayout {
+                                    visible: ShellState.showDesktopWidgets
+                                    Layout.fillWidth: true
+                                    columns: 3
+                                    rowSpacing: 8
+                                    columnSpacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { prop: "wClock",    icon: "󰥔", label: I18n.t("wClockLabel"),    val: ShellState.wClock },
+                                            { prop: "wWeather",  icon: "󰖐", label: I18n.t("wWeatherLabel"),  val: ShellState.wWeather },
+                                            { prop: "wStats",    icon: "󰻠", label: I18n.t("wStatsLabel"),    val: ShellState.wStats },
+                                            { prop: "wMedia",    icon: "󰝚", label: I18n.t("wMediaLabel"),    val: ShellState.wMedia },
+                                            { prop: "wCalendar", icon: "󰃭", label: I18n.t("wCalendarLabel"), val: ShellState.wCalendar }
+                                        ]
+
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 40
+                                            cornerRadius: 14
+                                            interactive: true
+                                            active: modelData.val
+
+                                            RowLayout {
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                Text {
+                                                    text: parent.parent.modelData.icon
+                                                    font.family: Theme.fontIcon
+                                                    font.pixelSize: 14
+                                                    color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                }
+                                                Text {
+                                                    text: parent.parent.modelData.label
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    font.weight: parent.parent.active ? Font.DemiBold : Font.Normal
+                                                    color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.setSetting(parent.modelData.prop, !parent.modelData.val)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: ShellState.showDesktopWidgets
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 40
+                                        cornerRadius: 15
+                                        interactive: true
+                                        active: ShellState.desktopEditMode
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 7
+                                            Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 15; color: ShellState.desktopEditMode ? Theme.fgPrimaryContainer : Theme.primary }
+                                            Text { text: I18n.t("setArrangeMode"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: ShellState.desktopEditMode ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                ShellState.desktopEditMode = !ShellState.desktopEditMode;
+                                                if (ShellState.desktopEditMode) ShellState.closeAll();
+                                            }
+                                        }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: resetDeskLbl.implicitWidth + 28
+                                        implicitHeight: 40
+                                        cornerRadius: 15
+                                        interactive: true
+
+                                        Text { id: resetDeskLbl; anchors.centerIn: parent; text: "󰑐  " + I18n.t("setResetLayout"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: ShellState.resetWidgetPositions()
                                         }
                                     }
                                 }
@@ -753,6 +957,29 @@ PanelWindow {
                                     onMoved: v => AudioService.setMicVolume(v)
                                     onIconClicked: AudioService.toggleMicMute()
                                 }
+
+                                // Per-App Volume Mixer (PipeWire streams)
+                                Text {
+                                    text: I18n.t("appMixerTitle")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: Theme.fgSurfaceVariant
+                                }
+
+                                AppMixerList {
+                                    Layout.fillWidth: true
+                                    showEmptyHint: true
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
+                                // 10-Band Serpantinum Equalizer (PipeWire builtin biquad DSP)
+                                EqualizerPanel {
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
 
                                 GlassPill {
                                     Layout.fillWidth: true

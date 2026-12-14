@@ -1,23 +1,42 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../services"
 
 PanelWindow {
     id: picker
 
-    // 3D slanted wallpaper carousel inspired by Serpantinum Shell (PathView + 3D perspective + Liquid Glass)
+    // 3D slanted wallpaper carousel (Local) + Wallhaven Online Browser
     WlrLayershell.namespace: "quickshell-glass-wallpapers"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
     implicitWidth: 1180
-    implicitHeight: 400
+    implicitHeight: activeTab === 0 ? 404 : 556
     color: "transparent"
 
     property bool entered: false
+    property int activeTab: 0 // 0 = Local 3D, 1 = Wallhaven Online
+    property string onlineQuery: ""
+    property string activeTag: "top"
+    property var onlineItems: []
+    property bool loadingOnline: false
+    property bool downloading: false
+    property string onlineError: ""
+
+    readonly property var tagPresets: [
+        { id: "top",       q: "",          lbl: "Top" },
+        { id: "minimal",   q: "minimal",   lbl: "Minimal" },
+        { id: "dark",      q: "dark",      lbl: "Dark" },
+        { id: "anime",     q: "anime",     lbl: "Anime" },
+        { id: "nature",    q: "nature",    lbl: "Nature" },
+        { id: "cyberpunk", q: "cyberpunk", lbl: "Cyberpunk" },
+        { id: "abstract",  q: "abstract",  lbl: "Abstract" },
+        { id: "space",     q: "space",     lbl: "Space" }
+    ]
 
     Component.onCompleted: {
         syncToCurrent();
@@ -60,25 +79,85 @@ PanelWindow {
         ShellState.applyWallpaper(list[idx]);
     }
 
+    function searchWallhaven(queryStr) {
+        onlineQuery = queryStr;
+        loadingOnline = true;
+        onlineError = "";
+        whSearchProc.running = false;
+        whSearchProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-wallhaven", "search", queryStr, "1"];
+        whSearchProc.running = true;
+    }
+
+    function downloadAndApply(item) {
+        if (!item || !item.url || downloading) return;
+        downloading = true;
+        whDlProc.running = false;
+        whDlProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-wallhaven", "download", item.url, item.id];
+        whDlProc.running = true;
+    }
+
+    Process {
+        id: whSearchProc
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                picker.loadingOnline = false;
+                try {
+                    const obj = JSON.parse(data.trim());
+                    picker.onlineError = obj.error || "";
+                    picker.onlineItems = obj.items || [];
+                } catch (e) {
+                    picker.onlineError = "Parse error";
+                    picker.onlineItems = [];
+                }
+            }
+        }
+        onRunningChanged: {
+            if (!running) picker.loadingOnline = false;
+        }
+    }
+
+    Process {
+        id: whDlProc
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                picker.downloading = false;
+                const savedPath = data.trim();
+                if (savedPath.length > 0) {
+                    ShellState.applyWallpaper(savedPath);
+                    ShellState.refreshWallpapers();
+                    ShellState.closeAll();
+                }
+            }
+        }
+        onRunningChanged: {
+            if (!running) picker.downloading = false;
+        }
+    }
+
     FocusScope {
+        id: rootFocus
         anchors.fill: parent
         focus: true
 
         Keys.onEscapePressed: ShellState.closeAll()
-        Keys.onLeftPressed: carousel.decrementCurrentIndex()
-        Keys.onRightPressed: carousel.incrementCurrentIndex()
-        Keys.onReturnPressed: picker.applyCurrent()
-        Keys.onEnterPressed: picker.applyCurrent()
-        Keys.onSpacePressed: picker.applyCurrent()
+        Keys.onLeftPressed: if (picker.activeTab === 0) carousel.decrementCurrentIndex()
+        Keys.onRightPressed: if (picker.activeTab === 0) carousel.incrementCurrentIndex()
+        Keys.onReturnPressed: if (picker.activeTab === 0) picker.applyCurrent()
+        Keys.onEnterPressed: if (picker.activeTab === 0) picker.applyCurrent()
+        Keys.onSpacePressed: if (picker.activeTab === 0) picker.applyCurrent()
         Keys.onPressed: event => {
+            if (picker.activeTab !== 0) return;
             const k = event.text.toLowerCase();
             if (k === "h") { carousel.decrementCurrentIndex(); event.accepted = true; }
             else if (k === "l") { carousel.incrementCurrentIndex(); event.accepted = true; }
             else if (k === "r") { picker.applyRandom(); event.accepted = true; }
         }
 
-        // Scroll through the entire carousel with the mouse wheel
+        // Scroll through the 3D carousel with the mouse wheel (Local tab only)
         WheelHandler {
+            enabled: picker.activeTab === 0
             onWheel: event => {
                 if (event.angleDelta.y > 0 || event.angleDelta.x > 0) {
                     carousel.decrementCurrentIndex();
@@ -91,12 +170,13 @@ PanelWindow {
         GlassPill {
             anchors.centerIn: parent
             width: 1152
-            height: 376
+            height: picker.activeTab === 0 ? 380 : 532
             cornerRadius: 30
 
             opacity: picker.entered ? 1.0 : 0.0
             scale: picker.entered ? 1.0 : 0.92
 
+            Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 190 } }
             Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
 
@@ -106,9 +186,9 @@ PanelWindow {
                 anchors.rightMargin: 22
                 anchors.topMargin: 16
                 anchors.bottomMargin: 14
-                spacing: 8
+                spacing: 10
 
-                // TOP BAR: Title + active wallpaper filename + Random + Close
+                // TOP BAR: Title + Local/Online Switcher + Info/Search + Actions + Close
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -128,9 +208,78 @@ PanelWindow {
                         color: Theme.fgSurface
                     }
 
-                    // Counter + selected wallpaper filename pill
+                    // Local 3D | Wallhaven Online switcher
                     GlassPill {
-                        visible: (ShellState.wallpapers || []).length > 0
+                        implicitWidth: 214
+                        implicitHeight: 30
+                        cornerRadius: 15
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            spacing: 3
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 12
+                                color: picker.activeTab === 0
+                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.88)
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: I18n.t("wallTabLocal")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: picker.activeTab === 0 ? Font.DemiBold : Font.Normal
+                                    color: picker.activeTab === 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        picker.activeTab = 0;
+                                        rootFocus.forceActiveFocus();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 12
+                                color: picker.activeTab === 1
+                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.88)
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰖟 " + I18n.t("wallTabOnline")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: picker.activeTab === 1 ? Font.DemiBold : Font.Normal
+                                    color: picker.activeTab === 1 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        picker.activeTab = 1;
+                                        if (picker.onlineItems.length === 0 && !picker.loadingOnline) {
+                                            picker.searchWallhaven("");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Counter + selected wallpaper filename pill (Local tab)
+                    GlassPill {
+                        visible: picker.activeTab === 0 && (ShellState.wallpapers || []).length > 0
                         implicitWidth: infoRow.implicitWidth + 22
                         implicitHeight: 28
                         cornerRadius: 14
@@ -156,16 +305,69 @@ PanelWindow {
                                 font.family: Theme.fontUi
                                 font.pixelSize: 12
                                 color: Theme.fgSurface
-                                Layout.maximumWidth: 320
+                                Layout.maximumWidth: 280
                                 elide: Text.ElideMiddle
+                            }
+                        }
+                    }
+
+                    // Wallhaven search input (Online tab)
+                    GlassPill {
+                        visible: picker.activeTab === 1
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 340
+                        implicitHeight: 32
+                        cornerRadius: 16
+                        active: whSearchInput.activeFocus
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12; anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+
+                            TextInput {
+                                id: whSearchInput
+                                Layout.fillWidth: true
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                color: Theme.fgSurface
+                                selectionColor: Theme.primaryContainer
+                                selectedTextColor: Theme.fgPrimaryContainer
+                                clip: true
+
+                                Keys.onReturnPressed: {
+                                    picker.activeTag = "";
+                                    picker.searchWallhaven(text);
+                                }
+                                Keys.onEnterPressed: {
+                                    picker.activeTag = "";
+                                    picker.searchWallhaven(text);
+                                }
+                                Keys.onEscapePressed: {
+                                    if (text.length > 0) text = "";
+                                    else ShellState.closeAll();
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: I18n.t("wallSearchHint")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    color: Theme.fgSurfaceVariant
+                                    opacity: 0.72
+                                    visible: whSearchInput.text.length === 0
+                                }
                             }
                         }
                     }
 
                     Item { Layout.fillWidth: true }
 
-                    // Random wallpaper button [R]
+                    // Random wallpaper button [R] (Local tab)
                     GlassPill {
+                        visible: picker.activeTab === 0
                         implicitWidth: randRow.implicitWidth + 22
                         implicitHeight: 30
                         cornerRadius: 15
@@ -209,9 +411,12 @@ PanelWindow {
                     }
                 }
 
-                // MAIN 3D CAROUSEL (PathView)
+                // ======================================================
+                // TAB 0: MAIN 3D CAROUSEL (PathView)
+                // ======================================================
                 PathView {
                     id: carousel
+                    visible: picker.activeTab === 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -272,7 +477,6 @@ PanelWindow {
                         scale: cScale
                         opacity: cOpacity
 
-                        // 3D perspective + subtle Serpantinum slant transform
                         transform: [
                             Matrix4x4 {
                                 matrix: Qt.matrix4x4(
@@ -310,7 +514,6 @@ PanelWindow {
                                 sourceHeight: 408
                             }
 
-                            // "Active" badge on the currently applied wallpaper
                             Rectangle {
                                 visible: cardWrap.isApplied
                                 anchors.top: parent.top
@@ -332,7 +535,6 @@ PanelWindow {
                                 }
                             }
 
-                            // Glass specular sheen on the active card
                             Rectangle {
                                 visible: cardWrap.isCurrent && ShellState.liquidGlass
                                 anchors.fill: parent
@@ -359,12 +561,154 @@ PanelWindow {
                     }
                 }
 
+                // ======================================================
+                // TAB 1: WALLHAVEN ONLINE BROWSER
+                // ======================================================
+                ColumnLayout {
+                    visible: picker.activeTab === 1
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 10
+
+                    // Quick tag filter pills
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: picker.tagPresets
+
+                            GlassPill {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 28
+                                cornerRadius: 14
+                                interactive: true
+                                active: picker.activeTag === modelData.id
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: parent.modelData.lbl
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: parent.active ? Font.DemiBold : Font.Normal
+                                    color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        picker.activeTag = parent.modelData.id;
+                                        whSearchInput.text = parent.modelData.q;
+                                        picker.searchWallhaven(parent.modelData.q);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4-column scrollable thumbnail grid
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        GridView {
+                            id: onlineGrid
+                            anchors.fill: parent
+                            cellWidth: Math.floor(width / 4)
+                            cellHeight: 174
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: picker.onlineItems
+
+                            delegate: Item {
+                                id: whCell
+                                required property var modelData
+                                width: onlineGrid.cellWidth
+                                height: onlineGrid.cellHeight
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    radius: 18
+                                    color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.35)
+                                    border.width: whMouse.containsMouse ? 2 : 1
+                                    border.color: whMouse.containsMouse ? Theme.primary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.42)
+                                    scale: whMouse.containsMouse ? 1.03 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                                    RoundedImage {
+                                        anchors.fill: parent
+                                        anchors.margins: 2
+                                        radius: 16
+                                        source: whCell.modelData.thumb
+                                        sourceWidth: 520
+                                        sourceHeight: 320
+                                    }
+
+                                    // Resolution badge
+                                    Rectangle {
+                                        anchors.bottom: parent.bottom
+                                        anchors.right: parent.right
+                                        anchors.margins: 8
+                                        implicitWidth: resLbl.implicitWidth + 12
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.78)
+                                        Text {
+                                            id: resLbl
+                                            anchors.centerIn: parent
+                                            text: whCell.modelData.res
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: Theme.fgSurface
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: whMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: picker.downloadAndApply(whCell.modelData)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Loading / Downloading / Error overlay
+                        Rectangle {
+                            visible: picker.loadingOnline || picker.downloading || (picker.onlineItems.length === 0 && picker.onlineError.length > 0)
+                            anchors.centerIn: parent
+                            implicitWidth: statusLbl.implicitWidth + 44
+                            implicitHeight: 46
+                            radius: 23
+                            color: Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.88)
+                            border.width: 1
+                            border.color: Theme.primary
+
+                            Text {
+                                id: statusLbl
+                                anchors.centerIn: parent
+                                text: picker.downloading
+                                    ? ("󰇚  " + I18n.t("wallDownloading"))
+                                    : (picker.loadingOnline ? ("󰑐  " + I18n.t("wallLoading")) : picker.onlineError)
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                color: Theme.fgSurface
+                            }
+                        }
+                    }
+                }
+
                 // FOOTER
                 RowLayout {
                     Layout.fillWidth: true
 
                     Text {
-                        text: I18n.t("wallFooter")
+                        text: picker.activeTab === 0 ? I18n.t("wallFooter") : I18n.t("wallOnlineFooter")
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         color: Theme.fgSurfaceVariant

@@ -63,13 +63,13 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(media|control-center|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings)$" },
+    match   = { namespace = "^quickshell-glass-(media|control-center|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview)$" },
     no_anim = true,
 })
 
 -- Subtle background dimming behind modal Vitrum overlays
 hl.layer_rule({
     name       = "quickshell-power-dim",
-    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings)$" },
+    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|overview)$" },
     dim_around = true,
 })
