@@ -28,7 +28,7 @@ done
 cp -a "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
 cp -a "$REPO_DIR/zshrc" "$HOME/.zshrc"
 cp -a "$REPO_DIR/local/bin/"* "$HOME/.local/bin/"
-chmod +x "$HOME/.local/bin/rice-theme" "$HOME/.local/bin/qs-cliphist" "$HOME/.local/bin/qs-record"
+chmod +x "$HOME/.local/bin/rice-theme" "$HOME/.local/bin/qs-cliphist" "$HOME/.local/bin/qs-record" "$HOME/.local/bin/qs-netbt"
 
 echo "==> Adapting absolute paths for user: $USER ($HOME)..."
 sed -i "s|/home/kalugz|$HOME|g" \

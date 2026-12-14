@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: clipWin
 
-    // Pływający wyśrodkowany Clipboard Manager (tekst + podgląd obrazków!)
+    // Floating centered Clipboard Manager (text + image previews)
     WlrLayershell.namespace: "quickshell-glass-clipboard"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -26,7 +26,7 @@ PanelWindow {
         if (q.length === 0) return items;
         return items.filter(it =>
             (it.preview && it.preview.toLowerCase().includes(q)) ||
-            (it.isImage && ("obraz".includes(q) || "image".includes(q) || "png".includes(q)))
+            (it.isImage && ("image".includes(q) || "png".includes(q)))
         );
     }
 
@@ -67,7 +67,7 @@ PanelWindow {
             anchors.margins: 18
             spacing: 12
 
-            // Górny wiersz: wyszukiwarka + przycisk Wyczyść wszystko
+            // Top row: search bar + Clear All button
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -130,7 +130,7 @@ PanelWindow {
 
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Szukaj w historii schowka..."
+                                text: I18n.t("searchClipboard")
                                 font.family: Theme.fontUi
                                 font.pixelSize: 14
                                 color: Theme.fgSurfaceVariant
@@ -141,7 +141,7 @@ PanelWindow {
 
                         Text {
                             visible: searchInput.text.length === 0
-                            text: clipWin.filteredItems.length + " wpisów"
+                            text: clipWin.filteredItems.length + " items"
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             color: Theme.fgSurfaceVariant
@@ -149,7 +149,7 @@ PanelWindow {
                     }
                 }
 
-                // Wyczyść cały schowek
+                // Wipe entire clipboard history
                 GlassPill {
                     implicitWidth: 48
                     implicitHeight: 48
@@ -173,7 +173,7 @@ PanelWindow {
                 }
             }
 
-            // Lista wpisów schowka
+            // Clipboard entries list
             ListView {
                 id: clipList
                 Layout.fillWidth: true
@@ -219,7 +219,7 @@ PanelWindow {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Podgląd obrazka LUB ikona tekstu
+                        // Image preview OR text icon
                         Item {
                             implicitWidth: rowItem.modelData.isImage ? 120 : 30
                             implicitHeight: rowItem.modelData.isImage ? 72 : 30
@@ -249,12 +249,12 @@ PanelWindow {
                             }
                         }
 
-                        // Tekst / opis obrazka
+                        // Text / image metadata
                         Text {
                             id: previewText
                             Layout.fillWidth: true
                             text: rowItem.modelData.isImage
-                                ? ("Obraz w schowku\n" + rowItem.modelData.preview.replace(/^\[\[ binary data\s*/i, "").replace(/\s*\]\]$/, ""))
+                                ? (I18n.t("imageLabel") + "\n" + rowItem.modelData.preview.replace(/^\[\[ binary data\s*/i, "").replace(/\s*\]\]$/, ""))
                                 : rowItem.modelData.preview
                             font.family: rowItem.modelData.isImage ? Theme.fontMono : Theme.fontUi
                             font.pixelSize: rowItem.modelData.isImage ? 11 : 13
@@ -264,7 +264,7 @@ PanelWindow {
                             elide: Text.ElideRight
                         }
 
-                        // Przycisk usuwania pojedynczego wpisu
+                        // Single-entry delete button
                         GlassPill {
                             implicitWidth: 28
                             implicitHeight: 28
@@ -289,7 +289,7 @@ PanelWindow {
                     }
                 }
 
-                // Pusty stan
+                // Empty state
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: clipWin.filteredItems.length === 0
@@ -305,7 +305,7 @@ PanelWindow {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: clipWin.query.length > 0 ? "Brak pasujących wpisów" : "Schowek jest pusty — skopiuj coś (Ctrl+C)"
+                        text: clipWin.query.length > 0 ? I18n.t("noMatchingItems") : I18n.t("clipboardEmpty")
                         font.family: Theme.fontUi
                         font.pixelSize: 13
                         color: Theme.fgSurfaceVariant
@@ -313,32 +313,32 @@ PanelWindow {
                 }
             }
 
-            // Stopka
+            // Footer
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 14
 
                 Text {
-                    text: "↑↓ Nawigacja"
+                    text: I18n.t("navHint")
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     color: Theme.fgSurfaceVariant
                 }
                 Text {
-                    text: "↵ Kopiuj do schowka"
+                    text: "↵ Copy"
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     color: Theme.fgSurfaceVariant
                 }
                 Text {
-                    text: "Del Usuń"
+                    text: "Del Delete"
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     color: Theme.fgSurfaceVariant
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: "Esc Zamknij"
+                    text: I18n.t("closeHint")
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     color: Theme.fgSurfaceVariant

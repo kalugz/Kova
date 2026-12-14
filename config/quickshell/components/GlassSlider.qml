@@ -2,14 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Suwak kapsułowy w stylu Apple Control Center + Material 3 Expressive
+// Capsule slider inspired by Apple Control Center + Material 3 Expressive
 Rectangle {
     id: root
 
     property real value: 0.5        // 0.0 .. 1.0
     property bool muted: false
     property string icon: "󰕾"
-    property string label: "Głośność"
+    property string label: "Volume"
 
     signal moved(real newValue)
     signal iconClicked()
@@ -29,7 +29,7 @@ Rectangle {
 
     Behavior on border.color { ColorAnimation { duration: 160 } }
 
-    // Wypełniony pasek poziomu
+    // Filled level bar
     Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
@@ -51,7 +51,7 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
 
-    // Połysk szkła na kapsułce suwaka
+    // Glass specular highlight across the slider capsule
     Rectangle {
         anchors.fill: parent
         radius: root.radius
@@ -62,7 +62,7 @@ Rectangle {
         }
     }
 
-    // Obszar przeciągania po całej kapsułce (prawa część od x=38 w prawo)
+    // Drag area across the capsule (from x=38 to the right edge)
     MouseArea {
         id: dragArea
         anchors.fill: parent
@@ -85,7 +85,7 @@ Rectangle {
         }
     }
 
-    // Ikona po lewej (klikalna -> wyciszenie) + etykieta + procent po prawej
+    // Left icon (clickable to mute) + label + percentage on the right
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 6

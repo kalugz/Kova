@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: launcher
 
-    // Pływający wyśrodkowany popup z natychmiastowym focusem klawiatury
+    // Floating centered popup with immediate keyboard focus
     WlrLayershell.namespace: "quickshell-glass-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -20,7 +20,7 @@ PanelWindow {
     property string query: ""
     property int selectedIndex: 0
 
-    // Tryb specjalny: "= 2+2" (kalkulator) albo "> komenda" (uruchomienie w powłoce)
+    // Special modes: "= 2+2" (calculator) or "> command" (shell execution)
     readonly property bool isCalcMode: query.trim().startsWith("=")
     readonly property bool isCmdMode: query.trim().startsWith(">")
 
@@ -28,7 +28,7 @@ PanelWindow {
         if (!isCalcMode) return "";
         const expr = query.trim().slice(1).trim();
         if (expr.length === 0) return "";
-        // Bezpieczny filtr: tylko znaki matematyczne
+        // Safe filter: allow math characters only
         if (!/^[0-9+\-*/().,%\s^]+$/.test(expr)) return "";
         try {
             const safeExpr = expr.replace(/,/g, ".").replace(/\^/g, "**");
@@ -40,7 +40,7 @@ PanelWindow {
         return "";
     }
 
-    // Posortowana lista aplikacji dopasowanych do frazy
+    // Sorted list of applications matching the search query
     readonly property var filteredApps: {
         if (isCalcMode || isCmdMode) return [];
         const q = query.trim().toLowerCase();
@@ -128,7 +128,7 @@ PanelWindow {
             anchors.margins: 18
             spacing: 12
 
-            // Pasek wyszukiwania
+            // Search bar
             GlassPill {
                 Layout.fillWidth: true
                 implicitHeight: 50
@@ -199,7 +199,7 @@ PanelWindow {
                         }
                     }
 
-                    // Licznik wyników albo przycisk wyczyszczenia
+                    // Result counter or clear button
                     Text {
                         visible: !launcher.isCalcMode && !launcher.isCmdMode && launcher.query.length === 0
                         text: launcher.filteredApps.length + " " + I18n.t("appsCount")
@@ -235,7 +235,7 @@ PanelWindow {
                 }
             }
 
-            // Karta kalkulatora (tryb "=")
+            // Calculator card ("=" mode)
             GlassPill {
                 visible: launcher.isCalcMode
                 Layout.fillWidth: true
@@ -285,7 +285,7 @@ PanelWindow {
                 }
             }
 
-            // Karta komendy (tryb ">")
+            // Command card (">" mode)
             GlassPill {
                 visible: launcher.isCmdMode
                 Layout.fillWidth: true
@@ -338,7 +338,7 @@ PanelWindow {
                 }
             }
 
-            // Lista aplikacji
+            // Application list
             ListView {
                 id: appList
                 visible: !launcher.isCalcMode && !launcher.isCmdMode
@@ -378,7 +378,7 @@ PanelWindow {
                         anchors.rightMargin: 14
                         spacing: 12
 
-                        // Ikona aplikacji (z fallbackiem Nerd Font)
+                        // App icon (with Nerd Font fallback)
                         Item {
                             implicitWidth: 34
                             implicitHeight: 34
@@ -410,7 +410,7 @@ PanelWindow {
                             }
                         }
 
-                        // Nazwa + opis
+                        // Name + description
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
@@ -437,7 +437,7 @@ PanelWindow {
                             }
                         }
 
-                        // Wskaźnik Enter na zaznaczonym elemencie
+                        // Enter indicator on selected item
                         Rectangle {
                             visible: appRow.isSelected
                             implicitWidth: 26
@@ -466,7 +466,7 @@ PanelWindow {
                 }
             }
 
-            // Pusty wynik wyszukiwania
+            // Empty search state
             Item {
                 visible: !launcher.isCalcMode && !launcher.isCmdMode && launcher.filteredApps.length === 0
                 Layout.fillWidth: true
@@ -481,13 +481,13 @@ PanelWindow {
                 }
             }
 
-            // Rozpychacz dla trybu kalkulatora / komendy
+            // Spacer for calculator / command mode
             Item {
                 visible: launcher.isCalcMode || launcher.isCmdMode
                 Layout.fillHeight: true
             }
 
-            // Stopka ze skrótami klawiszowymi
+            // Footer with keyboard hints
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 14

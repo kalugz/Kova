@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: toastWin
 
-    // Pływający stos powiadomień (prawy górny róg, nie kradnie focusu, nie spycha okien!)
+    // Floating notification stack (top-right, never steals focus, ignores exclusion)
     WlrLayershell.namespace: "quickshell-glass-notifications"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -52,7 +52,7 @@ PanelWindow {
                     Qt.callLater(() => { entered = true; });
                 }
 
-                // Pasek odliczania (pauzuje gdy najedziesz myszką!)
+                // Countdown progress bar (pauses while hovered)
                 NumberAnimation {
                     id: expireAnim
                     target: toastItem
@@ -96,7 +96,7 @@ PanelWindow {
                         id: cardHover
                     }
 
-                    // Prawy klik lub klik w kartę zamyka toast (zachowując go w historii)
+                    // Left or right click dismisses the toast while keeping it in history
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -118,7 +118,7 @@ PanelWindow {
                             Layout.fillWidth: true
                             spacing: 11
 
-                            // Ikona / obraz powiadomienia
+                            // Notification icon / image
                             Item {
                                 implicitWidth: 38
                                 implicitHeight: 38
@@ -231,7 +231,7 @@ PanelWindow {
                             }
                         }
 
-                        // Przyciski akcji wysłane przez aplikację
+                        // Application action buttons
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
@@ -268,7 +268,7 @@ PanelWindow {
                         }
                     }
 
-                    // Cienki pasek czasu u dołu karty (zatrzymuje się po najechaniu myszką)
+                    // Thin countdown bar along the bottom edge (pauses on hover)
                     Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right

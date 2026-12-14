@@ -16,7 +16,7 @@ QtObject {
     readonly property var activePlayer: {
         const list = players;
         if (!list || list.length === 0) return null;
-        // Preferuj aktywnie grający odtwarzacz
+        // Prefer an actively playing player
         for (let i = 0; i < list.length; i++) {
             if (list[i] && list[i].playbackState === MprisPlaybackState.Playing) {
                 return list[i];
@@ -71,7 +71,7 @@ QtObject {
         return m + ":" + (s < 10 ? "0" + s : s);
     }
 
-    // Aktualizacja paska postępu co sekundę gdy otwarty jest popup i coś gra
+    // Update playback progress every second while playing or when popup is open
     property Timer posTimer: Timer {
         interval: 1000
         repeat: true
@@ -84,7 +84,7 @@ QtObject {
         }
     }
 
-    // Cava uruchamia się TYLKO gdy muzyka gra (0% CPU w spoczynku!)
+    // Cava only runs while audio is playing (0% CPU when idle)
     property Process cavaProc: Process {
         id: cavaProc
         running: root.isPlaying

@@ -15,7 +15,7 @@ Singleton {
         Quickshell.execDetached(["kitty", "-e", "btop"]);
     }
 
-    // Jeden lekki proces strumieniujący (bez forka co 2s i bez problemów z locale / splitMarker!)
+    // Single lightweight streaming process (no per-tick fork, locale-safe)
     Process {
         id: statsStream
         running: true

@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: osd
 
-    // Pływająca kapsuła OSD u dołu ekranu — nigdy nie zabiera focusu klawiatury!
+    // Floating OSD capsule at the bottom of the screen — never steals keyboard focus
     WlrLayershell.namespace: "quickshell-glass-osd"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -80,7 +80,7 @@ PanelWindow {
                 color: osd.isMuted ? Theme.errorColor : Theme.primary
             }
 
-            // Pasek poziomu w kolorach Material You
+            // Level bar in Material You accent colors
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 8

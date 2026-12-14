@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Płynny suwak parametrów do Ustawień Vitrum (z opisem, wartością i płynnym przeciąganiem)
+// Smooth parameter slider for Vitrum Settings (label, value readout, drag support)
 ColumnLayout {
     id: root
 
@@ -69,7 +69,7 @@ ColumnLayout {
             }
         }
 
-        // Uchwyt (Material 3 thumb)
+        // Handle (Material 3 thumb)
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, Math.min(parent.width - width, parent.width * root.norm - width / 2))

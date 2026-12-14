@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: popup
 
-    // Dynamic Island: 2 zakładki (Media + Cava | Kalendarz + Pogoda) w jednej płynnej karcie!
+    // Dynamic Island: 2 tabs (Media + Cava | Calendar + Weather) in one morphing card
     WlrLayershell.namespace: "quickshell-glass-media"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -21,7 +21,7 @@ PanelWindow {
         top: 10
     }
 
-    property int activeTab: MediaService.hasPlayer ? 0 : 1 // 0 = Media, 1 = Kalendarz + Pogoda
+    property int activeTab: MediaService.hasPlayer ? 0 : 1 // 0 = Media, 1 = Calendar + Weather
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth() // 0..11
 
@@ -35,7 +35,7 @@ PanelWindow {
         const todayDate = today.getDate();
 
         const firstDay = new Date(y, m, 1);
-        // Poniedziałek = 0 .. Niedziela = 6
+        // Monday = 0 .. Sunday = 6
         const startOffset = (firstDay.getDay() + 6) % 7;
         const daysInMonth = new Date(y, m + 1, 0).getDate();
         const daysInPrev = new Date(y, m, 0).getDate();
@@ -107,7 +107,7 @@ PanelWindow {
             startRadius: 21
             targetRadius: 26
 
-            // Subtelna poświata okładki (tylko na zakładce Media)
+            // Subtle album art ambient glow (Media tab only)
             RoundedImage {
                 anchors.fill: parent
                 radius: island.radius
@@ -117,7 +117,7 @@ PanelWindow {
                     : 0.0
             }
 
-            // Żywy 16-słupkowy wizualizer Cava u dołu karty (zakładka Media)
+            // Live 16-bar Cava visualizer along the bottom edge (Media tab)
             Row {
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -156,7 +156,7 @@ PanelWindow {
                 }
             }
 
-            // Zawartość Dynamic Island
+            // Dynamic Island content
             Item {
                 width: popup.cardWidth
                 height: popup.cardHeight
@@ -174,7 +174,7 @@ PanelWindow {
                     anchors.bottomMargin: 16
                     spacing: 12
 
-                    // GÓRNY NAGŁÓWEK: Godzina + Przełącznik zakładek [Media | Kalendarz] + Zamknij
+                    // TOP HEADER: Clock + Tab switcher [Media | Calendar] + Close
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -189,7 +189,7 @@ PanelWindow {
 
                         Item { Layout.fillWidth: true }
 
-                        // Przełącznik zakładek wyspy
+                        // Island tab switcher
                         GlassPill {
                             implicitWidth: 196
                             implicitHeight: 30
@@ -278,7 +278,7 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // ZAKŁADKA 0: MEDIA + CAVA
+                    // TAB 0: MEDIA + CAVA
                     // ==========================================
                     ColumnLayout {
                         visible: popup.activeTab === 0
@@ -520,7 +520,7 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // ZAKŁADKA 1: KALENDARZ + POGODA
+                    // TAB 1: CALENDAR + WEATHER
                     // ==========================================
                     ColumnLayout {
                         visible: popup.activeTab === 1
@@ -528,7 +528,7 @@ PanelWindow {
                         Layout.fillHeight: true
                         spacing: 10
 
-                        // Nawigacja miesiąca
+                        // Month navigation
                         RowLayout {
                             Layout.fillWidth: true
 
@@ -567,7 +567,7 @@ PanelWindow {
                             }
                         }
 
-                        // Nagłówki dni tygodnia
+                        // Weekday headers
                         GridLayout {
                             Layout.fillWidth: true
                             columns: 7
@@ -588,7 +588,7 @@ PanelWindow {
                             }
                         }
 
-                        // Siatka 42 dni (6 tygodni)
+                        // 42-day grid (6 weeks)
                         GridLayout {
                             Layout.fillWidth: true
                             columns: 7
@@ -620,7 +620,7 @@ PanelWindow {
                             }
                         }
 
-                        // Pasek pogody (wttr.in, kliknięcie odświeża)
+                        // Weather strip (Open-Meteo, click to refresh)
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: 54

@@ -5,7 +5,7 @@ OUT_DIR="$HOME/Videos/Recordings"
 mkdir -p "$OUT_DIR"
 
 if ! command -v wf-recorder >/dev/null 2>&1; then
-    notify-send -u critical -a "Nagrywanie" "Brak wf-recorder" "Zainstaluj go poleceniem: sudo pacman -S wf-recorder"
+    notify-send -u critical -a "Recording" "Missing wf-recorder" "Install it with: sudo pacman -S wf-recorder"
     exit 1
 fi
 
@@ -16,9 +16,9 @@ stop_recording() {
         LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
         if [[ -n "$LAST_FILE" ]]; then
             printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
-            notify-send -a "Nagrywanie" "Nagranie zapisane!" "$(basename "$LAST_FILE") (ścieżka w schowku)"
+            notify-send -a "Recording" "Recording saved" "$(basename "$LAST_FILE") (path copied to clipboard)"
         else
-            notify-send -a "Nagrywanie" "Zatrzymano nagrywanie"
+            notify-send -a "Recording" "Recording stopped"
         fi
     fi
 }
@@ -35,7 +35,7 @@ case "${1:-toggle}" in
         MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
         nohup wf-recorder -o "$MONITOR" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Nagrywanie" "Nagrywanie ekranu ($MONITOR)" "Kliknij czerwoną pigułkę na pasku, aby zatrzymać."
+        notify-send -a "Recording" "Recording screen ($MONITOR)" "Click the red pill on the bar to stop."
         ;;
     start-region)
         if pgrep -x wf-recorder >/dev/null 2>&1; then
@@ -46,6 +46,6 @@ case "${1:-toggle}" in
         [[ -z "$GEOM" ]] && exit 0
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
         nohup wf-recorder -g "$GEOM" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Nagrywanie" "Nagrywanie wycinka" "Kliknij czerwoną pigułkę na pasku, aby zatrzymać."
+        notify-send -a "Recording" "Recording region" "Click the red pill on the bar to stop."
         ;;
 esac

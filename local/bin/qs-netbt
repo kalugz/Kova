@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+
+ENV_C = {**os.environ, "LC_ALL": "C"}
+
+
+def run(cmd, timeout=15):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV_C)
+    except Exception as e:
+        class R:
+            returncode = 1
+            stdout = ""
+            stderr = str(e)
+        return R()
+
+
+def notify(app, title, body="", urgency="normal"):
+    subprocess.Popen(["notify-send", "-a", app, "-u", urgency, title, body])
+
+
+def split_nmcli_line(line):
+    # nmcli -t escapes literal ':' as '\:'
+    parts, cur, esc = [], [], False
+    for ch in line:
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur))
+    return parts
+
+
+def get_saved_ssids():
+    r = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"])
+    saved = set()
+    if r.returncode == 0:
+        for line in r.stdout.splitlines():
+            p = split_nmcli_line(line)
+            if len(p) >= 2 and "wireless" in p[1]:
+                saved.add(p[0])
+    return saved
+
+
+def cmd_status():
+    wifi_enabled = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
+    wifi_ssid = ""
+    wifi_signal = 0
+    ethernet = False
+
+    dev = run(["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "dev", "status"])
+    if dev.returncode == 0:
+        for line in dev.stdout.splitlines():
+            p = split_nmcli_line(line)
+            if len(p) >= 3:
+                if p[0] == "wifi" and p[1] == "connected":
+                    wifi_ssid = p[2]
+                elif p[0] == "ethernet" and p[1] == "connected":
+                    ethernet = True
+
+    if wifi_enabled and wifi_ssid:
+        w = run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi", "list", "--rescan", "no"])
+        if w.returncode == 0:
+            for line in w.stdout.splitlines():
+                p = split_nmcli_line(line)
+                if len(p) >= 3 and p[0] == "yes":
+                    try:
+                        wifi_signal = int(p[2])
+                    except ValueError:
+                        wifi_signal = 0
+                    break
+
+    bt_show = run(["bluetoothctl", "show"], timeout=4).stdout
+    bt_powered = "Powered: yes" in bt_show
+    bt_conn_names = []
+    if bt_powered:
+        bt_c = run(["bluetoothctl", "devices", "Connected"], timeout=4)
+        if bt_c.returncode == 0:
+            for line in bt_c.stdout.splitlines():
+                if line.startswith("Device "):
+                    parts = line.split(" ", 2)
+                    if len(parts) >= 3:
+                        bt_conn_names.append(parts[2].strip())
+
+    print(json.dumps({
+        "wifiEnabled": wifi_enabled,
+        "wifiSsid": wifi_ssid,
+        "wifiSignal": wifi_signal,
+        "ethernet": ethernet,
+        "btPowered": bt_powered,
+        "btConnectedCount": len(bt_conn_names),
+        "btConnectedName": bt_conn_names[0] if bt_conn_names else "",
+    }, ensure_ascii=False))
+
+
+def cmd_wifi_list(rescan=False):
+    saved = get_saved_ssids()
+    flag = "yes" if rescan else "no"
+    r = run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", flag], timeout=12)
+    by_ssid = {}
+    if r.returncode == 0:
+        for line in r.stdout.splitlines():
+            p = split_nmcli_line(line)
+            if len(p) < 4:
+                continue
+            active = p[0] == "yes"
+            ssid = p[1].strip()
+            if not ssid:
+                continue
+            try:
+                sig = int(p[2])
+            except ValueError:
+                sig = 0
+            sec = p[3].strip()
+            existing = by_ssid.get(ssid)
+            if not existing or active or (not existing["active"] and sig > existing["signal"]):
+                by_ssid[ssid] = {
+                    "ssid": ssid,
+                    "signal": sig,
+                    "security": sec,
+                    "secured": bool(sec and sec != "--"),
+                    "active": active,
+                    "saved": ssid in saved,
+                }
+    items = sorted(by_ssid.values(), key=lambda x: (not x["active"], not x["saved"], -x["signal"], x["ssid"].lower()))
+    print(json.dumps(items, ensure_ascii=False))
+
+
+def cmd_wifi_toggle():
+    cur = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
+    run(["nmcli", "radio", "wifi", "off" if cur else "on"])
+
+
+def cmd_wifi_connect(ssid, password=""):
+    saved = get_saved_ssids()
+    if ssid in saved and not password:
+        r = run(["nmcli", "connection", "up", ssid], timeout=20)
+    elif password:
+        r = run(["nmcli", "device", "wifi", "connect", ssid, "password", password], timeout=25)
+    else:
+        r = run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+
+    if r.returncode == 0:
+        notify("Wi-Fi", "Connected", ssid)
+    else:
+        err = (r.stderr or r.stdout or "Connection failed").strip().splitlines()[-1]
+        notify("Wi-Fi", f"Failed: {ssid}", err, urgency="critical")
+
+
+def cmd_wifi_disconnect(ssid):
+    run(["nmcli", "connection", "down", ssid], timeout=10)
+    notify("Wi-Fi", "Disconnected", ssid)
+
+
+def cmd_wifi_forget(ssid):
+    run(["nmcli", "connection", "delete", ssid], timeout=10)
+    notify("Wi-Fi", "Removed saved network", ssid)
+
+
+def parse_bt_devices(stdout):
+    out = {}
+    for line in stdout.splitlines():
+        if line.startswith("Device "):
+            parts = line.split(" ", 2)
+            if len(parts) >= 3:
+                out[parts[1].strip()] = parts[2].strip()
+    return out
+
+
+def cmd_bt_list():
+    all_devs = parse_bt_devices(run(["bluetoothctl", "devices"], timeout=4).stdout)
+    paired = set(parse_bt_devices(run(["bluetoothctl", "devices", "Paired"], timeout=4).stdout).keys())
+    connected = set(parse_bt_devices(run(["bluetoothctl", "devices", "Connected"], timeout=4).stdout).keys())
+    items = []
+    for mac, name in all_devs.items():
+        # Skip raw unnamed MAC addresses unless paired or connected
+        if mac.replace(":", "-") == name and mac not in paired and mac not in connected:
+            continue
+        items.append({
+            "mac": mac,
+            "name": name,
+            "paired": mac in paired,
+            "connected": mac in connected,
+        })
+    items.sort(key=lambda x: (not x["connected"], not x["paired"], x["name"].lower()))
+    print(json.dumps(items, ensure_ascii=False))
+
+
+def cmd_bt_toggle():
+    bt_show = run(["bluetoothctl", "show"], timeout=4).stdout
+    powered = "Powered: yes" in bt_show
+    run(["bluetoothctl", "power", "off" if powered else "on"], timeout=5)
+
+
+def cmd_bt_scan():
+    run(["bluetoothctl", "--timeout", "6", "scan", "on"], timeout=9)
+    cmd_bt_list()
+
+
+def cmd_bt_connect(mac, name=""):
+    paired = parse_bt_devices(run(["bluetoothctl", "devices", "Paired"], timeout=4).stdout)
+    if mac not in paired:
+        run(["bluetoothctl", "pair", mac], timeout=15)
+        run(["bluetoothctl", "trust", mac], timeout=5)
+    r = run(["bluetoothctl", "connect", mac], timeout=15)
+    label = name or mac
+    if r.returncode == 0 and "Connection successful" in (r.stdout + r.stderr):
+        notify("Bluetooth", "Connected", label)
+    else:
+        notify("Bluetooth", f"Connection failed", label, urgency="critical")
+
+
+def cmd_bt_disconnect(mac, name=""):
+    run(["bluetoothctl", "disconnect", mac], timeout=10)
+    notify("Bluetooth", "Disconnected", name or mac)
+
+
+def cmd_bt_remove(mac, name=""):
+    run(["bluetoothctl", "remove", mac], timeout=8)
+    notify("Bluetooth", "Device removed", name or mac)
+
+
+if __name__ == "__main__":
+    arg = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if arg == "status":
+        cmd_status()
+    elif arg == "wifi-list":
+        cmd_wifi_list(rescan=("--rescan" in sys.argv))
+    elif arg == "wifi-toggle":
+        cmd_wifi_toggle()
+    elif arg == "wifi-connect" and len(sys.argv) >= 3:
+        cmd_wifi_connect(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else "")
+    elif arg == "wifi-disconnect" and len(sys.argv) >= 3:
+        cmd_wifi_disconnect(sys.argv[2])
+    elif arg == "wifi-forget" and len(sys.argv) >= 3:
+        cmd_wifi_forget(sys.argv[2])
+    elif arg == "bt-list":
+        cmd_bt_list()
+    elif arg == "bt-toggle":
+        cmd_bt_toggle()
+    elif arg == "bt-scan":
+        cmd_bt_scan()
+    elif arg == "bt-connect" and len(sys.argv) >= 3:
+        cmd_bt_connect(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else "")
+    elif arg == "bt-disconnect" and len(sys.argv) >= 3:
+        cmd_bt_disconnect(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else "")
+    elif arg == "bt-remove" and len(sys.argv) >= 3:
+        cmd_bt_remove(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else "")

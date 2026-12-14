@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// Obraz z idealnie zaokrąglonymi rogami (MultiEffect mask — brak kwadratowych rogów!)
+// Image with crisp rounded corners (MultiEffect mask — prevents square corner bleed)
 Item {
     id: root
 

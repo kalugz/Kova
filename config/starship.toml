@@ -1,6 +1,6 @@
 # Starship — Material You Pill Prompt
-# Kolory ANSI (green=primary, yellow=tertiary, blue=secondary, red=error)
-# automatycznie zmieniają się razem z tapetą przez Matugen + Kitty!
+# ANSI colors (green=primary, yellow=tertiary, blue=secondary, red=error)
+# automatically adapt to the current wallpaper via Matugen + Kitty.
 
 add_newline = true
 command_timeout = 1000

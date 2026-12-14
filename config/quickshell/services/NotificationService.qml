@@ -75,7 +75,7 @@ Singleton {
             appName: notif.appName || "System",
             appIcon: notif.appIcon || "",
             image: notif.image || "",
-            summary: notif.summary || "Powiadomienie",
+            summary: notif.summary || "Notification",
             body: notif.body || "",
             time: formatNow(),
             isCritical: isCritical,
@@ -84,14 +84,14 @@ Singleton {
             notif: notif
         };
 
-        // Zawsze dodaj do historii
+        // Always store in notification history
         history = [entry].concat(history).slice(0, maxHistory);
 
         if (!(ShellState.controlCenterOpen && ShellState.controlCenterTab === 1)) {
             unreadCount += 1;
         }
 
-        // Jeśli nie ma trybu DND (albo jest krytyczne), pokaż wysuwany toast
+        // Show floating toast unless DND is enabled (critical alerts bypass DND)
         if (!dnd || isCritical) {
             activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
             popups = [entry].concat(popups).slice(0, maxPopups);

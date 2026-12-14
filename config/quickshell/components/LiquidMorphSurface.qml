@@ -1,9 +1,9 @@
 import QtQuick
 import "../services"
 
-// Płynna kapsuła Liquid Glass z fizyką 2-osiowej sprężyny (styl Apple Dynamic Island 240Hz):
-// Startuje co do piksela z wymiarów pigułki na pasku i organicznie rozlewa się w kartę
-// (szerokość wyprzedza lekko wysokość z delikatnym sprężystym odbiciem + świetlny refleks po szkle).
+// Morphing Liquid Glass capsule with 2-axis spring physics (Dynamic Island style):
+// Starts pixel-matched to the bar pill and organically expands into a card
+// (width slightly leads height with a subtle overshoot + specular light sweep).
 Rectangle {
     id: root
 
@@ -20,7 +20,7 @@ Rectangle {
         ? (Theme.isDark ? 0.26 : 0.34)
         : (Theme.isDark ? 0.30 : 0.40)
 
-    // Wartość 0..1 dla płynnego wjazdu zawartości
+    // 0..1 progress value for smooth content reveal
     property real contentProgress: expanded ? 1.0 : 0.0
     Behavior on contentProgress {
         NumberAnimation {
@@ -29,7 +29,7 @@ Rectangle {
         }
     }
 
-    // Dwie sprzężone osie z nieco innymi czasami — daje prawdziwy efekt żywej kropli szkła!
+    // Coupled X/Y axes with slightly staggered timing for a fluid glass feel
     width: expanded ? targetWidth : startWidth
     height: expanded ? targetHeight : startHeight
     radius: expanded ? targetRadius : startRadius
@@ -67,7 +67,7 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: 220 } }
     Behavior on border.color { ColorAnimation { duration: 220 } }
 
-    // Stały optyczny połysk krawędzi szkła (specular rim)
+    // Persistent optical specular rim highlight
     Rectangle {
         anchors.fill: parent
         radius: root.radius
@@ -81,7 +81,7 @@ Rectangle {
         }
     }
 
-    // Przelatujący refleks światła podczas otwierania (efekt załamania Liquid Glass!)
+    // Passing light sweep during expansion (Liquid Glass refraction glint)
     Rectangle {
         id: lightSweep
         visible: root.isLiquid

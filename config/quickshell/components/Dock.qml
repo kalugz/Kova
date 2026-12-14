@@ -9,10 +9,10 @@ PanelWindow {
     id: dockWin
 
     // Smart Intellihide Liquid Glass Dock:
-    // - "auto" (domyślny): widoczny automatycznie gdy obszar roboczy jest pusty (nic go nie zasłania!),
-    //   chowa się gdy otworzysz okno i wysuwa po najechaniu na dolną krawędź.
-    // - "autohide": zawsze chowany do krawędzi
-    // - "always": zawsze widoczny
+    // - "auto" (default): visible automatically when the workspace is empty,
+    //   hides when a window opens and reveals on bottom-edge hover.
+    // - "autohide": always hidden until edge hover
+    // - "always": always visible
     WlrLayershell.namespace: "quickshell-glass-dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -29,7 +29,7 @@ PanelWindow {
     property bool hoverRevealed: false
     property string hoveredTooltip: ""
 
-    // Sprawdza czy aktywny workspace NA TYM MONITORZE ma jakiekolwiek widoczne okna
+    // Checks whether the active workspace on this monitor has any visible windows
     readonly property bool workspaceEmpty: {
         if (!screen || !Hyprland.monitors || !Hyprland.toplevels) return true;
         const mons = Hyprland.monitors.values;
@@ -57,7 +57,7 @@ PanelWindow {
     readonly property bool dockShown: {
         if (ShellState.dockMode === "always") return true;
         if (ShellState.dockMode === "autohide") return hoverRevealed;
-        // Tryb "auto" (Intellihide): pokazuj gdy pusty pulpit LUB gdy kursor najeżdża!
+        // "auto" mode (Intellihide): show on empty desktop OR on bottom-edge hover
         return workspaceEmpty || hoverRevealed;
     }
 
@@ -99,7 +99,7 @@ PanelWindow {
         }
     }
 
-    // Niewidzialny czujnik u dołu ekranu (6px)
+    // Invisible bottom-edge hover sensor (6px)
     Item {
         anchors.left: parent.left
         anchors.right: parent.right
@@ -119,7 +119,7 @@ PanelWindow {
         }
     }
 
-    // Pływający tooltip nad najechaną ikoną
+    // Floating tooltip above hovered dock icon
     GlassPill {
         visible: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
@@ -140,7 +140,7 @@ PanelWindow {
         }
     }
 
-    // Główna kapsuła Docka Liquid Glass
+    // Main Liquid Glass Dock capsule
     GlassPill {
         id: dockPill
         anchors.horizontalCenter: parent.horizontalCenter
@@ -300,7 +300,7 @@ PanelWindow {
                 }
             }
 
-            // Tapety 3D
+            // 3D Wallpapers
             Item {
                 implicitWidth: 44
                 implicitHeight: 50
@@ -333,7 +333,7 @@ PanelWindow {
                 }
             }
 
-            // Ustawienia Vitrum
+            // Vitrum Settings
             Item {
                 implicitWidth: 44
                 implicitHeight: 50

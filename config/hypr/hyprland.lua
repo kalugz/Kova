@@ -1,5 +1,5 @@
--- Główny punkt wejścia konfiguracji Hyprland (Lua)
--- Styl: Material You (Matugen) + Liquid Glass (Hyprland Acrylic Blur + Quickshell)
+-- Vitrum — Hyprland (Lua) entry point
+-- Material You (Matugen v4) + Native Liquid Glass (Hyprland Acrylic Blur + Quickshell)
 
 require("modules.env")
 require("modules.monitors")

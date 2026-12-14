@@ -8,7 +8,7 @@ import "../services"
 PanelWindow {
     id: aboutWin
 
-    // Popup "About This System" w stylu Liquid Glass + Material You
+    // "About This System" popup in Liquid Glass + Material You style
     WlrLayershell.namespace: "quickshell-glass-about"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -124,7 +124,7 @@ PanelWindow {
                 anchors.margins: 20
                 spacing: 14
 
-                // Górny pasek z przyciskiem zamknij
+                // Top bar with close button
                 RowLayout {
                     Layout.fillWidth: true
 
@@ -159,7 +159,7 @@ PanelWindow {
                     }
                 }
 
-                // Hero: Logo Arch w szklanym squircle + nazwa distra + Vitrum
+                // Hero: Arch logo in a glass squircle + distro name + Vitrum badge
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 16
@@ -228,7 +228,7 @@ PanelWindow {
                     }
                 }
 
-                // Karta głównych podzespołów
+                // Hardware & system specs card
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: specCol.implicitHeight + 22
@@ -293,7 +293,7 @@ PanelWindow {
                     }
                 }
 
-                // Cytat o jądrze Linux (Linus Torvalds, 1991)
+                // Quote about the Linux kernel (Linus Torvalds, 1991)
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: quoteTxt.implicitHeight + 20
@@ -318,7 +318,7 @@ PanelWindow {
                     }
                 }
 
-                // Dolny pasek: Kopiuj specyfikację + Esc
+                // Footer: copy specs + Esc hint
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10

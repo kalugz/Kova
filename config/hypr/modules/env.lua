@@ -1,4 +1,4 @@
--- Zmienne środowiskowe (Wayland, Qt6, GTK, Firefox, kursory)
+-- Environment variables (Wayland, Qt6, GTK, Firefox, cursors)
 
 hl.env("XCURSOR_THEME", "Vimix-cursors")
 hl.env("XCURSOR_SIZE", "24")

@@ -38,14 +38,14 @@ PanelWindow {
     Item {
         anchors.fill: parent
 
-        // LEWA STRONA: Przycisk Launchera (Arch) + Obszary robocze
+        // LEFT SIDE: Launcher button (Arch) + Workspaces + System Stats
         RowLayout {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             spacing: 10
 
-            // Przycisk App Launchera (sekret: potrójny szybki klik przełącza język EN <-> PL!)
+            // App Launcher button (right-click = About, triple-click = EN <-> PL toggle)
             GlassPill {
                 Layout.fillHeight: true
                 implicitWidth: 42
@@ -92,7 +92,7 @@ PanelWindow {
                 }
             }
 
-            // Obszary robocze Hyprland (Material You pills)
+            // Hyprland workspaces (Material You pills)
             GlassPill {
                 Layout.fillHeight: true
                 implicitWidth: wsRow.implicitWidth + 18
@@ -152,7 +152,7 @@ PanelWindow {
                 }
             }
 
-            // Statystyki systemu: CPU · RAM · Temp (klik odpala btop w Kitty!)
+            // System stats: CPU · RAM · Temp (click launches btop in Kitty)
             GlassPill {
                 visible: ShellState.showBarStats
                 Layout.fillHeight: true
@@ -223,8 +223,7 @@ PanelWindow {
             }
         }
 
-        // ŚRODKOWA DYNAMIC ISLAND — idealnie wyśrodkowana na ekranie!
-        // Gdy rozwinięta (MediaPopup), chowa się płynnie bo MediaPopup powiększa się z dokładnie tego miejsca.
+        // CENTER DYNAMIC ISLAND — centered on screen; hides while MediaPopup morphs open from this exact pill
         GlassPill {
             id: dynamicIsland
             anchors.centerIn: parent
@@ -254,7 +253,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 10
 
-                // Zegar (24h/12h + opcjonalne sekundy z Ustawień Vitrum)
+                // Clock (24h/12h + optional seconds from Vitrum Settings)
                 Text {
                     text: Qt.formatDateTime(clock.date,
                         ShellState.use12hClock
@@ -266,7 +265,7 @@ PanelWindow {
                     color: Theme.primary
                 }
 
-                // Tryb spoczynkowy (gdy nic nie gra)
+                // Idle mode (when nothing is playing)
                 Rectangle {
                     visible: !MediaService.hasPlayer
                     width: 4
@@ -301,7 +300,7 @@ PanelWindow {
                     elide: Text.ElideRight
                 }
 
-                // Tryb Dynamic Island Media (gdy działa odtwarzacz MPRIS)
+                // Dynamic Island media mode (when an MPRIS player is active)
                 Rectangle {
                     visible: MediaService.hasPlayer
                     width: 1
@@ -309,7 +308,7 @@ PanelWindow {
                     color: Theme.glassBorder
                 }
 
-                // Zaokrąglona mini okładka albumu
+                // Rounded mini album cover
                 Item {
                     visible: MediaService.hasPlayer
                     implicitWidth: 26
@@ -341,7 +340,7 @@ PanelWindow {
                     }
                 }
 
-                // Mini 6-słupkowy wizualizer Cava
+                // Mini 6-bar Cava visualizer
                 Row {
                     visible: MediaService.hasPlayer && MediaService.isPlaying
                     spacing: 2
@@ -369,7 +368,7 @@ PanelWindow {
                     }
                 }
 
-                // Tytuł utworu
+                // Track title
                 Text {
                     visible: MediaService.hasPlayer
                     Layout.maximumWidth: 210
@@ -383,7 +382,7 @@ PanelWindow {
                     elide: Text.ElideRight
                 }
 
-                // Mini przyciski sterowania bezpośrednio na wyspie
+                // Inline mini media controls on the island
                 RowLayout {
                     visible: MediaService.hasPlayer
                     spacing: 2
@@ -462,7 +461,7 @@ PanelWindow {
             }
         }
 
-        // PRAWA STRONA: [REC HUD] + [SystemTray] + [Główna prawa kapsuła]
+        // RIGHT SIDE: [REC HUD] + [SystemTray] + [Main right pill]
         RowLayout {
             anchors.right: parent.right
             anchors.top: parent.top
@@ -470,7 +469,7 @@ PanelWindow {
             spacing: 8
             visible: !barWindow.hideRightForControl
 
-            // Pulsująca czerwona pigułka nagrywania (widoczna tylko podczas nagrywania!)
+            // Pulsing red recording pill (visible only while recording)
             GlassPill {
                 visible: RecorderService.isRecording
                 Layout.fillHeight: true
@@ -515,7 +514,7 @@ PanelWindow {
                 }
             }
 
-            // Zasobnik systemowy (SystemTray — widoczny tylko gdy działają apki w tle!)
+            // System tray (visible only when background tray apps are running)
             GlassPill {
                 visible: SystemTray.items.values.length > 0
                 Layout.fillHeight: true
@@ -572,7 +571,7 @@ PanelWindow {
                 }
             }
 
-            // Główna prawa kapsuła (Głośność, Powiadomienia, Tapety, Dark/Light, Control Center)
+            // Main right pill (Wi-Fi/BT, Volume, Notifications, Wallpapers, Dark/Light, Control Center)
             GlassPill {
                 id: rightPill
                 Layout.fillHeight: true
@@ -591,7 +590,41 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 6
 
-                // Głośność (scroll reguluje + odpala OSD, klik wycisza)
+                // Wi-Fi + Bluetooth indicator (click opens Settings -> Wi-Fi & Bluetooth)
+                GlassPill {
+                    interactive: true
+                    implicitWidth: netRow.implicitWidth + 14
+                    implicitHeight: 30
+                    cornerRadius: 15
+
+                    RowLayout {
+                        id: netRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Text {
+                            text: NetworkService.wifiIcon
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 14
+                            color: NetworkService.wifiEnabled ? Theme.primary : Theme.outline
+                        }
+
+                        Text {
+                            text: NetworkService.btIcon
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 14
+                            color: NetworkService.btConnectedCount > 0 ? Theme.tertiary : (NetworkService.btPowered ? Theme.fgSurface : Theme.outline)
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleSettings(5)
+                    }
+                }
+
+                // Volume (scroll adjusts + triggers OSD, click toggles mute)
                 GlassPill {
                     interactive: true
                     implicitWidth: volRow.implicitWidth + 14
@@ -629,7 +662,7 @@ PanelWindow {
                     }
                 }
 
-                // Przycisk Powiadomień (dzwonek + licznik nieprzeczytanych + prawy klik DND)
+                // Notifications button (bell + unread badge + right-click DND)
                 GlassPill {
                     interactive: true
                     active: NotificationService.unreadCount > 0 && !NotificationService.dnd

@@ -1,5 +1,5 @@
--- Konfiguracja monitorów: automatycznie wczytuje ~/.config/hypr/monitors.lua z nwg-displays,
--- a jeśli go brak, używa domyślnego trybu preferred.
+-- Monitor configuration: auto-loads ~/.config/hypr/monitors.lua (nwg-displays),
+-- falling back to automatic preferred mode if not present.
 
 local ok = pcall(require, "monitors")
 if not ok then

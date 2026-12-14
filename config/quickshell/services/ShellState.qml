@@ -9,7 +9,7 @@ QtObject {
 
     property bool controlCenterOpen: false
     property bool controlCenterVisible: false
-    property int controlCenterTab: 0 // 0 = Panel, 1 = Alerty, 2 = Schowek
+    property int controlCenterTab: 0 // 0 = Panel, 1 = Alerts, 2 = Clipboard
     property bool wallpaperPickerOpen: false
     property bool launcherOpen: false
     property bool clipboardOpen: false
@@ -27,7 +27,7 @@ QtObject {
     property var wallpapers: []
     property var clipboardItems: []
 
-    // Trwałe ustawienia zapisywane w state.json (czytane też przez Hyprland appearance.lua!)
+    // Persistent settings saved to state.json (also read by Hyprland appearance.lua)
     property alias mode: stateAdapter.mode
     property alias scheme: stateAdapter.scheme
     property alias currentWallpaper: stateAdapter.wallpaper
@@ -170,7 +170,7 @@ QtObject {
         closeMediaSmooth();
     }
 
-    // Zastosowanie ustawień wyglądu w Hyprlandzie na żywo przez hyprctl eval
+    // Apply appearance settings live in Hyprland via hyprctl eval
     function applyHyprAppearance() {
         stateFile.writeAdapter();
         if (gameMode) return;

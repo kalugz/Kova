@@ -7,7 +7,7 @@ import "components"
 ShellRoot {
     id: root
 
-    // Interfejs IPC wywoływany ze skrótów Hyprland:
+    // IPC interface invoked from Hyprland keybindings:
     // qs ipc call shell toggleControlCenter
     // qs ipc call shell toggleWallpaperPicker
     // qs ipc call shell toggleMode
@@ -68,7 +68,7 @@ ShellRoot {
         }
     }
 
-    // Pasek na każdym monitorze
+    // Top bar on every monitor
     Variants {
         model: Quickshell.screens
 
@@ -78,7 +78,7 @@ ShellRoot {
         }
     }
 
-    // Auto-hide Liquid Glass Dock u dołu każdego monitora
+    // Smart auto-hide Liquid Glass Dock at the bottom of each monitor
     Variants {
         model: Quickshell.screens
 
@@ -88,7 +88,7 @@ ShellRoot {
         }
     }
 
-    // Control Center (Loader aktywny też na czas płynnego zwijania!)
+    // Control Center (Loader stays active during the smooth collapse animation)
     Variants {
         model: Quickshell.screens
 
@@ -101,7 +101,7 @@ ShellRoot {
         }
     }
 
-    // Wallpaper Picker (pływający popup na aktywnym monitorze)
+    // Wallpaper Picker (floating carousel popup on the active monitor)
     Variants {
         model: Quickshell.screens
 
@@ -114,7 +114,7 @@ ShellRoot {
         }
     }
 
-    // App Launcher (wyśrodkowany popup z wyszukiwarką, kalkulatorem i komendami)
+    // App Launcher (centered popup with search, calculator, and shell commands)
     Variants {
         model: Quickshell.screens
 
@@ -127,7 +127,7 @@ ShellRoot {
         }
     }
 
-    // Clipboard Manager (wyśrodkowany popup historii schowka + podgląd obrazków)
+    // Clipboard Manager (legacy centered popup with image previews)
     Variants {
         model: Quickshell.screens
 
@@ -140,7 +140,7 @@ ShellRoot {
         }
     }
 
-    // Power Menu (wyśrodkowane menu zasilania z natywnym dim_around)
+    // Power Menu (centered power overlay with native dim_around)
     Variants {
         model: Quickshell.screens
 
@@ -153,7 +153,7 @@ ShellRoot {
         }
     }
 
-    // Ściągawka skrótów klawiszowych (SUPER + /)
+    // Keybindings cheat sheet (SUPER + /)
     Variants {
         model: Quickshell.screens
 
@@ -166,7 +166,7 @@ ShellRoot {
         }
     }
 
-    // Popup "About This System" (PPM w logo Arch lub SUPER + I)
+    // "About This System" popup (right-click Arch logo or SUPER + I)
     Variants {
         model: Quickshell.screens
 
@@ -179,7 +179,7 @@ ShellRoot {
         }
     }
 
-    // Rozbudowane Ustawienia Vitrum (SUPER + , albo koło zębate w Control Center / Docku)
+    // Vitrum Settings window (SUPER + , or gear icon in Control Center / Dock)
     Variants {
         model: Quickshell.screens
 
@@ -192,7 +192,7 @@ ShellRoot {
         }
     }
 
-    // Rozwinięta wyspa Dynamic Island (Media Popup + Cava)
+    // Expanded Dynamic Island (Media + Cava / Calendar + Weather)
     Variants {
         model: Quickshell.screens
 
@@ -205,7 +205,7 @@ ShellRoot {
         }
     }
 
-    // Pływająca kapsuła OSD (głośność / mikrofon)
+    // Floating OSD capsule (volume / microphone)
     Variants {
         model: Quickshell.screens
 
@@ -218,7 +218,7 @@ ShellRoot {
         }
     }
 
-    // Pływające toasty powiadomień (ukryte gdy otwarty Control Center)
+    // Floating notification toasts (hidden while Control Center is open)
     Variants {
         model: Quickshell.screens
 

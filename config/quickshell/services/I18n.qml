@@ -150,7 +150,24 @@ Singleton {
             setPresets: "Quick City Presets",
             setCustomCity: "Custom Location (City / Lat / Lon)",
             setApplyLoc: "Apply Location",
-            setLanguage: "Interface Language"
+            setLanguage: "Interface Language",
+            setTabNetwork: "Wi-Fi & Bluetooth",
+            netWifi: "Wi-Fi",
+            netBt: "Bluetooth",
+            netOff: "Off",
+            netOn: "On",
+            netConnected: "Connected",
+            netSaved: "Saved",
+            netPaired: "Paired",
+            netRescan: "Rescan",
+            netScanning: "Scanning...",
+            netScanBt: "Scan (6s)",
+            netConnect: "Connect",
+            netDisconnect: "Disconnect",
+            netForget: "Forget",
+            netPasswordFor: "Password for",
+            netNoWifi: "Wi-Fi is turned off or no networks found",
+            netNoBt: "No Bluetooth devices found — click Scan (6s)"
         },
         pl: {
             tabPanel: "Panel",
@@ -286,7 +303,24 @@ Singleton {
             setPresets: "Szybki wybór miasta",
             setCustomCity: "Własna lokalizacja (Miasto / Lat / Lon)",
             setApplyLoc: "Zapisz lokalizację",
-            setLanguage: "Język interfejsu"
+            setLanguage: "Język interfejsu",
+            setTabNetwork: "Wi-Fi i Bluetooth",
+            netWifi: "Wi-Fi",
+            netBt: "Bluetooth",
+            netOff: "Wyłączone",
+            netOn: "Włączone",
+            netConnected: "Połączono",
+            netSaved: "Zapisane",
+            netPaired: "Sparowane",
+            netRescan: "Skanuj",
+            netScanning: "Skanowanie...",
+            netScanBt: "Skanuj (6s)",
+            netConnect: "Połącz",
+            netDisconnect: "Rozłącz",
+            netForget: "Zapomnij",
+            netPasswordFor: "Hasło do sieci",
+            netNoWifi: "Wi-Fi wyłączone lub brak wykrytych sieci",
+            netNoBt: "Brak urządzeń Bluetooth — kliknij Skanuj (6s)"
         }
     })
 

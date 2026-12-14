@@ -18,7 +18,7 @@ Singleton {
     readonly property real micVolume: micReady ? (source.audio.volume ?? 0.0) : 0.0
     readonly property bool micMuted: micReady ? (source.audio.muted ?? false) : false
 
-    // Wszystkie sprzętowe wyjścia (Sinks) i wejścia (Sources) PipeWire
+    // All hardware PipeWire outputs (sinks) and inputs (sources)
     readonly property var sinks: {
         const list = Pipewire.nodes ? Pipewire.nodes.values : [];
         return list.filter(n => n && n.audio && n.isSink && !n.isStream);
@@ -53,7 +53,7 @@ Singleton {
         }
     }
 
-    // Stan OSD
+    // OSD state
     property bool osdOpen: false
     property bool osdVisible: false
     property string osdKind: "volume" // "volume" | "mic"
@@ -71,7 +71,7 @@ Singleton {
 
     function triggerOsd(kind) {
         if (!armed) return;
-        // Nie dubluj OSD gdy użytkownik przesuwa suwak bezpośrednio w Control Center
+        // Avoid duplicate OSD while dragging sliders directly in Control Center
         if (ShellState.controlCenterOpen) return;
         osdKind = kind;
         osdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
@@ -118,12 +118,12 @@ Singleton {
     onMicVolumeChanged: triggerOsd("mic")
     onMicMutedChanged: triggerOsd("mic")
 
-    // Aktywne śledzenie domyślnego wyjścia i wejścia PipeWire
+    // Actively track default PipeWire sink and source
     PwObjectTracker {
         objects: [root.sink, root.source]
     }
 
-    // Uzbrojenie OSD dopiero po inicjalizacji (żeby nie mignęło przy starcie / reloadzie)
+    // Arm OSD only after startup initialization to prevent a flash on reload
     Timer {
         interval: 800
         running: true

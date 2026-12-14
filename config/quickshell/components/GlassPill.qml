@@ -1,9 +1,9 @@
 import QtQuick
 import "../services"
 
-// Bazowa kapsuła:
-// - Liquid Glass ON: krystalicznie przezroczyste szkło (widać refrakcję Hyprlanda!) + mocny refleks krawędzi
-// - Liquid Glass OFF: klasyczny Material You Frosted Blur + zwykłe transparency
+// Base glass capsule:
+// - Liquid Glass ON: crystal-clear glass (shows Hyprland acrylic refraction) + crisp specular rim
+// - Liquid Glass OFF: classic Material You Frosted Blur + clean transparency
 Rectangle {
     id: root
 
@@ -35,7 +35,7 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Behavior on border.color { ColorAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-    // Połysk szkła: mocny w Liquid Glass, delikatny matowy w Frosted Blur
+    // Specular sheen: prominent in Liquid Glass, subtle matte in Frosted Blur
     Rectangle {
         anchors.fill: parent
         radius: root.radius

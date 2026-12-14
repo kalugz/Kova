@@ -6,7 +6,7 @@ import Quickshell.Io
 QtObject {
     id: root
 
-    // Material You kolory (automatycznie przeładowywane z colors.json po każdym matugen!)
+    // Material You colors (auto-reloaded from colors.json after each Matugen run)
     readonly property string mode: adapter.mode
     readonly property bool isDark: adapter.mode !== "light"
 
@@ -29,14 +29,14 @@ QtObject {
     readonly property color outlineVariant: adapter.outlineVariant
     readonly property color errorColor: adapter.errorColor
 
-    // Parametry Liquid Glass (dopasowane do ciemnego i jasnego trybu)
+    // Liquid Glass tokens (tuned for dark and light modes)
     readonly property real glassAlpha: isDark ? 0.52 : 0.62
     readonly property color glassFill: Qt.rgba(surfaceContainer.r, surfaceContainer.g, surfaceContainer.b, glassAlpha)
     readonly property color glassFillHover: Qt.rgba(surfaceContainerHigh.r, surfaceContainerHigh.g, surfaceContainerHigh.b, glassAlpha + 0.14)
     readonly property color glassBorder: isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.55)
     readonly property color glassHighlight: isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.75)
 
-    // Typografia
+    // Typography
     readonly property string fontUi: "Inter"
     readonly property string fontMono: "JetBrainsMono Nerd Font"
     readonly property string fontIcon: "JetBrainsMono Nerd Font"

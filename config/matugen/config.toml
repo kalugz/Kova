@@ -1,8 +1,8 @@
 [config]
-# Wymagane w Matugen v4 przy uruchamianiu ze skryptów / bez terminala
+# Required in Matugen v4 when running from scripts / headless
 source_color_index = 0
 
-# Tapetą zarządza skrypt ~/.local/bin/rice-theme przez awww
+# Wallpaper is managed by ~/.local/bin/rice-theme via awww
 
 [templates.hyprland]
 input_path  = '/home/kalugz/.config/matugen/templates/hyprland-colors.lua'

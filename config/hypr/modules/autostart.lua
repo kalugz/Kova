@@ -1,20 +1,20 @@
--- Programy startujące wraz z Hyprlandem
+-- Autostart services and daemons
 
 hl.on("hyprland.start", function()
-    -- Agent autoryzacji (polkit)
+    -- Polkit authentication agent
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
 
-    -- Demon tapet z płynnymi przejściami (awww = następca swww)
+    -- Wallpaper daemon with smooth transitions (awww)
     hl.exec_cmd("awww-daemon")
 
-    -- Nasz główny interfejs (pasek, Control Center, Wallpaper Picker)
+    -- Main desktop shell (bar, dynamic island, control center, dock, settings)
     hl.exec_cmd("quickshell")
 
-    -- Historia schowka (tekst i obrazy)
+    -- Clipboard history watchers (text and images)
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 
-    -- Bezczynność i filtr światła niebieskiego
+    -- Idle manager and blue-light filter
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprsunset")
 end)

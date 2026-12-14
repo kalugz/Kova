@@ -1,13 +1,13 @@
--- Reguły okien i warstw (blur dla Quickshell Liquid Glass)
+-- Window and layer rules (Quickshell Liquid Glass blur & custom animations)
 
--- Ignoruj wymuszoną maksymalizację od apek
+-- Ignore forced maximize requests from apps
 hl.window_rule({
     name           = "suppress-maximize-events",
     match          = { class = ".*" },
     suppress_event = "maximize",
 })
 
--- Naprawa przeciągania w XWayland
+-- Fix dragging issues in XWayland
 hl.window_rule({
     name  = "fix-xwayland-drags",
     match = {
@@ -21,14 +21,14 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Firefox: pełna nieprzezroczystość stron i wideo (dla idealnej czytelności)
+-- Keep Firefox pages and videos sharp and opaque
 hl.window_rule({
     name    = "firefox-opaque",
     match   = { class = "^(firefox|org\\.mozilla\\.firefox)$" },
     opacity = "1.0 override 0.96 override",
 })
 
--- Firefox Picture-in-Picture: pływające i przypięte
+-- Float and pin Firefox Picture-in-Picture
 hl.window_rule({
     name  = "firefox-pip",
     match = { title = "^Picture-in-Picture$" },
@@ -36,7 +36,7 @@ hl.window_rule({
     pin   = true,
 })
 
--- Satty (edytor screenshotów) jako pływające okno
+-- Float and center Satty screenshot editor
 hl.window_rule({
     name   = "satty-float",
     match  = { class = "^com\\.gabm\\.satty$" },
@@ -44,7 +44,7 @@ hl.window_rule({
     center = true,
 })
 
--- Liquid Glass / Frosted blur na wszystkich panelach Quickshella
+-- Enable Liquid Glass / Frosted blur on all Quickshell surfaces
 hl.layer_rule({
     name         = "quickshell-liquid-glass",
     match        = { namespace = "^quickshell-glass.*$" },
@@ -53,22 +53,21 @@ hl.layer_rule({
     ignore_alpha = 0.05,
 })
 
--- Górny pasek ma zarezerwowaną przestrzeń: xray = true gwarantuje, że refrakcja na pasku
--- bierze wyłącznie tapetę i nigdy nie „zaciąga” sąsiednich okien spod spodu!
+-- Top bar uses xray so lens refraction samples only the wallpaper and never adjacent windows
 hl.layer_rule({
     name  = "quickshell-bar-xray",
     match = { namespace = "^quickshell-glass-bar$" },
     xray  = true,
 })
 
--- Wyłącz domyślną animację warstw Hyprlanda dla paneli z własną fizyką sprężyn QML
+-- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
     match   = { namespace = "^quickshell-glass-(media|control-center|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings)$" },
     no_anim = true,
 })
 
--- Subtelne przyciemnienie całego ekranu za modalnymi oknami Vitrum
+-- Subtle background dimming behind modal Vitrum overlays
 hl.layer_rule({
     name       = "quickshell-power-dim",
     match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings)$" },

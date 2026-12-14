@@ -41,7 +41,7 @@ Singleton {
         else startRegion();
     }
 
-    // Co sekundę sprawdza czy wf-recorder działa i odlicza czas
+    // Poll wf-recorder status every second and increment elapsed timer
     Timer {
         id: checkTimer
         interval: 1000

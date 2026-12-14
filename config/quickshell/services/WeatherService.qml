@@ -6,7 +6,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Współrzędne pobierane dynamicznie z Ustawień Vitrum (ShellState -> state.json)
+    // Coordinates loaded dynamically from Vitrum Settings (ShellState -> state.json)
     readonly property string city: ShellState.weatherCity || "Gorzów Wlkp."
     readonly property real latitude: ShellState.weatherLat || 52.7325
     readonly property real longitude: ShellState.weatherLon || 15.2369
@@ -42,7 +42,7 @@ Singleton {
     }
 
     Timer {
-        interval: 900000 // Co 15 minut
+        interval: 900000 // Every 15 minutes
         running: true
         repeat: true
         triggeredOnStart: true
@@ -55,7 +55,7 @@ Singleton {
             "curl", "-fsSL", "--max-time", "6",
             "https://api.open-meteo.com/v1/forecast?latitude=" + root.latitude +
             "&longitude=" + root.longitude +
-            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=Europe%2FWarsaw"
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=auto"
         ]
         stdout: SplitParser {
             splitMarker: ""

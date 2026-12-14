@@ -1,5 +1,5 @@
--- Wygląd: Material You (Matugen) + natywny Liquid Glass (Hyprland 0.57 Acrylic Blur)
--- Czyta wszystkie suwaki ustawień prosto z ~/.config/quickshell/state.json!
+-- Appearance: Material You (Matugen) + Native Liquid Glass (Hyprland 0.57 Acrylic Blur)
+-- Reads persisted appearance sliders directly from ~/.config/quickshell/state.json.
 
 local colors = require("colors")
 
@@ -79,6 +79,7 @@ hl.config({
             popups             = true,
             popups_ignorealpha = 0.1,
 
+            -- Variant 8 = native Acrylic Liquid Glass, 0 = classic Kawase Frosted Blur
             variant = liquid_glass and 8 or 0,
             acrylic = {
                 refraction = refraction,
@@ -112,6 +113,7 @@ hl.config({
     },
 })
 
+-- Curves and springs
 hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.23, 1 },    { 0.32, 1 }    } })
 hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 }    } })
 hl.curve("linear",         { type = "bezier", points = { { 0, 0 },       { 1, 1 }       } })

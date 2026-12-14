@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: powerWin
 
-    // Wyśrodkowane Power Menu w stylu Liquid Glass (z natywnym dim_around Hyprlanda!)
+    // Centered Power Menu in Liquid Glass style (with native Hyprland dim_around)
     WlrLayershell.namespace: "quickshell-glass-power"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -88,7 +88,7 @@ PanelWindow {
                 anchors.margins: 18
                 spacing: 12
 
-                // Kafelki akcji zasilania
+                // Power action tiles
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -173,7 +173,7 @@ PanelWindow {
                     }
                 }
 
-                // Subtelna stopka
+                // Subtle footer hints
                 RowLayout {
                     Layout.fillWidth: true
 

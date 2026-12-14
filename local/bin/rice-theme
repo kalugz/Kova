@@ -6,7 +6,7 @@ WALLPAPER=""
 MODE=""
 SCHEME=""
 
-# Odczyt aktualnego stanu z state.json jako wartości domyślne
+# Read current state from state.json as defaults
 if [[ -f "$STATE_FILE" ]]; then
     DEFAULT_WALL="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('wallpaper', ''))" 2>/dev/null || true)"
     DEFAULT_MODE="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('mode', 'dark'))" 2>/dev/null || echo dark)"
@@ -36,11 +36,11 @@ MODE="${MODE:-$DEFAULT_MODE}"
 SCHEME="${SCHEME:-$DEFAULT_SCHEME}"
 
 if [[ ! -f "$WALLPAPER" ]]; then
-    echo "Błąd: nie znaleziono pliku tapety: $WALLPAPER" >&2
+    echo "Error: wallpaper file not found: $WALLPAPER" >&2
     exit 1
 fi
 
-# 1. Ustawienie tapety z płynnym przejściem (awww)
+# 1. Set wallpaper with smooth transition (awww)
 if command -v awww >/dev/null 2>&1; then
     awww query >/dev/null 2>&1 || (awww-daemon >/dev/null 2>&1 & sleep 0.3)
     awww img "$WALLPAPER" \
@@ -50,24 +50,24 @@ if command -v awww >/dev/null 2>&1; then
         --transition-duration 0.85
 fi
 
-# 2. Wygenerowanie palety Material You dla całego systemu (Matugen v4)
+# 2. Generate system-wide Material You palette (Matugen v4)
 if command -v matugen >/dev/null 2>&1; then
     matugen image "$WALLPAPER" \
         --mode "$MODE" \
         --type "$SCHEME" \
         --source-color-index 0
 else
-    echo "Uwaga: matugen nie jest jeszcze zainstalowany. Zainstaluj go poleceniem: sudo pacman -S matugen" >&2
+    echo "Warning: matugen is not installed. Install with: sudo pacman -S matugen" >&2
 fi
 
-# 3. Synchronizacja trybu Dark/Light dla GTK/portali oraz przeładowanie Neovim
+# 3. Sync Dark/Light mode for GTK/portals and live-reload Neovim
 if command -v gsettings >/dev/null 2>&1; then
     gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
     gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
 fi
 pkill -SIGUSR1 nvim 2>/dev/null || true
 
-# 4. Zapis aktualnego stanu w state.json (dla spójności przy uruchomieniu z terminala)
+# 4. Persist current state to state.json (keeps CLI invocations in sync)
 if [[ -f "$STATE_FILE" ]]; then
     python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" <<'PY'
 import json, sys

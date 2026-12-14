@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: picker
 
-    // Karuzela tapet 3D w stylu Serpantinum Shell (PathView + perspektywa 3D + skośne karty + Liquid Glass!)
+    // 3D slanted wallpaper carousel inspired by Serpantinum Shell (PathView + 3D perspective + Liquid Glass)
     WlrLayershell.namespace: "quickshell-glass-wallpapers"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -77,7 +77,7 @@ PanelWindow {
             else if (k === "r") { picker.applyRandom(); event.accepted = true; }
         }
 
-        // Przewijanie całej karuzeli kółkiem myszy
+        // Scroll through the entire carousel with the mouse wheel
         WheelHandler {
             onWheel: event => {
                 if (event.angleDelta.y > 0 || event.angleDelta.x > 0) {
@@ -108,7 +108,7 @@ PanelWindow {
                 anchors.bottomMargin: 14
                 spacing: 8
 
-                // GÓRNY PASEK: Tytuł + nazwa aktywnej tapety + Losowa + Zamknij
+                // TOP BAR: Title + active wallpaper filename + Random + Close
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
@@ -128,7 +128,7 @@ PanelWindow {
                         color: Theme.fgSurface
                     }
 
-                    // Pigułka z licznikiem i nazwą wybranej tapety
+                    // Counter + selected wallpaper filename pill
                     GlassPill {
                         visible: (ShellState.wallpapers || []).length > 0
                         implicitWidth: infoRow.implicitWidth + 22
@@ -164,7 +164,7 @@ PanelWindow {
 
                     Item { Layout.fillWidth: true }
 
-                    // Przycisk losowej tapety [R]
+                    // Random wallpaper button [R]
                     GlassPill {
                         implicitWidth: randRow.implicitWidth + 22
                         implicitHeight: 30
@@ -186,7 +186,7 @@ PanelWindow {
                         }
                     }
 
-                    // Zamknij
+                    // Close button
                     GlassPill {
                         implicitWidth: 30
                         implicitHeight: 30
@@ -209,7 +209,7 @@ PanelWindow {
                     }
                 }
 
-                // GŁÓWNA KARUZELA 3D W STYLU SERPANTINUM (PathView!)
+                // MAIN 3D CAROUSEL (PathView)
                 PathView {
                     id: carousel
                     Layout.fillWidth: true
@@ -272,7 +272,7 @@ PanelWindow {
                         scale: cScale
                         opacity: cOpacity
 
-                        // Efekt 3D perspektywy + charakterystyczne lekkie pochylenie Serpantinum!
+                        // 3D perspective + subtle Serpantinum slant transform
                         transform: [
                             Matrix4x4 {
                                 matrix: Qt.matrix4x4(
@@ -310,7 +310,7 @@ PanelWindow {
                                 sourceHeight: 408
                             }
 
-                            // Odznaka "Aktywna" na aktualnie używanej tapecie
+                            // "Active" badge on the currently applied wallpaper
                             Rectangle {
                                 visible: cardWrap.isApplied
                                 anchors.top: parent.top
@@ -332,7 +332,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Połysk szkła na aktywnej karcie
+                            // Glass specular sheen on the active card
                             Rectangle {
                                 visible: cardWrap.isCurrent && ShellState.liquidGlass
                                 anchors.fill: parent
@@ -359,7 +359,7 @@ PanelWindow {
                     }
                 }
 
-                // STOPKA
+                // FOOTER
                 RowLayout {
                     Layout.fillWidth: true
 

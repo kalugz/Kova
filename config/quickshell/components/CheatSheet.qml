@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: sheetWin
 
-    // Wyśrodkowana ściągawka skrótów w stylu Liquid Glass (z wyszukiwarką i dim_around!)
+    // Centered keybindings cheat sheet in Liquid Glass style (with search and dim_around)
     WlrLayershell.namespace: "quickshell-glass-cheatsheet"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -116,7 +116,7 @@ PanelWindow {
             anchors.margins: 20
             spacing: 14
 
-            // Nagłówek + wyszukiwarka
+            // Header + search bar
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
@@ -138,7 +138,7 @@ PanelWindow {
 
                 Item { Layout.fillWidth: true }
 
-                // Pasek filtrowania
+                // Filter bar
                 GlassPill {
                     implicitWidth: 270
                     implicitHeight: 36
@@ -212,7 +212,7 @@ PanelWindow {
                 }
             }
 
-            // 2-kolumnowa siatka kategorii
+            // 2-column category grid
             Flickable {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -249,7 +249,7 @@ PanelWindow {
                                 anchors.margins: 12
                                 spacing: 8
 
-                                // Tytuł kategorii
+                                // Category title
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
@@ -270,7 +270,7 @@ PanelWindow {
                                     }
                                 }
 
-                                // Wiersze skrótów
+                                // Keybinding rows
                                 Repeater {
                                     model: modelData.items
 
@@ -279,7 +279,7 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 8
 
-                                        // Klawisze jako kapsułki (keycaps)
+                                        // Keycap pills
                                         Row {
                                             spacing: 4
 
@@ -325,7 +325,7 @@ PanelWindow {
                 }
             }
 
-            // Stopka
+            // Footer
             RowLayout {
                 Layout.fillWidth: true
 

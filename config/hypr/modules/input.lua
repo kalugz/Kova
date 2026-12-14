@@ -1,4 +1,4 @@
--- Klawiatura (polski układ), mysz i gesty touchpada
+-- Keyboard, mouse, and touchpad gestures
 
 hl.config({
     input = {

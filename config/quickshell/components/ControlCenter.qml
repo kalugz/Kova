@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: panel
 
-    // Control Center: 3 zakładki (Panel | Alerty | Schowek) w jednej płynnej karcie Liquid Glass!
+    // Control Center: 3 tabs (Panel | Alerts | Clipboard) in one morphing Liquid Glass card
     WlrLayershell.namespace: "quickshell-glass-control-center"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
@@ -40,7 +40,7 @@ PanelWindow {
         if (q.length === 0) return items;
         return items.filter(it =>
             (it.preview && it.preview.toLowerCase().includes(q)) ||
-            (it.isImage && ("obraz".includes(q) || "image".includes(q) || "png".includes(q)))
+            (it.isImage && ("image".includes(q) || "png".includes(q)))
         );
     }
 
@@ -89,7 +89,7 @@ PanelWindow {
                     anchors.topMargin: 12
                     spacing: 12
 
-                    // GÓRNY NAGŁÓWEK: 3 zakładki (Panel | Alerty | Schowek) + Zwiń
+                    // TOP HEADER: 3 tabs (Panel | Alerts | Clipboard) + Settings + Close
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
@@ -104,7 +104,7 @@ PanelWindow {
                                 anchors.margins: 3
                                 spacing: 3
 
-                                // Zakładka 0: Panel
+                                // Tab 0: Panel
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -139,7 +139,7 @@ PanelWindow {
                                     }
                                 }
 
-                                // Zakładka 1: Alerty
+                                // Tab 1: Alerts
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -179,7 +179,7 @@ PanelWindow {
                                     }
                                 }
 
-                                // Zakładka 2: Schowek
+                                // Tab 2: Clipboard
                                 Rectangle {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -219,7 +219,7 @@ PanelWindow {
                             }
                         }
 
-                        // Przycisk Ustawień Vitrum (koło zębate)
+                        // Vitrum Settings button (gear icon)
                         GlassPill {
                             implicitWidth: 34
                             implicitHeight: 34
@@ -241,7 +241,7 @@ PanelWindow {
                             }
                         }
 
-                        // Przycisk zamknij
+                        // Close button
                         GlassPill {
                             implicitWidth: 34
                             implicitHeight: 34
@@ -265,7 +265,7 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // ZAKŁADKA 0: PANEL STEROWANIA
+                    // TAB 0: CONTROL PANEL
                     // ==========================================
                     ColumnLayout {
                         visible: ShellState.controlCenterTab === 0
@@ -277,6 +277,90 @@ PanelWindow {
                             columns: 2
                             rowSpacing: 8
                             columnSpacing: 8
+
+                            // Quick Wi-Fi tile (LMB = toggle, RMB = Wi-Fi Settings)
+                            GlassPill {
+                                Layout.fillWidth: true
+                                implicitHeight: 50
+                                cornerRadius: 16
+                                interactive: true
+                                active: NetworkService.wifiEnabled && (NetworkService.wifiSsid.length > 0 || NetworkService.ethernet)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 10
+                                    Text {
+                                        text: NetworkService.wifiIcon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 18
+                                        color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    }
+                                    Text {
+                                        text: NetworkService.wifiEnabled
+                                            ? (NetworkService.wifiSsid.length > 0 ? NetworkService.wifiSsid : I18n.t("netWifi"))
+                                            : (I18n.t("netWifi") + " " + I18n.t("netOff"))
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
+                                        else NetworkService.toggleWifi();
+                                    }
+                                }
+                            }
+
+                            // Quick Bluetooth tile (LMB = toggle, RMB = Bluetooth Settings)
+                            GlassPill {
+                                Layout.fillWidth: true
+                                implicitHeight: 50
+                                cornerRadius: 16
+                                interactive: true
+                                active: NetworkService.btPowered
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 10
+                                    Text {
+                                        text: NetworkService.btIcon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 18
+                                        color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    }
+                                    Text {
+                                        text: NetworkService.btPowered
+                                            ? (NetworkService.btConnectedName.length > 0 ? NetworkService.btConnectedName : I18n.t("netBt"))
+                                            : (I18n.t("netBt") + " " + I18n.t("netOff"))
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
+                                        else NetworkService.toggleBluetooth();
+                                    }
+                                }
+                            }
 
                             GlassPill {
                                 Layout.fillWidth: true
@@ -419,12 +503,12 @@ PanelWindow {
                             }
                         }
 
-                        // Suwaki Audio + rozwijany wybór wyjścia (Sink) i mikrofonu (Source)
+                        // Audio sliders + expandable output (sink) and microphone (source) selectors
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
 
-                            // Wiersz Głośności + przycisk rozwijania listy wyjść
+                            // Volume row + output selector toggle
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 6
@@ -465,7 +549,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Rozwijana lista wyjść audio (Sinks)
+                            // Expandable audio outputs list (sinks)
                             ColumnLayout {
                                 visible: panel.sinkListOpen
                                 Layout.fillWidth: true
@@ -505,7 +589,7 @@ PanelWindow {
 
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: AudioService.nodeLabel(sinkRow.modelData, "Wyjście")
+                                                text: AudioService.nodeLabel(sinkRow.modelData, I18n.t("outputFallback"))
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: 12
                                                 font.weight: sinkRow.isCurrent ? Font.DemiBold : Font.Normal
@@ -536,7 +620,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Wiersz Mikrofonu + przycisk rozwijania listy wejść
+                            // Microphone row + input selector toggle
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 6
@@ -577,7 +661,7 @@ PanelWindow {
                                 }
                             }
 
-                            // Rozwijana lista wejść / mikrofonów (Sources)
+                            // Expandable audio inputs / microphones list (sources)
                             ColumnLayout {
                                 visible: panel.sourceListOpen
                                 Layout.fillWidth: true
@@ -617,7 +701,7 @@ PanelWindow {
 
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: AudioService.nodeLabel(srcRow.modelData, "Mikrofon")
+                                                text: AudioService.nodeLabel(srcRow.modelData, I18n.t("micFallback"))
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: 12
                                                 font.weight: srcRow.isCurrent ? Font.DemiBold : Font.Normal
@@ -789,7 +873,7 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // ZAKŁADKA 1: CENTRUM POWIADOMIEŃ
+                    // TAB 1: NOTIFICATION CENTER
                     // ==========================================
                     ColumnLayout {
                         visible: ShellState.controlCenterTab === 1
@@ -980,14 +1064,14 @@ PanelWindow {
                     }
 
                     // ==========================================
-                    // ZAKŁADKA 2: SCHOWEK (cliphist)
+                    // TAB 2: CLIPBOARD (cliphist)
                     // ==========================================
                     ColumnLayout {
                         visible: ShellState.controlCenterTab === 2
                         Layout.fillWidth: true
                         spacing: 10
 
-                        // Wyszukiwarka + Wyczyść schowek
+                        // Search bar + Wipe clipboard
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
@@ -1063,7 +1147,7 @@ PanelWindow {
                             }
                         }
 
-                        // Lista wpisów schowka (tekst + podgląd obrazków)
+                        // Clipboard entries list (text + image previews)
                         ListView {
                             Layout.fillWidth: true
                             implicitHeight: 332
