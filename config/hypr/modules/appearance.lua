@@ -1,23 +1,45 @@
 -- Wygląd: Material You (Matugen) + natywny Liquid Glass (Hyprland 0.57 Acrylic Blur)
--- Gdy Liquid Glass jest wyłączony (state.json / SUPER+F2), wchodzi klasyczny Kawase Blur + transparency.
+-- Czyta wszystkie suwaki ustawień prosto z ~/.config/quickshell/state.json!
 
 local colors = require("colors")
 
-local function is_liquid_glass_enabled()
+local function read_state_file()
     local home = os.getenv("HOME") or ""
     local f = io.open(home .. "/.config/quickshell/state.json", "r")
-    if not f then return true end
+    if not f then return "" end
     local content = f:read("*a")
     f:close()
-    return not content:match('"liquidGlass"%s*:%s*false')
+    return content or ""
 end
 
-local liquid_glass = is_liquid_glass_enabled()
+local state = read_state_file()
+
+local function get_bool(key, default)
+    local val = state:match('"' .. key .. '"%s*:%s*(%a+)')
+    if val == "true" then return true end
+    if val == "false" then return false end
+    return default
+end
+
+local function get_num(key, default)
+    local val = state:match('"' .. key .. '"%s*:%s*([%d%.%-]+)')
+    return tonumber(val) or default
+end
+
+local liquid_glass   = get_bool("liquidGlass", true)
+local refraction     = get_num("refraction", 12)
+local bulb           = get_num("bulb", 26)
+local blur_size      = get_num("blurSize", liquid_glass and 4 or 6)
+local rounding       = get_num("rounding", 18)
+local gaps_in        = get_num("gapsIn", 6)
+local gaps_out       = get_num("gapsOut", 12)
+local active_opacity = get_num("activeOpacity", 0.94)
+local inactive_op    = math.max(0.65, active_opacity - 0.06)
 
 hl.config({
     general = {
-        gaps_in     = 6,
-        gaps_out    = 12,
+        gaps_in     = gaps_in,
+        gaps_out    = gaps_out,
         border_size = 2,
 
         col = {
@@ -31,12 +53,11 @@ hl.config({
     },
 
     decoration = {
-        -- Squircle-like zaokrąglenia (Material 3 Expressive / Liquid Glass)
-        rounding       = 18,
+        rounding       = rounding,
         rounding_power = 2.6,
 
-        active_opacity   = 0.94,
-        inactive_opacity = 0.88,
+        active_opacity   = active_opacity,
+        inactive_opacity = inactive_op,
 
         shadow = {
             enabled      = true,
@@ -47,9 +68,7 @@ hl.config({
 
         blur = {
             enabled            = true,
-            -- Liquid Glass wymaga ostrzejszego tła (mniejszy blur), żeby było widać refrakcję soczewki;
-            -- przy klasycznym blur (variant = 0) wchodzi miękki, głęboki frosted Kawase blur.
-            size               = liquid_glass and 4 or 6,
+            size               = blur_size,
             passes             = liquid_glass and 2 or 3,
             vibrancy           = liquid_glass and 0.25 or 0.35,
             vibrancy_darkness  = 0.15,
@@ -60,11 +79,10 @@ hl.config({
             popups             = true,
             popups_ignorealpha = 0.1,
 
-            -- 8 = acrylic (Liquid Glass z refrakcją), 0 = kawase (klasyczny blur)
             variant = liquid_glass and 8 or 0,
             acrylic = {
-                refraction = 12,
-                bulb       = 26,
+                refraction = refraction,
+                bulb       = bulb,
                 clarity    = 0.88,
                 aberration = 0.03,
                 tint       = colors.acrylic_tint,
@@ -94,7 +112,6 @@ hl.config({
     },
 })
 
--- Krzywe i sprężyny (płynna fizyka Material 3 Expressive)
 hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.23, 1 },    { 0.32, 1 }    } })
 hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 }    } })
 hl.curve("linear",         { type = "bezier", points = { { 0, 0 },       { 1, 1 }       } })

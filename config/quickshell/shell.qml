@@ -59,6 +59,10 @@ ShellRoot {
             ShellState.toggleAbout();
         }
 
+        function toggleSettings(): void {
+            ShellState.toggleSettings(0);
+        }
+
         function toggleLang(): void {
             ShellState.toggleLang();
         }
@@ -170,6 +174,19 @@ ShellRoot {
             required property var modelData
             active: ShellState.aboutOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
             sourceComponent: AboutPopup {
+                screen: modelData
+            }
+        }
+    }
+
+    // Rozbudowane Ustawienia Vitrum (SUPER + , albo koło zębate w Control Center / Docku)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.settingsOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: SettingsWindow {
                 screen: modelData
             }
         }

@@ -1,0 +1,863 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import "../services"
+
+PanelWindow {
+    id: win
+
+    // Rozbudowane Ustawienia Vitrum w stylu Serpantinum / DMS / macOS Liquid Glass!
+    WlrLayershell.namespace: "quickshell-glass-settings"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    exclusionMode: ExclusionMode.Ignore
+
+    implicitWidth: 900
+    implicitHeight: 600
+    color: "transparent"
+
+    property bool entered: false
+    Component.onCompleted: Qt.callLater(() => { entered = true; })
+
+    readonly property var navItems: [
+        { icon: "󰂵", label: I18n.t("setTabGlass") },
+        { icon: "󰸉", label: I18n.t("setTabTheme") },
+        { icon: "󰖲", label: I18n.t("setTabBar") },
+        { icon: "󰖐", label: I18n.t("setTabWeather") },
+        { icon: "󰕾", label: I18n.t("setTabAudio") },
+        { icon: "󰣇", label: I18n.t("setTabSystem") }
+    ]
+
+    FocusScope {
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: ShellState.closeAll()
+
+        GlassPill {
+            anchors.centerIn: parent
+            width: 876
+            height: 576
+            cornerRadius: 28
+
+            opacity: win.entered ? 1.0 : 0.0
+            scale: win.entered ? 1.0 : 0.94
+
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 18
+                spacing: 16
+
+                // ======================================================
+                // LEWY SIDEBAR NAWIGACYJNY
+                // ======================================================
+                Rectangle {
+                    Layout.preferredWidth: 214
+                    Layout.fillHeight: true
+                    radius: 20
+                    color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: 8
+                            spacing: 8
+
+                            Text { text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 20; color: Theme.primary }
+                            Text {
+                                text: I18n.t("settingsTitle")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 15
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Repeater {
+                            model: win.navItems
+
+                            delegate: Rectangle {
+                                id: navBtn
+                                required property var modelData
+                                required property int index
+                                readonly property bool active: ShellState.settingsTab === index
+
+                                Layout.fillWidth: true
+                                implicitHeight: 40
+                                radius: 14
+                                color: active
+                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.72)
+                                    : (navMouse.containsMouse
+                                        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.45)
+                                        : "transparent")
+                                border.width: active ? 1 : 0
+                                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
+                                Behavior on color { ColorAnimation { duration: 150 } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 10
+
+                                    Text {
+                                        text: navBtn.modelData.icon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 16
+                                        color: navBtn.active ? Theme.primary : Theme.fgSurfaceVariant
+                                    }
+                                    Text {
+                                        text: navBtn.modelData.label
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 13
+                                        font.weight: navBtn.active ? Font.DemiBold : Font.Medium
+                                        color: navBtn.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: navMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.settingsTab = navBtn.index
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        // Dolna odznaka wersji
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            radius: 12
+                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.14)
+
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Text { text: "󰣇"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                                Text { text: "Vitrum • Hyprland Lua"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                            }
+                        }
+                    }
+                }
+
+                // ======================================================
+                // PRAWA TREŚĆ ZAKŁADEK
+                // ======================================================
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 12
+
+                    // Górny nagłówek prawej strony
+                    RowLayout {
+                        Layout.fillWidth: true
+
+                        Text {
+                            text: win.navItems[ShellState.settingsTab] ? win.navItems[ShellState.settingsTab].label : ""
+                            font.family: Theme.fontUi
+                            font.pixelSize: 18
+                            font.weight: Font.Bold
+                            color: Theme.fgSurface
+                            Layout.fillWidth: true
+                        }
+
+                        GlassPill {
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            cornerRadius: 16
+                            interactive: true
+
+                            Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurface }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeAll() }
+                        }
+                    }
+
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.45 }
+
+                    Flickable {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        contentWidth: width
+                        contentHeight: stackCol.implicitHeight + 16
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ColumnLayout {
+                            id: stackCol
+                            width: parent.width
+                            spacing: 14
+
+                            // ------------------------------------------
+                            // TAB 0: GLASS & LAYOUT
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 0
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 48
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: ShellState.liquidGlass
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            Text { text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 18; color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                            Text { text: I18n.t("liquidGlass") + " (Acrylic)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
+                                    }
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 48
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: !ShellState.liquidGlass
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            Text { text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 18; color: !ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                            Text { text: I18n.t("frostedBlur") + " (Kawase)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: !ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
+                                    }
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    visible: ShellState.liquidGlass
+                                    label: I18n.t("setRefraction")
+                                    from: 0; to: 40; step: 1; suffix: " px"
+                                    value: ShellState.refraction
+                                    onChangedValue: v => ShellState.setAppearanceNumber("refraction", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    visible: ShellState.liquidGlass
+                                    label: I18n.t("setBulb")
+                                    from: 6; to: 80; step: 2; suffix: " px"
+                                    value: ShellState.bulb
+                                    onChangedValue: v => ShellState.setAppearanceNumber("bulb", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setBlurSize")
+                                    from: 1; to: 14; step: 1
+                                    value: ShellState.blurSize
+                                    onChangedValue: v => ShellState.setAppearanceNumber("blurSize", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setRounding")
+                                    from: 0; to: 28; step: 1; suffix: " px"
+                                    value: ShellState.rounding
+                                    onChangedValue: v => ShellState.setAppearanceNumber("rounding", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setGapsOut")
+                                    from: 0; to: 26; step: 1; suffix: " px"
+                                    value: ShellState.gapsOut
+                                    onChangedValue: v => ShellState.setAppearanceNumber("gapsOut", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setGapsIn")
+                                    from: 0; to: 18; step: 1; suffix: " px"
+                                    value: ShellState.gapsIn
+                                    onChangedValue: v => ShellState.setAppearanceNumber("gapsIn", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setOpacity")
+                                    from: 0.75; to: 1.00; step: 0.01; isPercent: true
+                                    value: ShellState.activeOpacity
+                                    onChangedValue: v => ShellState.setAppearanceNumber("activeOpacity", v)
+                                }
+
+                                GlassPill {
+                                    implicitWidth: resetLbl.implicitWidth + 28
+                                    implicitHeight: 36
+                                    cornerRadius: 18
+                                    interactive: true
+
+                                    Text { id: resetLbl; anchors.centerIn: parent; text: "󰑐  " + I18n.t("setReset"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            ShellState.liquidGlass = true;
+                                            ShellState.refraction = 12;
+                                            ShellState.bulb = 26;
+                                            ShellState.blurSize = 4;
+                                            ShellState.rounding = 18;
+                                            ShellState.gapsOut = 12;
+                                            ShellState.gapsIn = 6;
+                                            ShellState.activeOpacity = 0.94;
+                                            ShellState.applyHyprAppearance();
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 1: THEME & MATUGEN
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 1
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 48
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: Theme.isDark
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            Text { text: "󰖔"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
+                                            Text { text: I18n.t("darkMode"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!Theme.isDark) ShellState.toggleMode(); } }
+                                    }
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 48
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: !Theme.isDark
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            Text { text: "󰖙"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
+                                            Text { text: I18n.t("lightMode"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (Theme.isDark) ShellState.toggleMode(); } }
+                                    }
+                                }
+
+                                Text { text: I18n.t("paletteTitle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { id: "scheme-tonal-spot", label: "Tonal" },
+                                            { id: "scheme-vibrant",    label: "Vibrant" },
+                                            { id: "scheme-expressive", label: "Expressive" },
+                                            { id: "scheme-fidelity",   label: "Fidelity" },
+                                            { id: "scheme-monochrome", label: "Mono" }
+                                        ]
+
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 38
+                                            cornerRadius: 16
+                                            interactive: true
+                                            active: ShellState.scheme === modelData.id
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: parent.modelData.label
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                                font.weight: parent.active ? Font.DemiBold : Font.Normal
+                                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setScheme(parent.modelData.id) }
+                                        }
+                                    }
+                                }
+
+                                // Podgląd wygenerowanych próbek kolorów Material You
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { name: "Primary",   col: Theme.primary },
+                                            { name: "Secondary", col: Theme.secondary },
+                                            { name: "Tertiary",  col: Theme.tertiary },
+                                            { name: "Container", col: Theme.primaryContainer },
+                                            { name: "Surface",   col: Theme.surfaceContainerHigh },
+                                            { name: "Error",     col: Theme.errorColor }
+                                        ]
+
+                                        ColumnLayout {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            spacing: 5
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                implicitHeight: 46
+                                                radius: 14
+                                                color: parent.modelData.col
+                                                border.width: 1
+                                                border.color: Qt.rgba(1, 1, 1, 0.25)
+                                            }
+                                            Text {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                text: parent.modelData.name
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                color: Theme.fgSurfaceVariant
+                                            }
+                                        }
+                                    }
+                                }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    cornerRadius: 16
+                                    interactive: true
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 8
+                                        Text { text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.tertiary }
+                                        Text { text: I18n.t("wallpapers") + " (3D Carousel)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleWallpaperPicker() }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 2: BAR & DOCK
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 2
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                Text { text: I18n.t("setDockMode"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { id: "auto",     label: I18n.t("setDockAuto") },
+                                            { id: "autohide", label: I18n.t("setDockHide") },
+                                            { id: "always",   label: I18n.t("setDockAlways") }
+                                        ]
+
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 44
+                                            cornerRadius: 16
+                                            interactive: true
+                                            active: ShellState.dockMode === modelData.id
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: parent.modelData.label
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                                font.weight: parent.active ? Font.DemiBold : Font.Normal
+                                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.setSetting("dockMode", parent.modelData.id)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Przełączniki paska
+                                Repeater {
+                                    model: [
+                                        { prop: "showBarStats",     label: I18n.t("setShowStats"), val: ShellState.showBarStats },
+                                        { prop: "showClockSeconds", label: I18n.t("setShowSec"),   val: ShellState.showClockSeconds },
+                                        { prop: "use12hClock",      label: I18n.t("setClock12h"),  val: ShellState.use12hClock }
+                                    ]
+
+                                    GlassPill {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        implicitHeight: 50
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: modelData.val
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 16
+                                            anchors.rightMargin: 16
+
+                                            Text {
+                                                text: parent.parent.modelData.label
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 13
+                                                color: parent.parent.modelData.val ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Rectangle {
+                                                width: 42
+                                                height: 24
+                                                radius: 12
+                                                color: parent.parent.modelData.val ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
+
+                                                Rectangle {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: parent.parent.parent.modelData.val ? 21 : 3
+                                                    width: 18; height: 18; radius: 9
+                                                    color: parent.parent.parent.modelData.val ? Theme.fgPrimary : Theme.fgSurface
+                                                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: ShellState.setSetting(parent.modelData.prop, !parent.modelData.val)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 3: WEATHER & REGION
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 3
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                // Aktualny podgląd pogody
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 62
+                                    radius: 18
+                                    color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.30)
+                                    border.width: 1
+                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 14
+                                        spacing: 12
+                                        Text { text: WeatherService.icon; font.family: Theme.fontIcon; font.pixelSize: 28; color: Theme.tertiary }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Text { text: WeatherService.city + "  •  " + WeatherService.tempC + "°C"; font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: Theme.fgSurface }
+                                            Text { text: WeatherService.description + "  •  " + I18n.t("wind") + " " + WeatherService.windKmh + " km/h"; font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                                        }
+                                    }
+                                }
+
+                                Text { text: I18n.t("setPresets"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 3
+                                    rowSpacing: 8
+                                    columnSpacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { city: "Gorzów Wlkp.", lat: 52.7325, lon: 15.2369 },
+                                            { city: "Warsaw",       lat: 52.2297, lon: 21.0122 },
+                                            { city: "Berlin",       lat: 52.5200, lon: 13.4050 },
+                                            { city: "London",       lat: 51.5074, lon: -0.1278 },
+                                            { city: "New York",     lat: 40.7128, lon: -74.0060 },
+                                            { city: "Tokyo",        lat: 35.6762, lon: 139.6503 }
+                                        ]
+
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 36
+                                            cornerRadius: 14
+                                            interactive: true
+                                            active: ShellState.weatherCity === modelData.city
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: parent.modelData.city
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    ShellState.setWeatherLocation(parent.modelData.city, parent.modelData.lat, parent.modelData.lon);
+                                                    cityField.text = parent.modelData.city;
+                                                    latField.text = String(parent.modelData.lat);
+                                                    lonField.text = String(parent.modelData.lon);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text { text: I18n.t("setCustomCity"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 38; cornerRadius: 14
+                                        TextInput {
+                                            id: cityField; anchors.fill: parent; anchors.margins: 10
+                                            text: ShellState.weatherCity; font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                                        }
+                                    }
+                                    GlassPill {
+                                        Layout.preferredWidth: 96; implicitHeight: 38; cornerRadius: 14
+                                        TextInput {
+                                            id: latField; anchors.fill: parent; anchors.margins: 10
+                                            text: String(ShellState.weatherLat); font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                                        }
+                                    }
+                                    GlassPill {
+                                        Layout.preferredWidth: 96; implicitHeight: 38; cornerRadius: 14
+                                        TextInput {
+                                            id: lonField; anchors.fill: parent; anchors.margins: 10
+                                            text: String(ShellState.weatherLon); font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                                        }
+                                    }
+                                    GlassPill {
+                                        implicitWidth: 112; implicitHeight: 38; cornerRadius: 14; interactive: true; active: true
+                                        Text { anchors.centerIn: parent; text: I18n.t("setApplyLoc"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.fgPrimaryContainer }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const la = parseFloat(latField.text);
+                                                const lo = parseFloat(lonField.text);
+                                                if (!isNaN(la) && !isNaN(lo) && cityField.text.trim().length > 0) {
+                                                    ShellState.setWeatherLocation(cityField.text.trim(), la, lo);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text { text: I18n.t("setLanguage"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 40; cornerRadius: 14; interactive: true; active: ShellState.lang === "en"
+                                        Text { anchors.centerIn: parent; text: "English (Default)"; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.lang !== "en") ShellState.toggleLang(); } }
+                                    }
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 40; cornerRadius: 14; interactive: true; active: ShellState.lang === "pl"
+                                        Text { anchors.centerIn: parent; text: "Polski"; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.lang !== "pl") ShellState.toggleLang(); } }
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 4: AUDIO & DISPLAY
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 4
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                GlassSlider {
+                                    Layout.fillWidth: true
+                                    icon: AudioService.volumeIcon
+                                    label: AudioService.sinkName
+                                    value: AudioService.volume
+                                    muted: AudioService.muted
+                                    onMoved: v => AudioService.setVolume(v)
+                                    onIconClicked: AudioService.toggleMute()
+                                }
+
+                                GlassSlider {
+                                    Layout.fillWidth: true
+                                    icon: AudioService.micIcon
+                                    label: AudioService.sourceName
+                                    value: AudioService.micVolume
+                                    muted: AudioService.micMuted
+                                    onMoved: v => AudioService.setMicVolume(v)
+                                    onIconClicked: AudioService.toggleMicMute()
+                                }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 46
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.nightLight
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16
+                                        Text { text: "󰈈  " + I18n.t("nightLight"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: ShellState.nightLight ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true }
+                                        Text { text: ShellState.nightLight ? (ShellState.nightLightTemp + "K") : "OFF"; font.family: Theme.fontMono; font.pixelSize: 12; font.bold: true; color: Theme.primary }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleNightLight() }
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setNightTemp")
+                                    from: 2500; to: 6000; step: 100; suffix: " K"
+                                    value: ShellState.nightLightTemp
+                                    onChangedValue: v => ShellState.setNightLightTemp(v)
+                                }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 46
+                                    cornerRadius: 16
+                                    interactive: true
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 8
+                                        Text { text: "󰍹"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
+                                        Text { text: I18n.t("setOpenDisplays"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: Theme.fgSurface }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { ShellState.closeAll(); ShellState.runCommand(["nwg-displays"]); }
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 5: SYSTEM
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 5
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 50
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.gameMode
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16
+                                        Text { text: I18n.t("setGameMode"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: ShellState.gameMode ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true }
+                                        Text { text: ShellState.gameMode ? "ON" : "OFF"; font.family: Theme.fontMono; font.pixelSize: 12; font.bold: true; color: Theme.primary }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleGameMode() }
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    rowSpacing: 10
+                                    columnSpacing: 10
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 48; cornerRadius: 16; interactive: true
+                                        RowLayout {
+                                            anchors.centerIn: parent; spacing: 8
+                                            Text { text: "󰣇"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.primary }
+                                            Text { text: I18n.t("aboutTitle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleAbout() }
+                                    }
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 48; cornerRadius: 16; interactive: true
+                                        RowLayout {
+                                            anchors.centerIn: parent; spacing: 8
+                                            Text { text: "󰌌"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.tertiary }
+                                            Text { text: I18n.t("cheatTitle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleCheatSheet() }
+                                    }
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 48; cornerRadius: 16; interactive: true
+                                        RowLayout {
+                                            anchors.centerIn: parent; spacing: 8
+                                            Text { text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.primary }
+                                            Text { text: I18n.t("setReloadHypr"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand(["hyprctl", "reload"]) }
+                                    }
+
+                                    GlassPill {
+                                        Layout.fillWidth: true; implicitHeight: 48; cornerRadius: 16; interactive: true
+                                        RowLayout {
+                                            anchors.centerIn: parent; spacing: 8
+                                            Text { text: "󰓦"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.secondary }
+                                            Text { text: I18n.t("setSyncDots"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: ShellState.runCommand(["bash", "-lc", "$HOME/Vitrum/sync-from-system.sh && notify-send -a 'Vitrum' 'Synced to ~/Vitrum' 'Ready to commit & push!'"])
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

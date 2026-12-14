@@ -36,6 +36,7 @@ PanelWindow {
                 { keys: ["SUPER", "Shift", "N"],   desc: I18n.t("kbNotif") },
                 { keys: ["SUPER", "Shift", "V"],   desc: I18n.t("kbClip") },
                 { keys: ["SUPER", "Esc"],          desc: I18n.t("kbPower") },
+                { keys: ["SUPER", ","],            desc: I18n.t("kbSettings") },
                 { keys: ["SUPER", "I"],            desc: I18n.t("kbAbout") },
                 { keys: ["SUPER", "/"],            desc: I18n.t("kbSheet") }
             ]

@@ -11,55 +11,54 @@ Singleton {
     property string ramUsed: "0.0"
     property int cpuTemp: 0
 
-    property double prevTotal: 0
-    property double prevIdle: 0
-
     function openBtop() {
         Quickshell.execDetached(["kitty", "-e", "btop"]);
     }
 
-    Timer {
-        interval: 2500
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!statsProc.running) statsProc.running = true;
-        }
-    }
-
+    // Jeden lekki proces strumieniujący (bez forka co 2s i bez problemów z locale / splitMarker!)
     Process {
-        id: statsProc
+        id: statsStream
+        running: true
         command: [
-            "bash", "-lc",
-            "awk '/^cpu /{idle=$5+$6; tot=0; for(i=2;i<=NF;i++) tot+=$i; print tot, idle}' /proc/stat; " +
-            "awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{u=t-a; printf \"%.0f %.1f\\n\", (u/t)*100, u/1048576}' /proc/meminfo; " +
-            "temp=0; for d in /sys/class/hwmon/hwmon*; do n=$(cat \"$d/name\" 2>/dev/null); " +
-            "if [[ \"$n\" == \"k10temp\" || \"$n\" == \"coretemp\" || \"$n\" == \"zenpower\" ]]; then " +
-            "t=$(cat \"$d/temp1_input\" 2>/dev/null); [[ -n \"$t\" ]] && temp=$((t/1000)) && break; fi; done; echo \"$temp\""
+            "python3", "-u", "-c",
+            "import time, glob\n" +
+            "def read_cpu():\n" +
+            "    p = list(map(int, open('/proc/stat').readline().split()[1:]))\n" +
+            "    return sum(p), p[3] + p[4]\n" +
+            "def read_temp():\n" +
+            "    for nf in glob.glob('/sys/class/hwmon/hwmon*/name'):\n" +
+            "        try:\n" +
+            "            if open(nf).read().strip() in ('k10temp','coretemp','zenpower'):\n" +
+            "                return int(open(nf[:-4] + 'temp1_input').read().strip()) // 1000\n" +
+            "        except: pass\n" +
+            "    return 0\n" +
+            "t1, i1 = read_cpu()\n" +
+            "time.sleep(0.35)\n" +
+            "while True:\n" +
+            "    t2, i2 = read_cpu()\n" +
+            "    dt, di = t2 - t1, i2 - i1\n" +
+            "    cpu = max(0, min(100, round(((dt - di) / dt) * 100))) if dt > 0 else 0\n" +
+            "    t1, i1 = t2, i2\n" +
+            "    mem = {}\n" +
+            "    for l in open('/proc/meminfo'):\n" +
+            "        if ':' in l:\n" +
+            "            k, v = l.split(':', 1)\n" +
+            "            if k in ('MemTotal','MemAvailable'): mem[k] = int(v.strip().split()[0])\n" +
+            "    used = max(0, mem.get('MemTotal',1) - mem.get('MemAvailable',0))\n" +
+            "    rp = round(used / max(1, mem.get('MemTotal',1)) * 100)\n" +
+            "    ug = round(used / 1048576.0, 1)\n" +
+            "    print(f'{cpu} {rp} {ug} {read_temp()}', flush=True)\n" +
+            "    time.sleep(2.0)\n"
         ]
 
         stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                const lines = data.trim().split("\n");
-                if (lines.length >= 3) {
-                    const cpuParts = lines[0].trim().split(/\s+/);
-                    const total = parseFloat(cpuParts[0]) || 0;
-                    const idle = parseFloat(cpuParts[1]) || 0;
-                    if (root.prevTotal > 0 && total > root.prevTotal) {
-                        const dt = total - root.prevTotal;
-                        const di = idle - root.prevIdle;
-                        root.cpuPercent = Math.max(0, Math.min(100, Math.round(((dt - di) / dt) * 100)));
-                    }
-                    root.prevTotal = total;
-                    root.prevIdle = idle;
-
-                    const memParts = lines[1].trim().split(/\s+/);
-                    root.ramPercent = parseInt(memParts[0], 10) || 0;
-                    root.ramUsed = memParts[1] || "0.0";
-
-                    root.cpuTemp = parseInt(lines[2].trim(), 10) || 0;
+            onRead: line => {
+                const parts = line.trim().split(/\s+/);
+                if (parts.length >= 4) {
+                    root.cpuPercent = parseInt(parts[0], 10) || 0;
+                    root.ramPercent = parseInt(parts[1], 10) || 0;
+                    root.ramUsed = parts[2] || "0.0";
+                    root.cpuTemp = parseInt(parts[3], 10) || 0;
                 }
             }
         }

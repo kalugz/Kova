@@ -219,6 +219,28 @@ PanelWindow {
                             }
                         }
 
+                        // Przycisk Ustawień Vitrum (koło zębate)
+                        GlassPill {
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            cornerRadius: 17
+                            interactive: true
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰒓"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 15
+                                color: Theme.primary
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.toggleSettings(0)
+                            }
+                        }
+
                         // Przycisk zamknij
                         GlassPill {
                             implicitWidth: 34

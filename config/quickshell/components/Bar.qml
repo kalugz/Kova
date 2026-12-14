@@ -32,7 +32,7 @@ PanelWindow {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Minutes
+        precision: ShellState.showClockSeconds ? SystemClock.Seconds : SystemClock.Minutes
     }
 
     Item {
@@ -145,7 +145,7 @@ PanelWindow {
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Hyprland.dispatch("workspace " + parent.wsId)
+                                onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + parent.wsId + " })")
                             }
                         }
                     }
@@ -154,6 +154,7 @@ PanelWindow {
 
             // Statystyki systemu: CPU · RAM · Temp (klik odpala btop w Kitty!)
             GlassPill {
+                visible: ShellState.showBarStats
                 Layout.fillHeight: true
                 implicitWidth: statsRow.implicitWidth + 20
                 cornerRadius: 21
@@ -253,9 +254,12 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 10
 
-                // Zegar
+                // Zegar (24h/12h + opcjonalne sekundy z Ustawień Vitrum)
                 Text {
-                    text: Qt.formatDateTime(clock.date, "HH:mm")
+                    text: Qt.formatDateTime(clock.date,
+                        ShellState.use12hClock
+                            ? (ShellState.showClockSeconds ? "hh:mm:ss AP" : "hh:mm AP")
+                            : (ShellState.showClockSeconds ? "HH:mm:ss" : "HH:mm"))
                     font.family: Theme.fontUi
                     font.pixelSize: 14
                     font.weight: Font.DemiBold

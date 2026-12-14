@@ -21,6 +21,7 @@ hl.bind(mainMod .. " + SHIFT + V",   hl.dsp.exec_cmd("qs ipc call shell toggleCl
 hl.bind(mainMod .. " + Escape",            hl.dsp.exec_cmd("qs ipc call shell togglePowerMenu"))
 hl.bind(mainMod .. " + slash",             hl.dsp.exec_cmd("qs ipc call shell toggleCheatSheet"))
 hl.bind(mainMod .. " + I",                 hl.dsp.exec_cmd("qs ipc call shell toggleAbout"))
+hl.bind(mainMod .. " + comma",             hl.dsp.exec_cmd("qs ipc call shell toggleSettings"))
 -- Secret language switcher (EN <-> PL)
 hl.bind(mainMod .. " + CTRL + ALT + L",    hl.dsp.exec_cmd("qs ipc call shell toggleLang"))
 hl.bind(mainMod .. " + A",           hl.dsp.exec_cmd("qs ipc call shell toggleMediaPopup"))

@@ -64,13 +64,13 @@ hl.layer_rule({
 -- Wyłącz domyślną animację warstw Hyprlanda dla paneli z własną fizyką sprężyn QML
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(media|control-center|osd|notifications|power|cheatsheet|wallpapers|dock|about)$" },
+    match   = { namespace = "^quickshell-glass-(media|control-center|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings)$" },
     no_anim = true,
 })
 
--- Subtelne przyciemnienie całego ekranu za Power Menu, Ściągawką, Karuzelą tapet i About
+-- Subtelne przyciemnienie całego ekranu za modalnymi oknami Vitrum
 hl.layer_rule({
     name       = "quickshell-power-dim",
-    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about)$" },
+    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings)$" },
     dim_around = true,
 })

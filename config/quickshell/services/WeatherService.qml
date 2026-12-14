@@ -6,10 +6,10 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Dokładne współrzędne: Gorzów Wielkopolski (Open-Meteo — błyskawiczne, bez klucza API)
-    readonly property string city: "Gorzów Wlkp."
-    readonly property real latitude: 52.7325
-    readonly property real longitude: 15.2369
+    // Współrzędne pobierane dynamicznie z Ustawień Vitrum (ShellState -> state.json)
+    readonly property string city: ShellState.weatherCity || "Gorzów Wlkp."
+    readonly property real latitude: ShellState.weatherLat || 52.7325
+    readonly property real longitude: ShellState.weatherLon || 15.2369
 
     property bool loaded: false
     property int weatherCode: -1
