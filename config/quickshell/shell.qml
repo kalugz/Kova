@@ -39,6 +39,10 @@ ShellRoot {
             ShellState.toggleMediaPopup();
         }
 
+        function toggleAudioPopup(): void {
+            ShellState.toggleAudioPopup();
+        }
+
         function toggleNotifications(): void {
             ShellState.toggleNotifications();
         }
@@ -125,6 +129,19 @@ ShellRoot {
             required property var modelData
             active: ShellState.controlCenterVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
             sourceComponent: ControlCenter {
+                screen: modelData
+            }
+        }
+    }
+
+    // Connected Surface Audio & 10-Band Equalizer popup (morphs from Volume pill)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.audioPopupVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: AudioPopup {
                 screen: modelData
             }
         }

@@ -124,8 +124,8 @@ Singleton {
 
     function triggerOsd(kind) {
         if (!armed) return;
-        // Avoid duplicate OSD while dragging sliders directly in Control Center
-        if (ShellState.controlCenterOpen) return;
+        // Avoid duplicate OSD while dragging sliders directly in Control Center or Audio Popup
+        if (ShellState.controlCenterOpen || ShellState.audioPopupOpen) return;
         osdKind = kind;
         osdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         osdCloseTimer.stop();

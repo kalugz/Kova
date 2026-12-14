@@ -24,6 +24,8 @@ QtObject {
     property bool lockScreenOpen: false
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
+    property bool audioPopupOpen: false
+    property bool audioPopupVisible: false
     property bool gameMode: false
     property real centerPillWidth: 224
     property real rightPillWidth: 128
@@ -120,6 +122,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeModals();
         closeMediaSmooth();
+        closeAudioSmooth();
         controlCenterTab = 2;
         ccCloseTimer.stop();
         controlCenterVisible = true;
@@ -129,6 +132,7 @@ QtObject {
     function openFocusPopup() {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
+        closeAudioSmooth();
         closeModals();
         if (mediaPopupOpen && mediaTab === 2) {
             closeMediaSmooth();
@@ -152,6 +156,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeModals();
         closeMediaSmooth();
+        closeAudioSmooth();
         if (controlCenterOpen && controlCenterTab === tabIdx) {
             closeControlCenterSmooth();
         } else {
@@ -174,6 +179,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !wallpaperPickerOpen;
         closeModals();
         wallpaperPickerOpen = next;
@@ -184,6 +190,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !launcherOpen;
         closeModals();
         launcherOpen = next;
@@ -193,6 +200,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !powerMenuOpen;
         closeModals();
         powerMenuOpen = next;
@@ -202,6 +210,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !cheatSheetOpen;
         closeModals();
         cheatSheetOpen = next;
@@ -211,6 +220,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !aboutOpen;
         closeModals();
         aboutOpen = next;
@@ -220,6 +230,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         if (tabIdx !== undefined && tabIdx >= 0) settingsTab = tabIdx;
         const next = !settingsOpen;
         closeModals();
@@ -230,6 +241,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeAudioSmooth();
         const next = !overviewOpen;
         closeModals();
         overviewOpen = next;
@@ -272,6 +284,7 @@ QtObject {
     function toggleMediaPopup() {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
+        closeAudioSmooth();
         closeModals();
         if (!mediaPopupOpen) {
             mediaCloseTimer.stop();
@@ -280,6 +293,26 @@ QtObject {
         } else {
             closeMediaSmooth();
         }
+    }
+
+    function toggleAudioPopup() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeModals();
+        if (!audioPopupOpen) {
+            audioCloseTimer.stop();
+            audioPopupVisible = true;
+            audioPopupOpen = true;
+        } else {
+            closeAudioSmooth();
+        }
+    }
+
+    function closeAudioSmooth() {
+        if (!audioPopupVisible) return;
+        audioPopupOpen = false;
+        audioCloseTimer.restart();
     }
 
     function closeMediaSmooth() {
@@ -292,6 +325,7 @@ QtObject {
         closeControlCenterSmooth();
         closeModals();
         closeMediaSmooth();
+        closeAudioSmooth();
     }
 
     // Apply appearance settings live in Hyprland via hyprctl eval
@@ -519,6 +553,14 @@ QtObject {
         repeat: false
         onTriggered: {
             if (!root.mediaPopupOpen) root.mediaPopupVisible = false;
+        }
+    }
+
+    property Timer audioCloseTimer: Timer {
+        interval: 230
+        repeat: false
+        onTriggered: {
+            if (!root.audioPopupOpen) root.audioPopupVisible = false;
         }
     }
 

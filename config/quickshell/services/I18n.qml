@@ -239,7 +239,11 @@ Singleton {
             lockPlaceholder: "Enter password...",
             lockAuthenticating: "Unlocking...",
             lockWrongPass: "Wrong password — try again",
-            lockCapsWarn: "Caps Lock is ON"
+            lockCapsWarn: "Caps Lock is ON",
+            audioTabEq: "Equalizer",
+            audioTabMixer: "Mixer & Devices",
+            audioOutputs: "Output Devices",
+            audioInputs: "Input Devices"
         },
         pl: {
             tabPanel: "Panel",
@@ -464,7 +468,11 @@ Singleton {
             lockPlaceholder: "Wpisz hasło...",
             lockAuthenticating: "Odblokowywanie...",
             lockWrongPass: "Błędne hasło — spróbuj ponownie",
-            lockCapsWarn: "Caps Lock włączony"
+            lockCapsWarn: "Caps Lock włączony",
+            audioTabEq: "Equalizer",
+            audioTabMixer: "Mikser i Urządzenia",
+            audioOutputs: "Wyjścia audio",
+            audioInputs: "Mikrofony / Wejścia"
         }
     })
 

@@ -2,51 +2,53 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Serpantinum-inspired 10-Band PipeWire Equalizer with smooth spline curve & vertical faders
+// Serpantinum-inspired 10-Band PipeWire Equalizer with smooth spline curve, vertical capsule faders & 2x4 presets
 ColumnLayout {
     id: eqRoot
 
-    spacing: 10
+    property bool compact: false
+    spacing: compact ? 8 : 10
 
     readonly property var freqLabels: ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
     readonly property var presets: [
         { name: "Flat",       vals: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
         { name: "Bass",       vals: [6, 5, 3.5, 1.5, 0, 0, 0.5, 1, 1.5, 1] },
+        { name: "Treble",     vals: [-1, -0.5, 0, 0, 0.5, 1.5, 3, 4.5, 5.5, 5] },
         { name: "Vocal",      vals: [-2, -1.5, 0, 1.5, 3.5, 4, 3, 1.5, 0, -1] },
+        { name: "Pop",        vals: [-1, 1.5, 3.5, 4, 2.5, 0, -1, 1, 2.5, 3] },
         { name: "Rock",       vals: [4, 3, 1, -1, -1.5, 0, 2, 3.5, 4, 3.5] },
         { name: "Electronic", vals: [5, 4, 1.5, 0, -1.5, 1, 0.5, 2.5, 4, 4.5] },
-        { name: "Gaming",     vals: [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1] },
-        { name: "Cinema",     vals: [4.5, 3.5, 2, 0.5, 0, 1, 2, 2.5, 3, 2] }
+        { name: "Gaming",     vals: [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1] }
     ]
 
-    // Header: Title + Power Switch + Reset Flat
+    // Header: Power Toggle + Active Preset + Reset Flat
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
 
         GlassPill {
             Layout.fillWidth: true
-            implicitHeight: 44
+            implicitHeight: eqRoot.compact ? 38 : 44
             cornerRadius: 15
             interactive: true
             active: ShellState.eqEnabled
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 10
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 8
 
                 Text {
                     text: "󰺢"
                     font.family: Theme.fontIcon
-                    font.pixelSize: 18
+                    font.pixelSize: 16
                     color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                 }
                 Text {
-                    text: I18n.t("eqTitle")
+                    text: eqRoot.compact ? "Equalizer" : I18n.t("eqTitle")
                     font.family: Theme.fontUi
-                    font.pixelSize: 13
+                    font.pixelSize: eqRoot.compact ? 12 : 13
                     font.weight: Font.DemiBold
                     color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
                     Layout.fillWidth: true
@@ -55,7 +57,7 @@ ColumnLayout {
                 Text {
                     text: ShellState.eqEnabled ? ("ON • " + ShellState.eqPreset) : "OFF"
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: 10
                     font.bold: true
                     color: ShellState.eqEnabled ? Theme.primary : Theme.outline
                 }
@@ -69,17 +71,17 @@ ColumnLayout {
         }
 
         GlassPill {
-            implicitWidth: flatLbl.implicitWidth + 24
-            implicitHeight: 44
+            implicitWidth: flatLbl.implicitWidth + 22
+            implicitHeight: eqRoot.compact ? 38 : 44
             cornerRadius: 15
             interactive: true
 
             Text {
                 id: flatLbl
                 anchors.centerIn: parent
-                text: "󰑐  " + I18n.t("eqResetFlat")
+                text: "󰑐 " + (eqRoot.compact ? "Reset" : I18n.t("eqResetFlat"))
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: 11
                 color: Theme.fgSurface
             }
 
@@ -91,46 +93,12 @@ ColumnLayout {
         }
     }
 
-    // Preset selector row
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 6
-
-        Repeater {
-            model: eqRoot.presets
-
-            GlassPill {
-                required property var modelData
-                Layout.fillWidth: true
-                implicitHeight: 30
-                cornerRadius: 14
-                interactive: true
-                active: ShellState.eqPreset === modelData.name
-
-                Text {
-                    anchors.centerIn: parent
-                    text: parent.modelData.name
-                    font.family: Theme.fontUi
-                    font.pixelSize: 11
-                    font.weight: parent.active ? Font.DemiBold : Font.Normal
-                    color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.applyEqPreset(parent.modelData.name, parent.modelData.vals)
-                }
-            }
-        }
-    }
-
-    // 10-Band Curve Graph + Vertical Faders Card
+    // 10-Band Spline Curve + Vertical Capsule Faders Card
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: 214
-        radius: 22
-        color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.28 : 0.38)
+        implicitHeight: eqRoot.compact ? 192 : 216
+        radius: 20
+        color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.36)
         border.width: 1
         border.color: ShellState.eqEnabled
             ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
@@ -143,10 +111,10 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.leftMargin: 30
-            anchors.rightMargin: 12
-            anchors.topMargin: 28
-            anchors.bottomMargin: 28
+            anchors.leftMargin: eqRoot.compact ? 10 : 30
+            anchors.rightMargin: 10
+            anchors.topMargin: 26
+            anchors.bottomMargin: 26
 
             property var bandsRef: ShellState.eqBands
             property bool eqOn: ShellState.eqEnabled
@@ -171,20 +139,19 @@ ColumnLayout {
                 const usableH = height - padY * 2;
                 const midY = padY + usableH * 0.5;
 
-                // Subtle horizontal reference grid (+12, +6, 0, -6, -12 dB)
+                // Subtle horizontal reference grid
                 for (let g = 0; g <= 4; g++) {
                     const gy = padY + (usableH * g) / 4.0;
                     ctx.beginPath();
                     ctx.moveTo(0, gy);
                     ctx.lineTo(width, gy);
-                    ctx.lineWidth = (g === 2) ? 1.2 : 0.7;
+                    ctx.lineWidth = (g === 2) ? 1.1 : 0.6;
                     ctx.strokeStyle = (g === 2)
-                        ? Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.35)
-                        : Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.14);
+                        ? Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.32)
+                        : Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.12);
                     ctx.stroke();
                 }
 
-                // Compute band point coordinates aligned with the 10 column centers
                 const pts = [];
                 const colW = width / 10.0;
                 for (let i = 0; i < 10; i++) {
@@ -196,7 +163,6 @@ ColumnLayout {
                     });
                 }
 
-                // Helper to trace smooth Catmull-Rom spline through band points
                 function traceCurve() {
                     ctx.moveTo(pts[0].x, pts[0].y);
                     for (let i = 0; i < pts.length - 1; i++) {
@@ -212,9 +178,9 @@ ColumnLayout {
                     }
                 }
 
-                const alphaMul = eqOn ? 1.0 : 0.42;
+                const alphaMul = eqOn ? 1.0 : 0.38;
 
-                // Soft glowing area fill to 0 dB center line
+                // Soft gradient area fill
                 ctx.beginPath();
                 ctx.moveTo(pts[0].x, midY);
                 ctx.lineTo(pts[0].x, pts[0].y);
@@ -233,31 +199,32 @@ ColumnLayout {
                 ctx.closePath();
 
                 const fillGrad = ctx.createLinearGradient(0, 0, width, 0);
-                fillGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.24 * alphaMul));
-                fillGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.24 * alphaMul));
+                fillGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.20 * alphaMul));
+                fillGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.20 * alphaMul));
                 ctx.fillStyle = fillGrad;
                 ctx.fill();
 
-                // Crisp glowing spline stroke
+                // Crisp spline stroke
                 ctx.beginPath();
                 traceCurve();
                 const strokeGrad = ctx.createLinearGradient(0, 0, width, 0);
-                strokeGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.95 * alphaMul));
-                strokeGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.95 * alphaMul));
-                ctx.lineWidth = 2.6;
+                strokeGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.90 * alphaMul));
+                strokeGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.90 * alphaMul));
+                ctx.lineWidth = 2.2;
                 ctx.strokeStyle = strokeGrad;
                 ctx.stroke();
             }
         }
 
-        // Left dB axis labels (+12 / 0 / -12)
+        // Left dB axis labels (shown in full mode)
         ColumnLayout {
+            visible: !eqRoot.compact
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.leftMargin: 8
-            anchors.topMargin: 30
-            anchors.bottomMargin: 30
+            anchors.topMargin: 28
+            anchors.bottomMargin: 28
             width: 22
 
             Text { text: "+12"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.fgSurfaceVariant; opacity: 0.7 }
@@ -267,11 +234,11 @@ ColumnLayout {
             Text { text: "-12"; font.family: Theme.fontMono; font.pixelSize: 8; color: Theme.fgSurfaceVariant; opacity: 0.7 }
         }
 
-        // 10 Interactive Vertical Sliders
+        // 10 Interactive Vertical Capsule Sliders
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 30
-            anchors.rightMargin: 12
+            anchors.leftMargin: eqRoot.compact ? 10 : 30
+            anchors.rightMargin: 10
             anchors.topMargin: 8
             anchors.bottomMargin: 8
             spacing: 0
@@ -289,7 +256,6 @@ ColumnLayout {
                     Layout.fillHeight: true
                     spacing: 2
 
-                    // Top live dB readout
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: (bandCol.dbVal > 0 ? "+" : "") + (Math.abs(bandCol.dbVal % 1) > 0.05 ? bandCol.dbVal.toFixed(1) : Math.round(bandCol.dbVal))
@@ -299,7 +265,6 @@ ColumnLayout {
                         color: Math.abs(bandCol.dbVal) > 0.05 ? Theme.primary : Theme.fgSurfaceVariant
                     }
 
-                    // Interactive vertical fader track
                     Item {
                         id: trackArea
                         Layout.fillWidth: true
@@ -308,41 +273,41 @@ ColumnLayout {
                         readonly property real padY: 8
                         readonly property real usableH: Math.max(1, height - padY * 2)
                         readonly property real thumbCenterY: padY + bandCol.normY * usableH
-                        readonly property real zeroY: padY + usableH * 0.5
 
-                        // Thin vertical guide rail
+                        // Capsule groove track
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: trackArea.padY
-                            width: 3
+                            width: 6
                             height: trackArea.usableH
-                            radius: 1.5
-                            color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.22)
+                            radius: 3
+                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.55 : 0.35)
                         }
 
-                        // Active boost/cut segment from 0 dB center line
+                        // Filled bottom-to-thumb accent capsule (Serpantinum style!)
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: Math.min(trackArea.zeroY, trackArea.thumbCenterY)
-                            width: 3.5
-                            height: Math.abs(trackArea.thumbCenterY - trackArea.zeroY)
-                            radius: 1.75
-                            color: bandCol.index < 5 ? Theme.primary : Theme.tertiary
-                            opacity: ShellState.eqEnabled ? 0.92 : 0.45
+                            y: trackArea.thumbCenterY
+                            width: 6
+                            height: Math.max(4, (trackArea.padY + trackArea.usableH) - trackArea.thumbCenterY)
+                            radius: 3
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: bandCol.index < 5 ? Theme.primary : Theme.tertiary }
+                                GradientStop { position: 1.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85) }
+                            }
+                            opacity: ShellState.eqEnabled ? 0.92 : 0.42
                         }
 
-                        // Material 3 circular thumb
+                        // Crisp circular thumb
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: trackArea.thumbCenterY - height / 2
-                            width: bandDrag.pressed ? 16 : (bandDrag.containsMouse ? 14 : 11)
+                            width: bandDrag.pressed ? 16 : (bandDrag.containsMouse ? 14 : 12)
                             height: width
                             radius: width / 2
-                            color: ShellState.eqEnabled
-                                ? (bandCol.index < 5 ? Theme.primary : Theme.tertiary)
-                                : Theme.fgSurfaceVariant
+                            color: ShellState.eqEnabled ? Theme.fgSurface : Theme.fgSurfaceVariant
                             border.width: 2
-                            border.color: Theme.surfaceContainer
+                            border.color: bandCol.index < 5 ? Theme.primary : Theme.tertiary
                             Behavior on width { NumberAnimation { duration: 110 } }
                         }
 
@@ -368,7 +333,6 @@ ColumnLayout {
                         }
                     }
 
-                    // Bottom frequency label
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: eqRoot.freqLabels[bandCol.index]
@@ -381,7 +345,44 @@ ColumnLayout {
         }
     }
 
+    // 2x4 Preset Grid (Serpantinum layout!)
+    GridLayout {
+        Layout.fillWidth: true
+        columns: 4
+        rowSpacing: 6
+        columnSpacing: 6
+
+        Repeater {
+            model: eqRoot.presets
+
+            GlassPill {
+                required property var modelData
+                Layout.fillWidth: true
+                implicitHeight: eqRoot.compact ? 28 : 32
+                cornerRadius: 14
+                interactive: true
+                active: ShellState.eqPreset === modelData.name
+
+                Text {
+                    anchors.centerIn: parent
+                    text: parent.modelData.name
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    font.weight: parent.active ? Font.DemiBold : Font.Normal
+                    color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.applyEqPreset(parent.modelData.name, parent.modelData.vals)
+                }
+            }
+        }
+    }
+
     Text {
+        visible: !eqRoot.compact
         text: I18n.t("eqHint")
         font.family: Theme.fontMono
         font.pixelSize: 10

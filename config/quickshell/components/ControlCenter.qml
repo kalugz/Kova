@@ -804,7 +804,7 @@ PanelWindow {
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: mouse => {
-                                            if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
+                                            if (mouse.button === Qt.RightButton) ShellState.toggleAudioPopup();
                                             else ShellState.toggleEq();
                                         }
                                     }

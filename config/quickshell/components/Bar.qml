@@ -28,7 +28,7 @@ PanelWindow {
 
     readonly property bool isThisScreenActive: ShellState.activeScreen === "" || (screen && ShellState.activeScreen === screen.name)
     readonly property bool hideCenterForIsland: ShellState.mediaPopupVisible && isThisScreenActive
-    readonly property bool hideRightForControl: ShellState.controlCenterVisible && isThisScreenActive
+    readonly property bool hideRightForControl: (ShellState.controlCenterVisible || ShellState.audioPopupVisible) && isThisScreenActive
 
     SystemClock {
         id: clock
@@ -668,9 +668,10 @@ PanelWindow {
                     }
                 }
 
-                // Volume (scroll adjusts + triggers OSD, click toggles mute)
+                // Volume (LMB = Connected Surface EQ & Audio popup, RMB = mute, scroll = volume)
                 GlassPill {
                     interactive: true
+                    active: ShellState.audioPopupOpen || ShellState.eqEnabled
                     implicitWidth: volRow.implicitWidth + 14
                     implicitHeight: 30
                     cornerRadius: 15
@@ -684,7 +685,7 @@ PanelWindow {
                             text: AudioService.volumeIcon
                             font.family: Theme.fontIcon
                             font.pixelSize: 15
-                            color: AudioService.muted ? Theme.errorColor : Theme.primary
+                            color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.primary)
                         }
 
                         Text {
@@ -692,14 +693,21 @@ PanelWindow {
                             font.family: Theme.fontMono
                             font.pixelSize: 11
                             font.bold: true
-                            color: AudioService.muted ? Theme.errorColor : Theme.fgSurface
+                            color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface)
                         }
                     }
 
                     MouseArea {
                         anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: AudioService.toggleMute()
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.LeftButton) {
+                                ShellState.toggleAudioPopup();
+                            } else {
+                                AudioService.toggleMute();
+                            }
+                        }
                         onWheel: wheel => {
                             AudioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
                         }
