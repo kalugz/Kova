@@ -29,7 +29,7 @@ end
 local liquid_glass   = get_bool("liquidGlass", false)
 local refraction     = get_num("refraction", 12)
 local bulb           = get_num("bulb", 26)
-local blur_size      = get_num("blurSize", liquid_glass and 4 or 6)
+local blur_size      = get_num("blurSize", liquid_glass and 4 or 5)
 local rounding       = get_num("rounding", 18)
 local gaps_in        = get_num("gapsIn", 6)
 local gaps_out       = get_num("gapsOut", 12)
@@ -69,8 +69,8 @@ hl.config({
         blur = {
             enabled            = true,
             size               = blur_size,
-            passes             = liquid_glass and 2 or 3,
-            vibrancy           = liquid_glass and 0.25 or 0.35,
+            passes             = 2,
+            vibrancy           = liquid_glass and 0.25 or 0.30,
             vibrancy_darkness  = 0.15,
             contrast           = 1.06,
             brightness         = 1.0,
@@ -102,6 +102,15 @@ hl.config({
     misc = {
         force_default_wallpaper = 0,
         disable_hyprland_logo   = true,
+    },
+
+    debug = {
+        vfr             = true,
+        damage_tracking = 2,
+    },
+
+    render = {
+        direct_scanout = 1,
     },
 
     layers = {

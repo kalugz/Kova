@@ -334,8 +334,8 @@ QtObject {
         stateFile.writeAdapter();
         if (gameMode) return;
         const variant = liquidGlass ? 8 : 0;
-        const passes = liquidGlass ? 2 : 3;
-        const vib = liquidGlass ? 0.25 : 0.35;
+        const passes = 2;
+        const vib = liquidGlass ? 0.25 : 0.30;
         const inactOp = Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
         const lua =
             "hl.config({" +
@@ -386,7 +386,7 @@ QtObject {
 
     function toggleLiquidGlass() {
         liquidGlass = !liquidGlass;
-        blurSize = liquidGlass ? 4 : 6;
+        blurSize = liquidGlass ? 4 : 5;
         applyHyprAppearance();
     }
 

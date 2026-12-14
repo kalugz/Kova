@@ -362,26 +362,42 @@ PanelWindow {
                                 height: Math.max(4, (val / 100.0) * 16)
                                 radius: 1.5
                                 color: parent.index % 2 === 0 ? Theme.primary : Theme.tertiary
-                                Behavior on height { NumberAnimation { duration: 65; easing.type: Easing.OutQuad } }
                             }
                         }
                     }
                 }
 
-                // Live synced lyric line (or track title when paused / no lyrics)
+                // Live word-by-word karaoke lyric line (fixed width prevents 240Hz bar-resize jitter on every line)
+                Item {
+                    readonly property bool showingLyric: MediaService.hasPlayer && ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
+                    visible: showingLyric
+                    implicitWidth: 270
+                    implicitHeight: barKaraoke.implicitHeight
+                    clip: true
+
+                    KaraokeLine {
+                        id: barKaraoke
+                        anchors.centerIn: parent
+                        singleLine: true
+                        maxWidth: 270
+                        pixelSize: 12
+                        text: MediaService.currentLyricLine
+                        progress: MediaService.currentLineProgress
+                        activeColor: Theme.primary
+                        dimColor: Theme.fgSurface
+                    }
+                }
+
                 Text {
-                    visible: MediaService.hasPlayer
-                    readonly property bool showingLyric: ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
-                    Layout.maximumWidth: showingLyric ? 290 : 210
-                    text: showingLyric
-                        ? ("󰲸 " + MediaService.currentLyricLine)
-                        : (MediaService.artist.length > 0
-                            ? (MediaService.title + " — " + MediaService.artist)
-                            : MediaService.title)
+                    visible: MediaService.hasPlayer && !(ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0)
+                    Layout.maximumWidth: 210
+                    text: MediaService.artist.length > 0
+                        ? (MediaService.title + " — " + MediaService.artist)
+                        : MediaService.title
                     font.family: Theme.fontUi
                     font.pixelSize: 12
-                    font.weight: showingLyric ? Font.DemiBold : Font.Medium
-                    color: showingLyric ? Theme.primary : Theme.fgSurface
+                    font.weight: Font.Medium
+                    color: Theme.fgSurface
                     elide: Text.ElideRight
                 }
 

@@ -10,6 +10,9 @@ QtObject {
     property int preferredIndex: 0
     property var bars: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     property real currentPosition: 0
+    property real smoothPosition: 0
+    property real syncAnchorPos: 0
+    property double syncAnchorMs: 0
 
     // Live synced lyrics state (powered by LRCLIB via ~/.local/bin/qs-lyrics)
     property var lyricsLines: []
@@ -51,7 +54,7 @@ QtObject {
 
     readonly property int currentLyricIndex: {
         if (!lyricsSynced || !lyricsLines || lyricsLines.length === 0) return -1;
-        const pos = currentPosition + 0.25;
+        const pos = smoothPosition + 0.18;
         let idx = -1;
         for (let i = 0; i < lyricsLines.length; i++) {
             if (lyricsLines[i].time <= pos) idx = i;
@@ -63,6 +66,18 @@ QtObject {
     readonly property string currentLyricLine: {
         if (!lyricsSynced || currentLyricIndex < 0 || currentLyricIndex >= lyricsLines.length) return "";
         return lyricsLines[currentLyricIndex].text || "";
+    }
+
+    // 0.0 .. 1.0 continuous karaoke progress within the currently active lyric line
+    readonly property real currentLineProgress: {
+        if (!lyricsSynced || currentLyricIndex < 0 || currentLyricIndex >= lyricsLines.length) return 0.0;
+        const startT = lyricsLines[currentLyricIndex].time;
+        let endT = (currentLyricIndex + 1 < lyricsLines.length)
+            ? lyricsLines[currentLyricIndex + 1].time
+            : (length > startT ? length : startT + 4.0);
+        const dur = Math.max(0.75, Math.min(8.5, endT - startT));
+        const elapsed = (smoothPosition + 0.18) - startT;
+        return Math.max(0.0, Math.min(1.0, elapsed / (dur * 0.90)));
     }
 
     onTrackKeyChanged: {
@@ -110,6 +125,9 @@ QtObject {
         if (activePlayer && canSeek && seconds >= 0) {
             activePlayer.position = seconds;
             currentPosition = seconds;
+            syncAnchorPos = seconds;
+            syncAnchorMs = Date.now();
+            smoothPosition = seconds;
         }
     }
 
@@ -127,15 +145,36 @@ QtObject {
         return m + ":" + (s < 10 ? "0" + s : s);
     }
 
-    // Update playback progress every 250ms while playing for tight lyric sync (0% CPU when paused)
+    // Sync MPRIS position every 500ms; lightweight 20fps timer smoothly interpolates karaoke progress
     property Timer posTimer: Timer {
-        interval: 250
+        interval: 500
         repeat: true
         running: root.hasPlayer && (root.isPlaying || ShellState.mediaPopupOpen)
         triggeredOnStart: true
         onTriggered: {
             if (root.activePlayer) {
-                root.currentPosition = root.activePlayer.position || 0;
+                const p = root.activePlayer.position || 0;
+                root.currentPosition = p;
+                const now = Date.now();
+                const predicted = root.syncAnchorPos + (root.isPlaying ? (now - root.syncAnchorMs) / 1000.0 : 0);
+                // Resync anchor on seek, pause, track change, or >350ms drift
+                if (!root.isPlaying || root.syncAnchorMs === 0 || Math.abs(p - predicted) > 0.35) {
+                    root.syncAnchorPos = p;
+                    root.syncAnchorMs = now;
+                    root.smoothPosition = p;
+                }
+            }
+        }
+    }
+
+    property Timer smoothTicker: Timer {
+        interval: 100
+        repeat: true
+        running: root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen)
+        onTriggered: {
+            if (root.syncAnchorMs > 0) {
+                const nextPos = root.syncAnchorPos + (Date.now() - root.syncAnchorMs) / 1000.0;
+                root.smoothPosition = root.length > 0 ? Math.min(root.length, nextPos) : nextPos;
             }
         }
     }

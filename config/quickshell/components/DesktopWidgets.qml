@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
     id: deskWin
 
-    // Modular draggable Desktop Layer Widgets (WlrLayer.Bottom — always behind all windows)
-    WlrLayershell.namespace: "quickshell-glass-desktop"
+    // Modular draggable Desktop Layer Widgets (WlrLayer.Bottom — dedicated non-FBO-blur namespace for 0% idle GPU)
+    WlrLayershell.namespace: "quickshell-desktop"
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
@@ -25,6 +26,28 @@ PanelWindow {
     readonly property bool activeDrag: clockCard.isDragging || weatherCard.isDragging || statsCard.isDragging || mediaCard.isDragging || calCard.isDragging
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth()
+
+    // Pause behind-window Cava animations whenever any window covers this monitor's workspace (prevents full-screen GPU re-blur!)
+    readonly property bool workspaceEmpty: {
+        if (!screen || !Hyprland.monitors || !Hyprland.toplevels) return true;
+        const mons = Hyprland.monitors.values;
+        let activeWsId = -1;
+        for (let i = 0; i < mons.length; i++) {
+            if (mons[i] && mons[i].name === screen.name && mons[i].activeWorkspace) {
+                activeWsId = mons[i].activeWorkspace.id;
+                break;
+            }
+        }
+        if (activeWsId < 0) return true;
+        const wins = Hyprland.toplevels.values;
+        for (let j = 0; j < wins.length; j++) {
+            const w = wins[j];
+            if (!w) continue;
+            const wsId = w.workspace ? w.workspace.id : (w.lastIpcObject && w.lastIpcObject.workspace ? w.lastIpcObject.workspace.id : -999);
+            if (wsId === activeWsId) return false;
+        }
+        return true;
+    }
 
     // Click-through mask: only visible widget cards receive input (expands full-screen during active drag)
     mask: Region {
@@ -544,13 +567,13 @@ PanelWindow {
                     }
 
                     Row {
-                        visible: MediaService.isPlaying
+                        visible: MediaService.isPlaying && deskWin.workspaceEmpty
                         Layout.topMargin: 3
                         spacing: 3
                         height: 12
 
                         Repeater {
-                            model: 12
+                            model: (MediaService.isPlaying && deskWin.workspaceEmpty) ? 12 : 0
 
                             Item {
                                 required property int index
@@ -565,7 +588,6 @@ PanelWindow {
                                     height: Math.max(3, (val / 100.0) * 12)
                                     radius: 1.5
                                     color: parent.index % 2 === 0 ? Theme.primary : Theme.tertiary
-                                    Behavior on height { NumberAnimation { duration: 65; easing.type: Easing.OutQuad } }
                                 }
                             }
                         }

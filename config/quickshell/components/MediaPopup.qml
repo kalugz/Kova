@@ -394,29 +394,20 @@ PanelWindow {
                                     // Synced Lyrics toggle pill
                                     GlassPill {
                                         visible: MediaService.hasPlayer
-                                        implicitWidth: lyrBtnRow.implicitWidth + 14
+                                        implicitWidth: lyrBtnLbl.implicitWidth + 16
                                         implicitHeight: 22
                                         cornerRadius: 11
                                         interactive: true
                                         active: popup.showLyrics
 
-                                        RowLayout {
-                                            id: lyrBtnRow
+                                        Text {
+                                            id: lyrBtnLbl
                                             anchors.centerIn: parent
-                                            spacing: 4
-                                            Text {
-                                                text: "󰲸"
-                                                font.family: Theme.fontIcon
-                                                font.pixelSize: 11
-                                                color: popup.showLyrics ? Theme.fgPrimaryContainer : (MediaService.lyricsFound ? Theme.primary : Theme.fgSurfaceVariant)
-                                            }
-                                            Text {
-                                                text: I18n.t("lyricsBtn")
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 10
-                                                font.bold: popup.showLyrics || MediaService.lyricsFound
-                                                color: popup.showLyrics ? Theme.fgPrimaryContainer : (MediaService.lyricsFound ? Theme.fgSurface : Theme.fgSurfaceVariant)
-                                            }
+                                            text: I18n.t("lyricsBtn")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: popup.showLyrics || MediaService.lyricsFound
+                                            color: popup.showLyrics ? Theme.fgPrimaryContainer : (MediaService.lyricsFound ? Theme.primary : Theme.fgSurfaceVariant)
                                         }
 
                                         MouseArea {
@@ -610,22 +601,19 @@ PanelWindow {
                                 anchors.fill: parent
                                 anchors.leftMargin: 12
                                 anchors.rightMargin: 12
-                                anchors.topMargin: 8
-                                anchors.bottomMargin: 8
-                                spacing: 5
+                                anchors.topMargin: 10
+                                anchors.bottomMargin: 10
+                                spacing: 6
                                 clip: true
                                 boundsBehavior: Flickable.StopAtBounds
                                 model: MediaService.lyricsLines
-
-                                Connections {
-                                    target: MediaService
-                                    function onCurrentLyricIndexChanged() {
-                                        const idx = MediaService.currentLyricIndex;
-                                        if (idx >= 0 && idx < lyricsView.count) {
-                                            lyricsView.positionViewAtIndex(idx, ListView.Center);
-                                        }
-                                    }
-                                }
+                                currentIndex: MediaService.lyricsSynced && MediaService.currentLyricIndex >= 0
+                                    ? MediaService.currentLyricIndex
+                                    : 0
+                                highlightRangeMode: MediaService.lyricsSynced ? ListView.StrictlyEnforceRange : ListView.NoHighlightRange
+                                preferredHighlightBegin: height * 0.36
+                                preferredHighlightEnd: height * 0.56
+                                highlightMoveDuration: 380
 
                                 delegate: Rectangle {
                                     id: lyrRow
@@ -637,31 +625,50 @@ PanelWindow {
                                     readonly property bool isBlank: !modelData.text || modelData.text.length === 0
 
                                     width: ListView.view.width
-                                    implicitHeight: isBlank ? 18 : (lyrTxt.implicitHeight + 10)
-                                    radius: 10
+                                    implicitHeight: isBlank ? 20 : ((isCurrent ? activeKaraoke.implicitHeight : lyrTxt.implicitHeight) + 12)
+                                    radius: 12
                                     color: isCurrent
-                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.45)
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.38)
                                         : (lyrM.containsMouse && modelData.time >= 0
                                             ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.35)
                                             : "transparent")
-                                    Behavior on color { ColorAnimation { duration: 180 } }
+                                    Behavior on color { ColorAnimation { duration: 220 } }
 
-                                    Text {
-                                        id: lyrTxt
+                                    // Word-by-word karaoke sweep on the active line
+                                    KaraokeLine {
+                                        id: activeKaraoke
+                                        visible: lyrRow.isCurrent && !lyrRow.isBlank
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.verticalCenter: parent.verticalCenter
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        singleLine: false
+                                        pixelSize: 14
+                                        text: lyrRow.modelData.text
+                                        progress: MediaService.currentLineProgress
+                                        activeColor: Theme.primary
+                                        dimColor: Theme.fgSurface
+                                    }
+
+                                    // Dimmed inactive / instrumental lines
+                                    Text {
+                                        id: lyrTxt
+                                        visible: !lyrRow.isCurrent || lyrRow.isBlank
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
                                         text: lyrRow.isBlank ? "•  •  •" : lyrRow.modelData.text
-                                        horizontalAlignment: Text.AlignHCenter
+                                        horizontalAlignment: lyrRow.isBlank ? Text.AlignHCenter : Text.AlignLeft
                                         wrapMode: Text.WordWrap
                                         font.family: Theme.fontUi
-                                        font.pixelSize: lyrRow.isCurrent ? 14 : 12
-                                        font.weight: lyrRow.isCurrent ? Font.Bold : Font.Medium
-                                        color: lyrRow.isCurrent ? Theme.primary : Theme.fgSurface
-                                        opacity: lyrRow.isCurrent ? 1.0 : (lyrRow.isPast ? 0.38 : 0.72)
-                                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: Theme.fgSurface
+                                        opacity: lyrRow.isPast ? 0.34 : 0.68
+                                        Behavior on opacity { NumberAnimation { duration: 240 } }
                                     }
 
                                     MouseArea {
@@ -683,7 +690,7 @@ PanelWindow {
 
                                 Text {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: MediaService.lyricsLoading ? "󰑐" : "󰲸"
+                                    text: MediaService.lyricsLoading ? "󰑐" : "󰝚"
                                     font.family: Theme.fontIcon
                                     font.pixelSize: 22
                                     color: MediaService.lyricsLoading ? Theme.primary : Theme.outline

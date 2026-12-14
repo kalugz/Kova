@@ -80,7 +80,7 @@ Scope {
 
     SystemClock {
         id: lockClock
-        precision: SystemClock.Seconds
+        precision: ShellState.lockScreenOpen ? SystemClock.Seconds : SystemClock.Minutes
     }
 
     WlSessionLock {
