@@ -243,7 +243,13 @@ Singleton {
             audioTabEq: "Equalizer",
             audioTabMixer: "Mixer & Devices",
             audioOutputs: "Output Devices",
-            audioInputs: "Input Devices"
+            audioInputs: "Input Devices",
+            lyricsBtn: "Lyrics",
+            lyricsLoading: "Fetching synced lyrics...",
+            lyricsNotFound: "No lyrics found for this track",
+            lyricsUnsynced: "Unsynced lyrics",
+            lyricsSeekHint: "Click any line to seek",
+            setShowBarLyrics: "Show Live Lyrics on Dynamic Island Bar"
         },
         pl: {
             tabPanel: "Panel",
@@ -472,7 +478,13 @@ Singleton {
             audioTabEq: "Equalizer",
             audioTabMixer: "Mikser i Urządzenia",
             audioOutputs: "Wyjścia audio",
-            audioInputs: "Mikrofony / Wejścia"
+            audioInputs: "Mikrofony / Wejścia",
+            lyricsBtn: "Tekst",
+            lyricsLoading: "Szukanie tekstu utworu...",
+            lyricsNotFound: "Nie znaleziono tekstu dla tego utworu",
+            lyricsUnsynced: "Tekst bez synchronizacji",
+            lyricsSeekHint: "Kliknij wers, aby przewinąć",
+            setShowBarLyrics: "Pokaż tekst piosenki na żywo w Dynamic Island"
         }
     })
 

@@ -643,9 +643,10 @@ PanelWindow {
 
                                 Repeater {
                                     model: [
-                                        { prop: "showBarStats",     label: I18n.t("setShowStats"), val: ShellState.showBarStats },
-                                        { prop: "showClockSeconds", label: I18n.t("setShowSec"),   val: ShellState.showClockSeconds },
-                                        { prop: "use12hClock",      label: I18n.t("setClock12h"),  val: ShellState.use12hClock }
+                                        { prop: "showBarStats",     label: I18n.t("setShowStats"),     val: ShellState.showBarStats },
+                                        { prop: "showBarLyrics",    label: I18n.t("setShowBarLyrics"), val: ShellState.showBarLyrics },
+                                        { prop: "showClockSeconds", label: I18n.t("setShowSec"),       val: ShellState.showClockSeconds },
+                                        { prop: "use12hClock",      label: I18n.t("setClock12h"),      val: ShellState.use12hClock }
                                     ]
 
                                     GlassPill {

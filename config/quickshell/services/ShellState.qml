@@ -53,6 +53,7 @@ QtObject {
     property bool desktopEditMode: false
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
     property alias showBarStats: stateAdapter.showBarStats
+    property alias showBarLyrics: stateAdapter.showBarLyrics
     property alias showClockSeconds: stateAdapter.showClockSeconds
     property alias use12hClock: stateAdapter.use12hClock
     property alias showDesktopWidgets: stateAdapter.showDesktopWidgets
@@ -622,6 +623,7 @@ QtObject {
 
             property string dockMode: "auto"
             property bool showBarStats: true
+            property bool showBarLyrics: true
             property bool showClockSeconds: false
             property bool use12hClock: false
             property bool showDesktopWidgets: true

@@ -228,7 +228,7 @@ PanelWindow {
             id: dynamicIsland
             anchors.centerIn: parent
             height: parent.height
-            implicitWidth: Math.min(centerRow.implicitWidth + 24, MediaService.hasPlayer ? 560 : 420)
+            implicitWidth: Math.min(centerRow.implicitWidth + 24, MediaService.hasPlayer ? 640 : 420)
             width: implicitWidth
             cornerRadius: 21
             interactive: true
@@ -368,17 +368,20 @@ PanelWindow {
                     }
                 }
 
-                // Track title
+                // Live synced lyric line (or track title when paused / no lyrics)
                 Text {
                     visible: MediaService.hasPlayer
-                    Layout.maximumWidth: 210
-                    text: MediaService.artist.length > 0
-                        ? (MediaService.title + " — " + MediaService.artist)
-                        : MediaService.title
+                    readonly property bool showingLyric: ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
+                    Layout.maximumWidth: showingLyric ? 290 : 210
+                    text: showingLyric
+                        ? ("󰲸 " + MediaService.currentLyricLine)
+                        : (MediaService.artist.length > 0
+                            ? (MediaService.title + " — " + MediaService.artist)
+                            : MediaService.title)
                     font.family: Theme.fontUi
                     font.pixelSize: 12
-                    font.weight: Font.Medium
-                    color: Theme.fgSurface
+                    font.weight: showingLyric ? Font.DemiBold : Font.Medium
+                    color: showingLyric ? Theme.primary : Theme.fgSurface
                     elide: Text.ElideRight
                 }
 

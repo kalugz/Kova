@@ -22,6 +22,7 @@ PanelWindow {
     }
 
     property int activeTab: ShellState.mediaTab >= 0 ? ShellState.mediaTab : (MediaService.hasPlayer ? 0 : 1) // 0 = Media, 1 = Calendar, 2 = Focus
+    property bool showLyrics: false
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth() // 0..11
 
@@ -70,9 +71,9 @@ PanelWindow {
     }
 
     readonly property real cardWidth: 468
-    readonly property real cardHeight: activeTab === 0 ? 264 : (activeTab === 1 ? 382 : 426)
+    readonly property real cardHeight: activeTab === 0 ? (showLyrics && MediaService.hasPlayer ? 436 : 264) : (activeTab === 1 ? 382 : 426)
     implicitWidth: Math.max(cardWidth, ShellState.centerPillWidth) + 24
-    implicitHeight: 452
+    implicitHeight: 462
     color: "transparent"
 
     property bool isExpanded: false
@@ -359,31 +360,73 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: 4
 
-                                GlassPill {
-                                    implicitWidth: playerLabel.implicitWidth + 16
-                                    implicitHeight: 22
-                                    cornerRadius: 11
-                                    interactive: MediaService.players.length > 1
-                                    active: MediaService.isPlaying
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
 
-                                    Text {
-                                        id: playerLabel
-                                        anchors.centerIn: parent
-                                        text: MediaService.hasPlayer
-                                            ? (MediaService.playerName + (MediaService.players.length > 1 ? " • " + MediaService.players.length : ""))
-                                            : I18n.t("noPlayer")
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: MediaService.isPlaying ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    GlassPill {
+                                        implicitWidth: playerLabel.implicitWidth + 16
+                                        implicitHeight: 22
+                                        cornerRadius: 11
+                                        interactive: MediaService.players.length > 1
+                                        active: MediaService.isPlaying
+
+                                        Text {
+                                            id: playerLabel
+                                            anchors.centerIn: parent
+                                            text: MediaService.hasPlayer
+                                                ? (MediaService.playerName + (MediaService.players.length > 1 ? " • " + MediaService.players.length : ""))
+                                                : I18n.t("noPlayer")
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: MediaService.isPlaying ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: MediaService.players.length > 1
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: MediaService.cyclePlayer()
+                                        }
                                     }
 
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        enabled: MediaService.players.length > 1
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: MediaService.cyclePlayer()
+                                    // Synced Lyrics toggle pill
+                                    GlassPill {
+                                        visible: MediaService.hasPlayer
+                                        implicitWidth: lyrBtnRow.implicitWidth + 14
+                                        implicitHeight: 22
+                                        cornerRadius: 11
+                                        interactive: true
+                                        active: popup.showLyrics
+
+                                        RowLayout {
+                                            id: lyrBtnRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                text: "󰲸"
+                                                font.family: Theme.fontIcon
+                                                font.pixelSize: 11
+                                                color: popup.showLyrics ? Theme.fgPrimaryContainer : (MediaService.lyricsFound ? Theme.primary : Theme.fgSurfaceVariant)
+                                            }
+                                            Text {
+                                                text: I18n.t("lyricsBtn")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                font.bold: popup.showLyrics || MediaService.lyricsFound
+                                                color: popup.showLyrics ? Theme.fgPrimaryContainer : (MediaService.lyricsFound ? Theme.fgSurface : Theme.fgSurfaceVariant)
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: popup.showLyrics = !popup.showLyrics
+                                        }
                                     }
+
+                                    Item { Layout.fillWidth: true }
                                 }
 
                                 Text {
@@ -546,6 +589,110 @@ PanelWindow {
                                     text: MediaService.length > 0 ? MediaService.formatTime(MediaService.length) : "LIVE"
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
+                                    color: Theme.fgSurfaceVariant
+                                }
+                            }
+                        }
+
+                        // Expandable Synced Lyrics Viewer (Apple Music / LRCLIB style)
+                        Rectangle {
+                            visible: popup.showLyrics && MediaService.hasPlayer
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 16
+                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.28 : 0.36)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.10 : 0.32)
+                            clip: true
+
+                            ListView {
+                                id: lyricsView
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                anchors.topMargin: 8
+                                anchors.bottomMargin: 8
+                                spacing: 5
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                model: MediaService.lyricsLines
+
+                                Connections {
+                                    target: MediaService
+                                    function onCurrentLyricIndexChanged() {
+                                        const idx = MediaService.currentLyricIndex;
+                                        if (idx >= 0 && idx < lyricsView.count) {
+                                            lyricsView.positionViewAtIndex(idx, ListView.Center);
+                                        }
+                                    }
+                                }
+
+                                delegate: Rectangle {
+                                    id: lyrRow
+                                    required property var modelData
+                                    required property int index
+
+                                    readonly property bool isCurrent: MediaService.lyricsSynced && index === MediaService.currentLyricIndex
+                                    readonly property bool isPast: MediaService.lyricsSynced && MediaService.currentLyricIndex >= 0 && index < MediaService.currentLyricIndex
+                                    readonly property bool isBlank: !modelData.text || modelData.text.length === 0
+
+                                    width: ListView.view.width
+                                    implicitHeight: isBlank ? 18 : (lyrTxt.implicitHeight + 10)
+                                    radius: 10
+                                    color: isCurrent
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.45)
+                                        : (lyrM.containsMouse && modelData.time >= 0
+                                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.35)
+                                            : "transparent")
+                                    Behavior on color { ColorAnimation { duration: 180 } }
+
+                                    Text {
+                                        id: lyrTxt
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        text: lyrRow.isBlank ? "•  •  •" : lyrRow.modelData.text
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.WordWrap
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: lyrRow.isCurrent ? 14 : 12
+                                        font.weight: lyrRow.isCurrent ? Font.Bold : Font.Medium
+                                        color: lyrRow.isCurrent ? Theme.primary : Theme.fgSurface
+                                        opacity: lyrRow.isCurrent ? 1.0 : (lyrRow.isPast ? 0.38 : 0.72)
+                                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                                    }
+
+                                    MouseArea {
+                                        id: lyrM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: lyrRow.modelData.time >= 0 && MediaService.canSeek
+                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: MediaService.seekTo(lyrRow.modelData.time)
+                                    }
+                                }
+                            }
+
+                            // Loading / Not Found status
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                visible: MediaService.lyricsLoading || MediaService.lyricsLines.length === 0
+                                spacing: 6
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: MediaService.lyricsLoading ? "󰑐" : "󰲸"
+                                    font.family: Theme.fontIcon
+                                    font.pixelSize: 22
+                                    color: MediaService.lyricsLoading ? Theme.primary : Theme.outline
+                                }
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: MediaService.lyricsLoading ? I18n.t("lyricsLoading") : I18n.t("lyricsNotFound")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
                                     color: Theme.fgSurfaceVariant
                                 }
                             }
