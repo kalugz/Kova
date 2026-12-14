@@ -315,7 +315,7 @@ PanelWindow {
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: mouse => {
-                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
+                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(7);
                                         else NetworkService.toggleWifi();
                                     }
                                 }
@@ -357,7 +357,7 @@ PanelWindow {
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: mouse => {
-                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
+                                        if (mouse.button === Qt.RightButton) ShellState.toggleSettings(7);
                                         else NetworkService.toggleBluetooth();
                                     }
                                 }
@@ -804,7 +804,7 @@ PanelWindow {
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: mouse => {
-                                            if (mouse.button === Qt.RightButton) ShellState.toggleSettings(4);
+                                            if (mouse.button === Qt.RightButton) ShellState.toggleSettings(5);
                                             else ShellState.toggleEq();
                                         }
                                     }

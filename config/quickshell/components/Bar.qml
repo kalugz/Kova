@@ -664,7 +664,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.toggleSettings(5)
+                        onClicked: ShellState.toggleSettings(7)
                     }
                 }
 

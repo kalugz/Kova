@@ -45,7 +45,7 @@
   * **Floating Top Bar:** Arch launcher button (RMB → About), dynamic workspaces, live CPU/RAM/Temp pill (click → `btop`), morphing **Dynamic Island**, `SystemTray` with native D-Bus menus, live **Pomodoro Focus HUD**, pulsing **Screen Recorder HUD**, Wi-Fi/Bluetooth indicator, PipeWire volume wheel control, and notification bell.
   * **Dynamic Island (`SUPER + A`):** 240Hz spring-morphing 3-tab glass card — **Media** (MPRIS controls, rounded album art, clickable seek bar, 16-bar live `cava` PipeWire visualizer), **Calendar + Weather** (monthly grid + Open-Meteo live weather), and **Focus (`SUPER + O`)** (Pomodoro 25/5/15 timer + persistent Quick Todo checklist).
   * **Control Center (`SUPER + Space`):** 240Hz spring-morphing 3-tab panel — **Panel** (Wi-Fi & Bluetooth quick tiles, Liquid Glass ↔ Frosted Blur, Night Light, DND, Dark/Light, PipeWire Speaker & Mic sliders with expandable device switchers, inline **Per-App Volume Mixer**, **10-Band EQ** toggle, 5 Matugen schemes), **Alerts** (notification history), and **Clip** (3 sub-tabs: `cliphist` text & image history, **Emoji Picker**, and **Nerd Font Icon Picker** with recents).
-  * **7-Tab Vitrum Settings (`SUPER + ,`):** Live Hyprland **Glass & Layout** sliders (refraction, bevel, blur, rounding, gaps, opacity), **Theme & Matugen** (color swatches, **Wallpaper Auto-Slideshow**, **Auto Day/Night & Night Light schedules**), **Bar & Dock** (Smart Intellihide Dock modes + Desktop Widgets manager), **Weather & Region** (city presets + custom coordinates + EN/PL switch), **Audio & Display** (Per-App PipeWire Mixer + **Serpantinum-style 10-Band PipeWire DSP Equalizer** with smooth spline curve & 7 presets), **Wi-Fi & Bluetooth** (`nmcli` + `bluetoothctl` live scanning, inline password entry, pairing), and **System**.
+  * **10-Tab Vitrum Settings (`SUPER + ,`):** Dedicated sections for **Glass & Layout**, **Theme & Walls** (Matugen swatches, **Wallpaper Auto-Slideshow**, **Auto Day/Night**), **Bar & Dock**, **Desktop Widgets**, **Audio & Mixer** (Per-App PipeWire Mixer), **Equalizer** (Serpantinum-style 10-Band PipeWire DSP Equalizer with spline curve & 7 presets), **Display & Night** (Night Light warmth & schedule + `nwg-displays`), **Wi-Fi & Bluetooth** (`nmcli` + `bluetoothctl`), **Weather & Region**, and **System**.
   * **5 Draggable Desktop Layer Widgets (`WlrLayer.Bottom`):** Independent **Hero Clock**, **Weather**, **System Monitor**, **Now Playing**, and **Mini Calendar** cards — drag anywhere directly on the desktop with magnetic 8px snapping, click-through empty space (`Region` mask), and persistent layout.
   * **Mission Control Workspace Overview (`SUPER + Tab`):** Wide Liquid Glass window switcher with **live real-time `ScreencopyView` window previews**, workspace filter pills, instant search, keyboard navigation, and one-click window closing.
   * **3D Wallpaper Carousel & Wallhaven Browser (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` carousel for local wallpapers + built-in **Wallhaven Online** tab to search, download to `~/Pictures/Wallpapers`, and apply via `awww` + `matugen` in one click.
@@ -82,7 +82,7 @@ chsh -s /usr/bin/zsh
 | `SUPER + A` | Dynamic Island (Media + Cava / Calendar + Weather / Focus) |
 | `SUPER + O` | Focus / Pomodoro Timer & Quick Todo |
 | `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Online Browser |
-| `SUPER + ,` | Vitrum Settings (7-tab Glass, Theme, Dock, Weather, Audio EQ, Wi-Fi/BT) |
+| `SUPER + ,` | Vitrum Settings (10-tab Glass, Theme, Widgets, Mixer, EQ, Wi-Fi/BT) |
 | `SUPER + Shift + N` | Notification Center (history + DND) |
 | `SUPER + Shift + V` | Clipboard Manager (text + image previews) |
 | `SUPER + .` | Emoji & Nerd Font Icon Picker (Clip tab) |
@@ -102,7 +102,7 @@ chsh -s /usr/bin/zsh
 ## Customization
 
 * **Live GUI Settings:** Press `SUPER + ,` (or click the gear icon in Control Center / Dock) to adjust Liquid Glass refraction, blur, rounding, gaps, dock behavior, desktop widgets, weather city, 10-band PipeWire EQ, Wi-Fi/Bluetooth, slideshow interval, and day/night schedules without touching config files.
-* **Desktop Widgets:** Drag any desktop widget card directly with your mouse to reposition it (snaps to an 8px grid and persists to `state.json`), or toggle individual widgets in **Vitrum Settings → Bar & Dock**.
+* **Desktop Widgets:** Drag any desktop widget card directly with your mouse to reposition it (snaps to an 8px grid and persists to `state.json`), or toggle individual widgets in **Vitrum Settings → Desktop Widgets**.
 * **Wallpapers:** Drop local images (`.png`, `.jpg`, `.webp`) into `~/Pictures/Wallpapers`, or download straight from the built-in **Wallhaven** tab (`SUPER + W`).
 * **Pinned Dock apps:** Edit the `pinnedApps` array in `config/quickshell/components/Dock.qml`.
 * **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` is loaded automatically on start and reload.

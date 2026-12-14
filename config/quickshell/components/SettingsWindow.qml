@@ -7,21 +7,22 @@ import "../services"
 PanelWindow {
     id: win
 
-    // Vitrum Settings window in Liquid Glass + Material You style
+    // 10-Tab Vitrum Settings window in Liquid Glass + Material You style
     WlrLayershell.namespace: "quickshell-glass-settings"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 900
-    implicitHeight: 600
+    implicitWidth: 924
+    implicitHeight: 628
     color: "transparent"
 
     property bool entered: false
     property string wifiPasswordSsid: ""
+
     Component.onCompleted: {
         Qt.callLater(() => { entered = true; });
-        if (ShellState.settingsTab === 5) {
+        if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
             NetworkService.refreshBt();
         }
@@ -30,7 +31,7 @@ PanelWindow {
     Connections {
         target: ShellState
         function onSettingsTabChanged() {
-            if (ShellState.settingsTab === 5) {
+            if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
                 NetworkService.refreshBt();
             }
@@ -38,13 +39,16 @@ PanelWindow {
     }
 
     readonly property var navItems: [
-        { icon: "󰂵", label: I18n.t("setTabGlass") },
-        { icon: "󰸉", label: I18n.t("setTabTheme") },
-        { icon: "󰖲", label: I18n.t("setTabBar") },
-        { icon: "󰖐", label: I18n.t("setTabWeather") },
-        { icon: "󰕾", label: I18n.t("setTabAudio") },
-        { icon: "󰖩", label: I18n.t("setTabNetwork") },
-        { icon: "󰣇", label: I18n.t("setTabSystem") }
+        { icon: "󰂵", label: I18n.t("setTabGlass") },    // 0
+        { icon: "󰸉", label: I18n.t("setTabTheme") },    // 1
+        { icon: "󰘮", label: I18n.t("setTabBar") },      // 2
+        { icon: "󰖲", label: I18n.t("setTabWidgets") },  // 3
+        { icon: "󰕾", label: I18n.t("setTabAudio") },    // 4
+        { icon: "󰺢", label: I18n.t("setTabEq") },       // 5
+        { icon: "󰍹", label: I18n.t("setTabDisplay") },  // 6
+        { icon: "󰖩", label: I18n.t("setTabNetwork") },  // 7
+        { icon: "󰖐", label: I18n.t("setTabWeather") },  // 8
+        { icon: "󰣇", label: I18n.t("setTabSystem") }    // 9
     ]
 
     FocusScope {
@@ -54,8 +58,8 @@ PanelWindow {
 
         GlassPill {
             anchors.centerIn: parent
-            width: 876
-            height: 576
+            width: 900
+            height: 604
             cornerRadius: 28
 
             opacity: win.entered ? 1.0 : 0.0
@@ -70,10 +74,10 @@ PanelWindow {
                 spacing: 16
 
                 // ======================================================
-                // LEFT NAVIGATION SIDEBAR
+                // LEFT NAVIGATION SIDEBAR (10 clean sections)
                 // ======================================================
                 Rectangle {
-                    Layout.preferredWidth: 214
+                    Layout.preferredWidth: 218
                     Layout.fillHeight: true
                     radius: 20
                     color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
@@ -83,11 +87,11 @@ PanelWindow {
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
-                        spacing: 6
+                        spacing: 4
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.bottomMargin: 8
+                            Layout.bottomMargin: 6
                             spacing: 8
 
                             Text { text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 20; color: Theme.primary }
@@ -112,8 +116,8 @@ PanelWindow {
                                 readonly property bool active: ShellState.settingsTab === index
 
                                 Layout.fillWidth: true
-                                implicitHeight: 40
-                                radius: 14
+                                implicitHeight: 37
+                                radius: 13
                                 color: active
                                     ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.72)
                                     : (navMouse.containsMouse
@@ -125,20 +129,20 @@ PanelWindow {
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
+                                    anchors.leftMargin: 11
+                                    anchors.rightMargin: 11
                                     spacing: 10
 
                                     Text {
                                         text: navBtn.modelData.icon
                                         font.family: Theme.fontIcon
-                                        font.pixelSize: 16
+                                        font.pixelSize: 15
                                         color: navBtn.active ? Theme.primary : Theme.fgSurfaceVariant
                                     }
                                     Text {
                                         text: navBtn.modelData.label
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 13
+                                        font.pixelSize: 12
                                         font.weight: navBtn.active ? Font.DemiBold : Font.Medium
                                         color: navBtn.active ? Theme.fgPrimaryContainer : Theme.fgSurface
                                         Layout.fillWidth: true
@@ -161,7 +165,7 @@ PanelWindow {
                         // Bottom version badge
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 34
+                            implicitHeight: 32
                             radius: 12
                             color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.14)
 
@@ -183,9 +187,16 @@ PanelWindow {
                     Layout.fillHeight: true
                     spacing: 12
 
-                    // Right-side header
                     RowLayout {
                         Layout.fillWidth: true
+
+                        Text {
+                            text: win.navItems[ShellState.settingsTab] ? win.navItems[ShellState.settingsTab].icon : ""
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 20
+                            color: Theme.primary
+                            Layout.rightMargin: 6
+                        }
 
                         Text {
                             text: win.navItems[ShellState.settingsTab] ? win.navItems[ShellState.settingsTab].label : ""
@@ -351,7 +362,7 @@ PanelWindow {
                             }
 
                             // ------------------------------------------
-                            // TAB 1: THEME & MATUGEN
+                            // TAB 1: THEME & WALLPAPERS
                             // ------------------------------------------
                             ColumnLayout {
                                 visible: ShellState.settingsTab === 1
@@ -453,7 +464,7 @@ PanelWindow {
 
                                             Rectangle {
                                                 Layout.fillWidth: true
-                                                implicitHeight: 46
+                                                implicitHeight: 44
                                                 radius: 14
                                                 color: parent.modelData.col
                                                 border.width: 1
@@ -472,7 +483,7 @@ PanelWindow {
 
                                 GlassPill {
                                     Layout.fillWidth: true
-                                    implicitHeight: 48
+                                    implicitHeight: 46
                                     cornerRadius: 16
                                     interactive: true
 
@@ -487,12 +498,11 @@ PanelWindow {
 
                                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
 
-                                // Wallpaper Slideshow + Day/Night Schedule toggles
+                                // Slideshow & Day/Night Theme schedule
                                 Repeater {
                                     model: [
-                                        { prop: "slideshowEnabled",  label: I18n.t("setSlideshow"),      val: ShellState.slideshowEnabled },
-                                        { prop: "autoThemeSchedule", label: I18n.t("setAutoDayNight"),   val: ShellState.autoThemeSchedule },
-                                        { prop: "autoNightLight",    label: I18n.t("setAutoNightLight"), val: ShellState.autoNightLight }
+                                        { prop: "slideshowEnabled",  label: I18n.t("setSlideshow"),    val: ShellState.slideshowEnabled },
+                                        { prop: "autoThemeSchedule", label: I18n.t("setAutoDayNight"), val: ShellState.autoThemeSchedule }
                                     ]
 
                                     GlassPill {
@@ -534,15 +544,12 @@ PanelWindow {
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 ShellState.setSetting(parent.modelData.prop, !parent.modelData.val);
-                                                if (parent.modelData.prop === "autoThemeSchedule" || parent.modelData.prop === "autoNightLight") {
-                                                    ShellState.checkDayNightSchedule();
-                                                }
+                                                if (parent.modelData.prop === "autoThemeSchedule") ShellState.checkDayNightSchedule();
                                             }
                                         }
                                     }
                                 }
 
-                                // Slideshow interval selector + Next Now button
                                 RowLayout {
                                     visible: ShellState.slideshowEnabled
                                     Layout.fillWidth: true
@@ -632,13 +639,13 @@ PanelWindow {
                                     }
                                 }
 
-                                // Top bar & desktop toggles
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
                                 Repeater {
                                     model: [
-                                        { prop: "showDesktopWidgets", label: I18n.t("setShowDesktopWidgets"), val: ShellState.showDesktopWidgets },
-                                        { prop: "showBarStats",       label: I18n.t("setShowStats"),          val: ShellState.showBarStats },
-                                        { prop: "showClockSeconds",   label: I18n.t("setShowSec"),            val: ShellState.showClockSeconds },
-                                        { prop: "use12hClock",        label: I18n.t("setClock12h"),           val: ShellState.use12hClock }
+                                        { prop: "showBarStats",     label: I18n.t("setShowStats"), val: ShellState.showBarStats },
+                                        { prop: "showClockSeconds", label: I18n.t("setShowSec"),   val: ShellState.showClockSeconds },
+                                        { prop: "use12hClock",      label: I18n.t("setClock12h"),  val: ShellState.use12hClock }
                                     ]
 
                                     GlassPill {
@@ -651,8 +658,7 @@ PanelWindow {
 
                                         RowLayout {
                                             anchors.fill: parent
-                                            anchors.leftMargin: 16
-                                            anchors.rightMargin: 16
+                                            anchors.leftMargin: 16; anchors.rightMargin: 16
 
                                             Text {
                                                 text: parent.parent.modelData.label
@@ -663,9 +669,7 @@ PanelWindow {
                                             }
 
                                             Rectangle {
-                                                width: 42
-                                                height: 24
-                                                radius: 12
+                                                width: 42; height: 24; radius: 12
                                                 color: parent.parent.modelData.val ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
 
                                                 Rectangle {
@@ -685,8 +689,58 @@ PanelWindow {
                                         }
                                     }
                                 }
+                            }
 
-                                // Individual Desktop Widgets toggles & Arrange Mode
+                            // ------------------------------------------
+                            // TAB 3: DESKTOP WIDGETS (dedicated tab!)
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 3
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                // Master Desktop Widgets switch
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 52
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.showDesktopWidgets
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16
+
+                                        Text {
+                                            text: I18n.t("setShowDesktopWidgets")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 13
+                                            font.weight: Font.DemiBold
+                                            color: ShellState.showDesktopWidgets ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Rectangle {
+                                            width: 42; height: 24; radius: 12
+                                            color: ShellState.showDesktopWidgets ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
+
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: ShellState.showDesktopWidgets ? 21 : 3
+                                                width: 18; height: 18; radius: 9
+                                                color: ShellState.showDesktopWidgets ? Theme.fgPrimary : Theme.fgSurface
+                                                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setSetting("showDesktopWidgets", !ShellState.showDesktopWidgets)
+                                    }
+                                }
+
                                 Text {
                                     visible: ShellState.showDesktopWidgets
                                     text: I18n.t("setDesktopWidgetsTitle")
@@ -699,9 +753,9 @@ PanelWindow {
                                 GridLayout {
                                     visible: ShellState.showDesktopWidgets
                                     Layout.fillWidth: true
-                                    columns: 3
-                                    rowSpacing: 8
-                                    columnSpacing: 8
+                                    columns: 2
+                                    rowSpacing: 10
+                                    columnSpacing: 10
 
                                     Repeater {
                                         model: [
@@ -715,26 +769,36 @@ PanelWindow {
                                         GlassPill {
                                             required property var modelData
                                             Layout.fillWidth: true
-                                            implicitHeight: 40
-                                            cornerRadius: 14
+                                            implicitHeight: 50
+                                            cornerRadius: 16
                                             interactive: true
                                             active: modelData.val
 
                                             RowLayout {
-                                                anchors.centerIn: parent
-                                                spacing: 6
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14; anchors.rightMargin: 14
+                                                spacing: 10
+
                                                 Text {
                                                     text: parent.parent.modelData.icon
                                                     font.family: Theme.fontIcon
-                                                    font.pixelSize: 14
+                                                    font.pixelSize: 18
                                                     color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                                                 }
                                                 Text {
                                                     text: parent.parent.modelData.label
                                                     font.family: Theme.fontUi
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: 13
                                                     font.weight: parent.parent.active ? Font.DemiBold : Font.Normal
                                                     color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                    Layout.fillWidth: true
+                                                }
+                                                Text {
+                                                    text: parent.parent.active ? "ON" : "OFF"
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    color: parent.parent.active ? Theme.primary : Theme.outline
                                                 }
                                             }
                                             MouseArea {
@@ -746,22 +810,24 @@ PanelWindow {
                                     }
                                 }
 
+                                Rectangle { visible: ShellState.showDesktopWidgets; Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
                                 RowLayout {
                                     visible: ShellState.showDesktopWidgets
                                     Layout.fillWidth: true
-                                    spacing: 8
+                                    spacing: 10
 
                                     GlassPill {
                                         Layout.fillWidth: true
-                                        implicitHeight: 40
-                                        cornerRadius: 15
+                                        implicitHeight: 46
+                                        cornerRadius: 16
                                         interactive: true
                                         active: ShellState.desktopEditMode
 
                                         RowLayout {
                                             anchors.centerIn: parent
-                                            spacing: 7
-                                            Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 15; color: ShellState.desktopEditMode ? Theme.fgPrimaryContainer : Theme.primary }
+                                            spacing: 8
+                                            Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 16; color: ShellState.desktopEditMode ? Theme.fgPrimaryContainer : Theme.primary }
                                             Text { text: I18n.t("setArrangeMode"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: ShellState.desktopEditMode ? Theme.fgPrimaryContainer : Theme.fgSurface }
                                         }
                                         MouseArea {
@@ -775,9 +841,9 @@ PanelWindow {
                                     }
 
                                     GlassPill {
-                                        implicitWidth: resetDeskLbl.implicitWidth + 28
-                                        implicitHeight: 40
-                                        cornerRadius: 15
+                                        implicitWidth: resetDeskLbl.implicitWidth + 30
+                                        implicitHeight: 46
+                                        cornerRadius: 16
                                         interactive: true
 
                                         Text { id: resetDeskLbl; anchors.centerIn: parent; text: "󰑐  " + I18n.t("setResetLayout"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface }
@@ -791,10 +857,481 @@ PanelWindow {
                             }
 
                             // ------------------------------------------
-                            // TAB 3: WEATHER & REGION
+                            // TAB 4: AUDIO & PER-APP MIXER
                             // ------------------------------------------
                             ColumnLayout {
-                                visible: ShellState.settingsTab === 3
+                                visible: ShellState.settingsTab === 4
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                GlassSlider {
+                                    Layout.fillWidth: true
+                                    icon: AudioService.volumeIcon
+                                    label: AudioService.sinkName
+                                    value: AudioService.volume
+                                    muted: AudioService.muted
+                                    onMoved: v => AudioService.setVolume(v)
+                                    onIconClicked: AudioService.toggleMute()
+                                }
+
+                                GlassSlider {
+                                    Layout.fillWidth: true
+                                    icon: AudioService.micIcon
+                                    label: AudioService.sourceName
+                                    value: AudioService.micVolume
+                                    muted: AudioService.micMuted
+                                    onMoved: v => AudioService.setMicVolume(v)
+                                    onIconClicked: AudioService.toggleMicMute()
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
+                                Text {
+                                    text: I18n.t("appMixerTitle")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: Theme.fgSurfaceVariant
+                                }
+
+                                AppMixerList {
+                                    Layout.fillWidth: true
+                                    showEmptyHint: true
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 5: 10-BAND PIPEWIRE EQUALIZER (dedicated tab!)
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 5
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                EqualizerPanel {
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 6: DISPLAY & NIGHT LIGHT
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 6
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.nightLight
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16
+                                        Text { text: "󰈈  " + I18n.t("nightLight"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: ShellState.nightLight ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true }
+                                        Text { text: ShellState.nightLight ? (ShellState.nightLightTemp + "K") : "OFF"; font.family: Theme.fontMono; font.pixelSize: 12; font.bold: true; color: Theme.primary }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleNightLight() }
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setNightTemp")
+                                    from: 2500; to: 6000; step: 100; suffix: " K"
+                                    value: ShellState.nightLightTemp
+                                    onChangedValue: v => ShellState.setNightLightTemp(v)
+                                }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.autoNightLight
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 16; anchors.rightMargin: 16
+
+                                        Text {
+                                            text: I18n.t("setAutoNightLight")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 13
+                                            color: ShellState.autoNightLight ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Rectangle {
+                                            width: 42; height: 24; radius: 12
+                                            color: ShellState.autoNightLight ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
+
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: ShellState.autoNightLight ? 21 : 3
+                                                width: 18; height: 18; radius: 9
+                                                color: ShellState.autoNightLight ? Theme.fgPrimary : Theme.fgSurface
+                                                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            ShellState.setSetting("autoNightLight", !ShellState.autoNightLight);
+                                            ShellState.checkDayNightSchedule();
+                                        }
+                                    }
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
+
+                                GlassPill {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    cornerRadius: 16
+                                    interactive: true
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 8
+                                        Text { text: "󰍹"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
+                                        Text { text: I18n.t("setOpenDisplays"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: Theme.fgSurface }
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { ShellState.closeAll(); ShellState.runCommand(["nwg-displays"]); }
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 7: WI-FI & BLUETOOTH
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 7
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                // --- WI-FI SECTION ---
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 46
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: NetworkService.wifiEnabled
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 14; anchors.rightMargin: 14
+                                            spacing: 10
+                                            Text { text: NetworkService.wifiIcon; font.family: Theme.fontIcon; font.pixelSize: 18; color: NetworkService.wifiEnabled ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                            Text {
+                                                text: NetworkService.wifiEnabled
+                                                    ? (NetworkService.wifiSsid.length > 0 ? (I18n.t("netWifi") + "  •  " + NetworkService.wifiSsid) : I18n.t("netWifi") + " (" + I18n.t("netOn") + ")")
+                                                    : (I18n.t("netWifi") + " (" + I18n.t("netOff") + ")")
+                                                font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
+                                                color: NetworkService.wifiEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                Layout.fillWidth: true; elide: Text.ElideRight
+                                            }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.toggleWifi() }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: 112
+                                        implicitHeight: 46
+                                        cornerRadius: 16
+                                        interactive: NetworkService.wifiEnabled && !NetworkService.scanningWifi
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: NetworkService.scanningWifi ? I18n.t("netScanning") : ("󰑐  " + I18n.t("netRescan"))
+                                            font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: NetworkService.wifiEnabled && !NetworkService.scanningWifi
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: NetworkService.refreshWifi(true)
+                                        }
+                                    }
+                                }
+
+                                // Inline Wi-Fi password input
+                                Rectangle {
+                                    visible: win.wifiPasswordSsid.length > 0
+                                    Layout.fillWidth: true
+                                    implicitHeight: 86
+                                    radius: 16
+                                    color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.35)
+                                    border.width: 1
+                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 8
+
+                                        Text {
+                                            text: I18n.t("netPasswordFor") + ": " + win.wifiPasswordSsid
+                                            font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgSurface
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+
+                                            GlassPill {
+                                                Layout.fillWidth: true; implicitHeight: 34; cornerRadius: 12
+                                                TextInput {
+                                                    id: wifiPassInput
+                                                    anchors.fill: parent; anchors.margins: 8
+                                                    echoMode: TextInput.Password
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                                                    Keys.onReturnPressed: {
+                                                        NetworkService.connectWifi(win.wifiPasswordSsid, text);
+                                                        text = "";
+                                                        win.wifiPasswordSsid = "";
+                                                    }
+                                                }
+                                            }
+
+                                            GlassPill {
+                                                implicitWidth: 84; implicitHeight: 34; cornerRadius: 12; interactive: true; active: true
+                                                Text { anchors.centerIn: parent; text: I18n.t("netConnect"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.fgPrimaryContainer }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        NetworkService.connectWifi(win.wifiPasswordSsid, wifiPassInput.text);
+                                                        wifiPassInput.text = "";
+                                                        win.wifiPasswordSsid = "";
+                                                    }
+                                                }
+                                            }
+
+                                            GlassPill {
+                                                implicitWidth: 34; implicitHeight: 34; cornerRadius: 12; interactive: true
+                                                Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: { wifiPassInput.text = ""; win.wifiPasswordSsid = ""; }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Wi-Fi networks list
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: NetworkService.wifiEnabled
+
+                                    Repeater {
+                                        model: NetworkService.wifiNetworks.slice(0, 8)
+
+                                        delegate: Rectangle {
+                                            id: wifiRow
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 42
+                                            radius: 14
+                                            color: modelData.active
+                                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
+                                            border.width: modelData.active ? 1 : 0
+                                            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.70)
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 12; anchors.rightMargin: 10
+                                                spacing: 10
+
+                                                Text { text: "󰤨"; font.family: Theme.fontIcon; font.pixelSize: 15; color: wifiRow.modelData.active ? Theme.primary : Theme.fgSurfaceVariant }
+
+                                                Text {
+                                                    text: wifiRow.modelData.ssid
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: wifiRow.modelData.active ? Font.DemiBold : Font.Normal
+                                                    color: wifiRow.modelData.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                    Layout.fillWidth: true; elide: Text.ElideRight
+                                                }
+
+                                                Text { visible: wifiRow.modelData.secured; text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgSurfaceVariant }
+                                                Text { text: wifiRow.modelData.signal + "%"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+
+                                                GlassPill {
+                                                    implicitWidth: wifiActLbl.implicitWidth + 18
+                                                    implicitHeight: 26; cornerRadius: 13; interactive: true; active: !wifiRow.modelData.active
+                                                    Text {
+                                                        id: wifiActLbl; anchors.centerIn: parent
+                                                        text: wifiRow.modelData.active ? I18n.t("netDisconnect") : I18n.t("netConnect")
+                                                        font.family: Theme.fontUi; font.pixelSize: 11
+                                                        color: wifiRow.modelData.active ? Theme.fgSurface : Theme.fgPrimaryContainer
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            const net = wifiRow.modelData;
+                                                            if (net.active) NetworkService.disconnectWifi(net.ssid);
+                                                            else if (net.saved || !net.secured) NetworkService.connectWifi(net.ssid, "");
+                                                            else { win.wifiPasswordSsid = net.ssid; wifiPassInput.forceActiveFocus(); }
+                                                        }
+                                                    }
+                                                }
+
+                                                GlassPill {
+                                                    visible: wifiRow.modelData.saved
+                                                    implicitWidth: 26; implicitHeight: 26; cornerRadius: 13; interactive: true
+                                                    Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.errorColor }
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.forgetWifi(wifiRow.modelData.ssid) }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: NetworkService.wifiNetworks.length === 0
+                                        text: I18n.t("netNoWifi")
+                                        font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurfaceVariant
+                                    }
+                                }
+
+                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.45 }
+
+                                // --- BLUETOOTH SECTION ---
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    GlassPill {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 46
+                                        cornerRadius: 16
+                                        interactive: true
+                                        active: NetworkService.btPowered
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 14; anchors.rightMargin: 14
+                                            spacing: 10
+                                            Text { text: NetworkService.btIcon; font.family: Theme.fontIcon; font.pixelSize: 18; color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                            Text {
+                                                text: NetworkService.btPowered
+                                                    ? (NetworkService.btConnectedName.length > 0 ? (I18n.t("netBt") + "  •  " + NetworkService.btConnectedName) : I18n.t("netBt") + " (" + I18n.t("netOn") + ")")
+                                                    : (I18n.t("netBt") + " (" + I18n.t("netOff") + ")")
+                                                font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
+                                                color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                Layout.fillWidth: true; elide: Text.ElideRight
+                                            }
+                                        }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.toggleBluetooth() }
+                                    }
+
+                                    GlassPill {
+                                        implicitWidth: 112
+                                        implicitHeight: 46
+                                        cornerRadius: 16
+                                        interactive: NetworkService.btPowered && !NetworkService.scanningBt
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: NetworkService.scanningBt ? I18n.t("netScanning") : ("󰑐  " + I18n.t("netScanBt"))
+                                            font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: NetworkService.btPowered && !NetworkService.scanningBt
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: NetworkService.scanBt()
+                                        }
+                                    }
+                                }
+
+                                // Bluetooth devices list
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: NetworkService.btPowered
+
+                                    Repeater {
+                                        model: NetworkService.btDevices
+
+                                        delegate: Rectangle {
+                                            id: btRow
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 42
+                                            radius: 14
+                                            color: modelData.connected
+                                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
+                                            border.width: modelData.connected ? 1 : 0
+                                            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.70)
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 12; anchors.rightMargin: 10
+                                                spacing: 10
+
+                                                Text { text: btRow.modelData.connected ? "󰂱" : "󰂯"; font.family: Theme.fontIcon; font.pixelSize: 15; color: btRow.modelData.connected ? Theme.primary : Theme.fgSurfaceVariant }
+
+                                                Text {
+                                                    text: btRow.modelData.name
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: btRow.modelData.connected ? Font.DemiBold : Font.Normal
+                                                    color: btRow.modelData.connected ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                    Layout.fillWidth: true; elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    text: btRow.modelData.connected ? I18n.t("netConnected") : (btRow.modelData.paired ? I18n.t("netPaired") : "")
+                                                    font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.primary
+                                                }
+
+                                                GlassPill {
+                                                    implicitWidth: btActLbl.implicitWidth + 18
+                                                    implicitHeight: 26; cornerRadius: 13; interactive: true; active: !btRow.modelData.connected
+                                                    Text {
+                                                        id: btActLbl; anchors.centerIn: parent
+                                                        text: btRow.modelData.connected ? I18n.t("netDisconnect") : I18n.t("netConnect")
+                                                        font.family: Theme.fontUi; font.pixelSize: 11
+                                                        color: btRow.modelData.connected ? Theme.fgSurface : Theme.fgPrimaryContainer
+                                                    }
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.toggleBtDevice(btRow.modelData) }
+                                                }
+
+                                                GlassPill {
+                                                    visible: btRow.modelData.paired
+                                                    implicitWidth: 26; implicitHeight: 26; cornerRadius: 13; interactive: true
+                                                    Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.errorColor }
+                                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.removeBtDevice(btRow.modelData) }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: NetworkService.btDevices.length === 0
+                                        text: I18n.t("netNoBt")
+                                        font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurfaceVariant
+                                    }
+                                }
+                            }
+
+                            // ------------------------------------------
+                            // TAB 8: WEATHER & REGION
+                            // ------------------------------------------
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 8
                                 Layout.fillWidth: true
                                 spacing: 14
 
@@ -931,443 +1468,10 @@ PanelWindow {
                             }
 
                             // ------------------------------------------
-                            // TAB 4: AUDIO & DISPLAY
+                            // TAB 9: SYSTEM
                             // ------------------------------------------
                             ColumnLayout {
-                                visible: ShellState.settingsTab === 4
-                                Layout.fillWidth: true
-                                spacing: 14
-
-                                GlassSlider {
-                                    Layout.fillWidth: true
-                                    icon: AudioService.volumeIcon
-                                    label: AudioService.sinkName
-                                    value: AudioService.volume
-                                    muted: AudioService.muted
-                                    onMoved: v => AudioService.setVolume(v)
-                                    onIconClicked: AudioService.toggleMute()
-                                }
-
-                                GlassSlider {
-                                    Layout.fillWidth: true
-                                    icon: AudioService.micIcon
-                                    label: AudioService.sourceName
-                                    value: AudioService.micVolume
-                                    muted: AudioService.micMuted
-                                    onMoved: v => AudioService.setMicVolume(v)
-                                    onIconClicked: AudioService.toggleMicMute()
-                                }
-
-                                // Per-App Volume Mixer (PipeWire streams)
-                                Text {
-                                    text: I18n.t("appMixerTitle")
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    color: Theme.fgSurfaceVariant
-                                }
-
-                                AppMixerList {
-                                    Layout.fillWidth: true
-                                    showEmptyHint: true
-                                }
-
-                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
-
-                                // 10-Band Serpantinum Equalizer (PipeWire builtin biquad DSP)
-                                EqualizerPanel {
-                                    Layout.fillWidth: true
-                                }
-
-                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.40 }
-
-                                GlassPill {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 46
-                                    cornerRadius: 16
-                                    interactive: true
-                                    active: ShellState.nightLight
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 16; anchors.rightMargin: 16
-                                        Text { text: "󰈈  " + I18n.t("nightLight"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: ShellState.nightLight ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true }
-                                        Text { text: ShellState.nightLight ? (ShellState.nightLightTemp + "K") : "OFF"; font.family: Theme.fontMono; font.pixelSize: 12; font.bold: true; color: Theme.primary }
-                                    }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleNightLight() }
-                                }
-
-                                SettingSlider {
-                                    Layout.fillWidth: true
-                                    label: I18n.t("setNightTemp")
-                                    from: 2500; to: 6000; step: 100; suffix: " K"
-                                    value: ShellState.nightLightTemp
-                                    onChangedValue: v => ShellState.setNightLightTemp(v)
-                                }
-
-                                GlassPill {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 46
-                                    cornerRadius: 16
-                                    interactive: true
-
-                                    RowLayout {
-                                        anchors.centerIn: parent
-                                        spacing: 8
-                                        Text { text: "󰍹"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
-                                        Text { text: I18n.t("setOpenDisplays"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Medium; color: Theme.fgSurface }
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: { ShellState.closeAll(); ShellState.runCommand(["nwg-displays"]); }
-                                    }
-                                }
-                            }
-
-                            // ------------------------------------------
-                            // TAB 5: WI-FI & BLUETOOTH
-                            // ------------------------------------------
-                            ColumnLayout {
-                                visible: ShellState.settingsTab === 5
-                                Layout.fillWidth: true
-                                spacing: 14
-
-                                // --- WI-FI SECTION ---
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    GlassPill {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 46
-                                        cornerRadius: 16
-                                        interactive: true
-                                        active: NetworkService.wifiEnabled
-
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 14; anchors.rightMargin: 14
-                                            spacing: 10
-                                            Text { text: NetworkService.wifiIcon; font.family: Theme.fontIcon; font.pixelSize: 18; color: NetworkService.wifiEnabled ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                            Text {
-                                                text: NetworkService.wifiEnabled
-                                                    ? (NetworkService.wifiSsid.length > 0 ? (I18n.t("netWifi") + "  •  " + NetworkService.wifiSsid) : I18n.t("netWifi") + " (" + I18n.t("netOn") + ")")
-                                                    : (I18n.t("netWifi") + " (" + I18n.t("netOff") + ")")
-                                                font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
-                                                color: NetworkService.wifiEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                Layout.fillWidth: true; elide: Text.ElideRight
-                                            }
-                                        }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.toggleWifi() }
-                                    }
-
-                                    GlassPill {
-                                        implicitWidth: 112
-                                        implicitHeight: 46
-                                        cornerRadius: 16
-                                        interactive: NetworkService.wifiEnabled && !NetworkService.scanningWifi
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: NetworkService.scanningWifi ? I18n.t("netScanning") : ("󰑐  " + I18n.t("netRescan"))
-                                            font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            enabled: NetworkService.wifiEnabled && !NetworkService.scanningWifi
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: NetworkService.refreshWifi(true)
-                                        }
-                                    }
-                                }
-
-                                // Inline Wi-Fi password input (shown when connecting to an unsaved secured network)
-                                Rectangle {
-                                    visible: win.wifiPasswordSsid.length > 0
-                                    Layout.fillWidth: true
-                                    implicitHeight: 86
-                                    radius: 16
-                                    color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.35)
-                                    border.width: 1
-                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 8
-
-                                        Text {
-                                            text: I18n.t("netPasswordFor") + ": " + win.wifiPasswordSsid
-                                            font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgSurface
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-
-                                            GlassPill {
-                                                Layout.fillWidth: true; implicitHeight: 34; cornerRadius: 12
-                                                TextInput {
-                                                    id: wifiPassInput
-                                                    anchors.fill: parent; anchors.margins: 8
-                                                    echoMode: TextInput.Password
-                                                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; clip: true
-                                                    Keys.onReturnPressed: {
-                                                        NetworkService.connectWifi(win.wifiPasswordSsid, text);
-                                                        text = "";
-                                                        win.wifiPasswordSsid = "";
-                                                    }
-                                                }
-                                            }
-
-                                            GlassPill {
-                                                implicitWidth: 84; implicitHeight: 34; cornerRadius: 12; interactive: true; active: true
-                                                Text { anchors.centerIn: parent; text: I18n.t("netConnect"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.fgPrimaryContainer }
-                                                MouseArea {
-                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        NetworkService.connectWifi(win.wifiPasswordSsid, wifiPassInput.text);
-                                                        wifiPassInput.text = "";
-                                                        win.wifiPasswordSsid = "";
-                                                    }
-                                                }
-                                            }
-
-                                            GlassPill {
-                                                implicitWidth: 34; implicitHeight: 34; cornerRadius: 12; interactive: true
-                                                Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
-                                                MouseArea {
-                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: { wifiPassInput.text = ""; win.wifiPasswordSsid = ""; }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Wi-Fi networks list
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-                                    visible: NetworkService.wifiEnabled
-
-                                    Repeater {
-                                        model: NetworkService.wifiNetworks.slice(0, 8)
-
-                                        delegate: Rectangle {
-                                            id: wifiRow
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            implicitHeight: 42
-                                            radius: 14
-                                            color: modelData.active
-                                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
-                                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
-                                            border.width: modelData.active ? 1 : 0
-                                            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.70)
-
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 12; anchors.rightMargin: 10
-                                                spacing: 10
-
-                                                Text { text: "󰤨"; font.family: Theme.fontIcon; font.pixelSize: 15; color: wifiRow.modelData.active ? Theme.primary : Theme.fgSurfaceVariant }
-
-                                                Text {
-                                                    text: wifiRow.modelData.ssid
-                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: wifiRow.modelData.active ? Font.DemiBold : Font.Normal
-                                                    color: wifiRow.modelData.active ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                    Layout.fillWidth: true; elide: Text.ElideRight
-                                                }
-
-                                                Text {
-                                                    visible: wifiRow.modelData.secured
-                                                    text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgSurfaceVariant
-                                                }
-
-                                                Text {
-                                                    text: wifiRow.modelData.signal + "%"
-                                                    font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant
-                                                }
-
-                                                GlassPill {
-                                                    implicitWidth: wifiActLbl.implicitWidth + 18
-                                                    implicitHeight: 26; cornerRadius: 13; interactive: true; active: !wifiRow.modelData.active
-                                                    Text {
-                                                        id: wifiActLbl; anchors.centerIn: parent
-                                                        text: wifiRow.modelData.active ? I18n.t("netDisconnect") : I18n.t("netConnect")
-                                                        font.family: Theme.fontUi; font.pixelSize: 11
-                                                        color: wifiRow.modelData.active ? Theme.fgSurface : Theme.fgPrimaryContainer
-                                                    }
-                                                    MouseArea {
-                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            const net = wifiRow.modelData;
-                                                            if (net.active) {
-                                                                NetworkService.disconnectWifi(net.ssid);
-                                                            } else if (net.saved || !net.secured) {
-                                                                NetworkService.connectWifi(net.ssid, "");
-                                                            } else {
-                                                                win.wifiPasswordSsid = net.ssid;
-                                                                wifiPassInput.forceActiveFocus();
-                                                            }
-                                                        }
-                                                    }
-                                                }
-
-                                                GlassPill {
-                                                    visible: wifiRow.modelData.saved
-                                                    implicitWidth: 26; implicitHeight: 26; cornerRadius: 13; interactive: true
-                                                    Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.errorColor }
-                                                    MouseArea {
-                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: NetworkService.forgetWifi(wifiRow.modelData.ssid)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: NetworkService.wifiNetworks.length === 0
-                                        text: I18n.t("netNoWifi")
-                                        font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurfaceVariant
-                                    }
-                                }
-
-                                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.45 }
-
-                                // --- BLUETOOTH SECTION ---
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    GlassPill {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 46
-                                        cornerRadius: 16
-                                        interactive: true
-                                        active: NetworkService.btPowered
-
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 14; anchors.rightMargin: 14
-                                            spacing: 10
-                                            Text { text: NetworkService.btIcon; font.family: Theme.fontIcon; font.pixelSize: 18; color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                            Text {
-                                                text: NetworkService.btPowered
-                                                    ? (NetworkService.btConnectedName.length > 0 ? (I18n.t("netBt") + "  •  " + NetworkService.btConnectedName) : I18n.t("netBt") + " (" + I18n.t("netOn") + ")")
-                                                    : (I18n.t("netBt") + " (" + I18n.t("netOff") + ")")
-                                                font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
-                                                color: NetworkService.btPowered ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                Layout.fillWidth: true; elide: Text.ElideRight
-                                            }
-                                        }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: NetworkService.toggleBluetooth() }
-                                    }
-
-                                    GlassPill {
-                                        implicitWidth: 112
-                                        implicitHeight: 46
-                                        cornerRadius: 16
-                                        interactive: NetworkService.btPowered && !NetworkService.scanningBt
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: NetworkService.scanningBt ? I18n.t("netScanning") : ("󰑐  " + I18n.t("netScanBt"))
-                                            font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            enabled: NetworkService.btPowered && !NetworkService.scanningBt
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: NetworkService.scanBt()
-                                        }
-                                    }
-                                }
-
-                                // Bluetooth devices list
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-                                    visible: NetworkService.btPowered
-
-                                    Repeater {
-                                        model: NetworkService.btDevices
-
-                                        delegate: Rectangle {
-                                            id: btRow
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            implicitHeight: 42
-                                            radius: 14
-                                            color: modelData.connected
-                                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
-                                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
-                                            border.width: modelData.connected ? 1 : 0
-                                            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.70)
-
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 12; anchors.rightMargin: 10
-                                                spacing: 10
-
-                                                Text { text: btRow.modelData.connected ? "󰂱" : "󰂯"; font.family: Theme.fontIcon; font.pixelSize: 15; color: btRow.modelData.connected ? Theme.primary : Theme.fgSurfaceVariant }
-
-                                                Text {
-                                                    text: btRow.modelData.name
-                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: btRow.modelData.connected ? Font.DemiBold : Font.Normal
-                                                    color: btRow.modelData.connected ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                    Layout.fillWidth: true; elide: Text.ElideRight
-                                                }
-
-                                                Text {
-                                                    text: btRow.modelData.connected ? I18n.t("netConnected") : (btRow.modelData.paired ? I18n.t("netPaired") : "")
-                                                    font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.primary
-                                                }
-
-                                                GlassPill {
-                                                    implicitWidth: btActLbl.implicitWidth + 18
-                                                    implicitHeight: 26; cornerRadius: 13; interactive: true; active: !btRow.modelData.connected
-                                                    Text {
-                                                        id: btActLbl; anchors.centerIn: parent
-                                                        text: btRow.modelData.connected ? I18n.t("netDisconnect") : I18n.t("netConnect")
-                                                        font.family: Theme.fontUi; font.pixelSize: 11
-                                                        color: btRow.modelData.connected ? Theme.fgSurface : Theme.fgPrimaryContainer
-                                                    }
-                                                    MouseArea {
-                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: NetworkService.toggleBtDevice(btRow.modelData)
-                                                    }
-                                                }
-
-                                                GlassPill {
-                                                    visible: btRow.modelData.paired
-                                                    implicitWidth: 26; implicitHeight: 26; cornerRadius: 13; interactive: true
-                                                    Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.errorColor }
-                                                    MouseArea {
-                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                        onClicked: NetworkService.removeBtDevice(btRow.modelData)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: NetworkService.btDevices.length === 0
-                                        text: I18n.t("netNoBt")
-                                        font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurfaceVariant
-                                    }
-                                }
-                            }
-
-                            // ------------------------------------------
-                            // TAB 6: SYSTEM
-                            // ------------------------------------------
-                            ColumnLayout {
-                                visible: ShellState.settingsTab === 6
+                                visible: ShellState.settingsTab === 9
                                 Layout.fillWidth: true
                                 spacing: 12
 
