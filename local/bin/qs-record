@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Vitrum screen & region recorder (wf-recorder with automatic desktop audio capture)
 set -euo pipefail
 
 OUT_DIR="$HOME/Videos/Recordings"
@@ -9,10 +10,27 @@ if ! command -v wf-recorder >/dev/null 2>&1; then
     exit 1
 fi
 
+get_audio_monitor() {
+    local sink=""
+    if command -v pactl >/dev/null 2>&1; then
+        sink="$(pactl get-default-sink 2>/dev/null || true)"
+    fi
+    if [[ -z "$sink" ]] && command -v wpctl >/dev/null 2>&1; then
+        sink="$(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk -F'"' '/node\.name/{print $2; exit}' || true)"
+    fi
+    if [[ -n "$sink" ]]; then
+        printf '%s.monitor' "$sink"
+    fi
+}
+
 stop_recording() {
     if pgrep -x wf-recorder >/dev/null 2>&1; then
         pkill -INT -x wf-recorder || true
-        sleep 0.4
+        # Wait cleanly for wf-recorder to finalize the MP4 container and audio stream
+        for _ in $(seq 1 20); do
+            pgrep -x wf-recorder >/dev/null 2>&1 || break
+            sleep 0.15
+        done
         LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
         if [[ -n "$LAST_FILE" ]]; then
             printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
@@ -22,6 +40,16 @@ stop_recording() {
         fi
     fi
 }
+
+AUDIO_FLAG=()
+if [[ "${2:-}" != "--no-audio" ]]; then
+    AUDIO_MON="$(get_audio_monitor)"
+    if [[ -n "$AUDIO_MON" ]]; then
+        AUDIO_FLAG=("--audio=$AUDIO_MON")
+    else
+        AUDIO_FLAG=("--audio")
+    fi
+fi
 
 case "${1:-toggle}" in
     stop)
@@ -34,8 +62,8 @@ case "${1:-toggle}" in
         fi
         MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup wf-recorder -o "$MONITOR" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Recording" "Recording screen ($MONITOR)" "Click the red pill on the bar to stop."
+        nohup wf-recorder -o "$MONITOR" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
+        notify-send -a "Recording" "Recording screen + audio ($MONITOR)" "Click the red pill on the bar to stop."
         ;;
     start-region)
         if pgrep -x wf-recorder >/dev/null 2>&1; then
@@ -45,7 +73,7 @@ case "${1:-toggle}" in
         GEOM="$(slurp 2>/dev/null || true)"
         [[ -z "$GEOM" ]] && exit 0
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup wf-recorder -g "$GEOM" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Recording" "Recording region" "Click the red pill on the bar to stop."
+        nohup wf-recorder -g "$GEOM" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
+        notify-send -a "Recording" "Recording region + audio" "Click the red pill on the bar to stop."
         ;;
 esac
