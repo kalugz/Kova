@@ -87,6 +87,17 @@ chmod +x install.sh
 ./install.sh
 ```
 
+<details>
+<summary><b>Core Dependencies Overview (for manual installs / NixOS / Gentoo)</b></summary>
+
+* **Compositor & Shell:** `hyprland` (0.57+ with Lua support), `quickshell`, `matugen` (v4)
+* **Wallpapers & Visuals:** `awww` (or `swww`), `cava`, `qt6ct`, `adw-gtk-theme`, `nwg-displays`
+* **Utilities & Media:** `pipewire`, `wireplumber`, `cliphist`, `wl-clipboard`, `fd`, `wf-recorder`, `grim`, `slurp`, `satty`, `hyprpicker`, `hyprlock`, `hypridle`, `hyprsunset`, `playerctl`
+* **Laptop Extras (optional):** `brightnessctl`, `power-profiles-daemon`
+* **Terminal & Apps:** `kitty`, `zsh`, `starship`, `fastfetch`, `btop`, `neovim`, `firefox`
+
+</details>
+
 > Already installed Hyprland 0.57+, Quickshell & Matugen manually (or on NixOS / Fedora Atomic / Gentoo)? Pass `--configs-only`, and optionally `--desktop` or `--laptop`:
 > ```bash
 > ./install.sh --configs-only --laptop
@@ -124,25 +135,15 @@ chmod +x install.sh
 
 ---
 
-## Customization
+## Customization & Tips
 
 * **Live GUI Settings:** Press `SUPER + ,` (or click the gear icon in Control Center / Dock) to customize Top Bar style/position/modules, Dock pinned apps & icon size, Control Center tiles/sections, built-in color themes, animation speed, Liquid Glass refraction, blur, rounding, gaps, desktop widgets, weather city, 10-band PipeWire EQ, Wi-Fi/Bluetooth, slideshow interval, and day/night schedules without touching config files.
+* **GPU Performance Tip:** Frosted Blur (`kawase`) is enabled by default for smooth performance and low GPU usage; press `SUPER + F2` anytime to switch live to native `acrylic` Liquid Glass refraction.
 * **Desktop Widgets:** Drag any desktop widget card directly with your mouse to reposition it (snaps to an 8px grid and persists to `state.json`), or toggle individual widgets in **Vitrum Settings → Desktop Widgets**.
 * **Wallpapers:** Drop local images (`.png`, `.jpg`, `.webp`) into `~/Pictures/Wallpapers`, or download straight from the built-in **Wallhaven** tab (`SUPER + W`).
 * **Pinned Dock apps:** Add, remove, or reorder any installed app directly in **Vitrum Settings → Bar & Dock → Dock & Apps** (or right-click any Dock icon).
 * **Safe Updates:** Run `vitrum-update` (or `vitrum-update --check`, or click **Update Vitrum Shell** in **Settings → System**) to pull updates from GitHub while automatically preserving your `state.json`, `todos.json`, active colors, and `monitors.lua`.
 * **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` is loaded automatically on start and reload.
-
----
-
-## Syncing Local Changes
-
-Whenever you tweak files in `~/.config`, sync and push with:
-
-```bash
-~/Vitrum/sync-from-system.sh
-cd ~/Vitrum && git add -A && git commit -m "Update configs" && git push
-```
 
 ---
 
