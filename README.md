@@ -4,16 +4,19 @@
 
 **Material You & Native Liquid Glass desktop for Hyprland (Lua) + Quickshell + Matugen v4**
 
+![Stars](https://img.shields.io/github/stars/kalugz/Vitrum?style=for-the-badge&color=f9e2af)
 ![Release](https://img.shields.io/github/v/release/kalugz/Vitrum?style=for-the-badge&color=f38ba8)
 ![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-89b4fa?style=for-the-badge)
 ![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
 ![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
-![Arch Linux](https://img.shields.io/badge/Distros-Arch%20%7C%20CachyOS%20%7C%20Fedora%20%7C%20openSUSE%20%7C%20NixOS%2B-1793d1?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-f9e2af?style=for-the-badge)
+![Distros](https://img.shields.io/badge/Distros-Arch%20%7C%20CachyOS%20%7C%20Fedora%20%7C%20openSUSE%20%7C%20NixOS%2B-1793d1?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-94e2d5?style=for-the-badge)
 
 <br />
 
 ![Vitrum — Dynamic Island, Synced Lyrics & Glass Desktop](screenshots/desktop6.png)
+
+<sub>If Vitrum looks good on your desktop, consider leaving a ⭐ so others can find it!</sub>
 
 </div>
 
@@ -63,7 +66,7 @@
   * **PC & Laptop Profiles + Multi-Distro System Updates Pill:** Choose **Desktop PC** or **Laptop** in `./install.sh` (or Settings → System) — laptops get an auto Battery HUD with low-battery alerts, Display Brightness slider + OSD (`brightnessctl`), and Power Profiles (`Power Saver / Balanced / Performance`); desktop PCs stay 100% clean. The bar also shows a discreet **System Updates pill** (`pacman`/`dnf`/`zypper`/`apt`) only when updates are available.
   * **Native Notification Daemon, PipeWire & Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`, auto-detects 50+ distros including Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Fedora, NixOS, Ubuntu, etc.), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
 * **Built-in Color Themes + Matugen v4 Pipeline:** Choose dynamic wallpaper coloring (**Matugen Auto**) or 9 curated static themes (Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa) — recoloring **Hyprland, Hyprlock, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox** live.
-* **RAM & GPU Tuned:** Lazy-loaded lockscreen and popups, single-monitor default desktop widgets, `QSG_RENDER_LOOP=basic`, `mesa_glthread=false`, bounded `MALLOC_ARENA_MAX=2`, and Hyprland `vfr` + `direct_scanout` keep idle memory low (~180–250 MB) and GPU usage minimal.
+* **RAM & GPU Tuned:** Lazy-loaded lockscreen and popups, single-monitor default desktop widgets, `mesa_glthread=false`, bounded `MALLOC_ARENA_MAX=2` & atlas size, local `curl` album-art cache, and Hyprland `vfr` + `direct_scanout` keep idle memory low (~200 MB PSS) and GPU usage minimal.
 * **Shell & Terminal:** Zsh (multi-distro plugin paths) + Starship pill prompt + Fastfetch (auto-detected compact distro logo) synced to Matugen ANSI colors.
 
 ---
@@ -72,14 +75,16 @@
 
 Vitrum auto-detects your distribution from `/etc/os-release` — adapting the installer, shell plugin paths, Fastfetch logo, panel/dock icons, and **About This System** distro logo automatically.
 
-| Distro Family | Examples | Install Method |
-| :--- | :--- | :--- |
-| **Arch-based** | Arch Linux, **CachyOS**, EndeavourOS, Manjaro, Garuda, Artix | Automatic (`pacman`, official `extra` repo + AUR fallback if needed) |
-| **Fedora-based** | Fedora Workstation, **Nobara**, Ultramarine | Automatic (`dnf` + COPR `solopasha/hyprland` & `errornointernet/quickshell`) |
-| **openSUSE** | Tumbleweed, Slowroll | Automatic (`zypper`) |
-| **Debian / Ubuntu** | Debian, Ubuntu, Pop!_OS, Linux Mint, Zorin | Base packages via `apt` + readiness check for Hyprland 0.57+ / Quickshell / Matugen |
-| **Void Linux** | Void | Base packages via `xbps-install` + readiness check |
-| **NixOS / Gentoo / Atomic** | NixOS, Gentoo, Bazzite, Silverblue, Kinoite | Run `./install.sh --configs-only` after providing packages declaratively |
+| Distro / Family | Status | Install Method |
+| :--- | :---: | :--- |
+| **Arch Linux** | ✅ Tested | Automatic (`pacman`, official `extra` repo) |
+| **CachyOS** | ✅ Tested | Automatic (`pacman`, CachyOS repos + native CachyOS logo) |
+| **EndeavourOS / Garuda / Manjaro / Artix** | Supported | Automatic (`pacman` + `paru`/`yay` fallback) |
+| **Fedora / Nobara / Ultramarine** | Supported | Automatic (`dnf` + COPR `solopasha/hyprland` & `errornointernet/quickshell`) |
+| **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
+| **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages via `apt` + readiness check for Hyprland 0.57+ / Quickshell / Matugen |
+| **Void Linux** | Supported | Base packages via `xbps-install` + readiness check |
+| **NixOS / Gentoo / Fedora Atomic** | Supported | Declarative packages + `./install.sh --configs-only` |
 
 ```bash
 git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
@@ -87,6 +92,40 @@ cd ~/Vitrum
 chmod +x install.sh
 ./install.sh
 ```
+
+<details>
+<summary><b>NixOS Quick Setup Snippet (<code>configuration.nix</code>)</b></summary>
+
+Add the core packages to your `configuration.nix` (or Home Manager), rebuild, and deploy Vitrum configs with `./install.sh --configs-only`:
+
+```nix
+programs.hyprland.enable = true; # Ensure Hyprland 0.57+ (Lua) from unstable or Hyprland flake
+programs.zsh.enable = true;
+
+environment.systemPackages = with pkgs; [
+  quickshell matugen swww
+  hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
+  kitty firefox neovim starship fastfetch btop cava
+  eza zoxide fzf ripgrep fd
+  grim slurp satty wf-recorder cliphist wl-clipboard
+  playerctl qt6ct adw-gtk3 nwg-displays
+  # Laptop optional:
+  brightnessctl power-profiles-daemon
+];
+
+fonts.packages = with pkgs; [
+  inter
+  nerd-fonts.jetbrains-mono
+];
+```
+
+Then deploy configs without touching system packages:
+```bash
+git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
+cd ~/Vitrum && chmod +x install.sh && ./install.sh --configs-only
+```
+
+</details>
 
 <details>
 <summary><b>Core Dependencies Overview (for manual installs / NixOS / Gentoo)</b></summary>
