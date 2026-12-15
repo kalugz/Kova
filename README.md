@@ -159,17 +159,6 @@ chsh -s /usr/bin/zsh
 
 ---
 
-## Syncing Local Changes
-
-Whenever you tweak files in `~/.config`, sync and push with:
-
-```bash
-~/Vitrum/sync-from-system.sh
-cd ~/Vitrum && git add -A && git commit -m "Update configs" && git push
-```
-
----
-
 ## License
 
 Released under the [MIT License](LICENSE).
