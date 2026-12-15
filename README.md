@@ -12,7 +12,7 @@
 
 <br />
 
-![Vitrum — Dynamic Island & Liquid Glass](screenshots/desktop6.png)
+![Vitrum — Dynamic Island, Synced Lyrics & Glass Desktop](screenshots/desktop6.png)
 
 </div>
 
@@ -22,23 +22,23 @@
 
 | Control Center (Liquid Glass) | Control Center (Frosted Blur) |
 | :---: | :---: |
-| ![Control Center Liquid Glass](screenshots/desktop2.png) | ![Control Center Frosted Blur](screenshots/desktop7.png) |
+| ![Control Center Liquid Glass](screenshots/desktop7.png) | ![Control Center Frosted Blur](screenshots/desktop2.png) |
 
 | Interactive Welcome Wizard | 10-Tab Vitrum Settings |
 | :---: | :---: |
 | ![Welcome Wizard](screenshots/desktop10.png) | ![Vitrum Settings](screenshots/desktop9.png) |
 
-| Mission Control Workspace Overview | Dynamic Island — Calendar & Weather |
+| Dynamic Island — Calendar & Weather | Mission Control Workspace Overview |
 | :---: | :---: |
-| ![Workspace Overview](screenshots/desktop11.png) | ![Calendar & Weather](screenshots/desktop5.png) |
+| ![Calendar & Weather](screenshots/desktop5.png) | ![Workspace Overview](screenshots/desktop11.png) |
 
-| 3D Wallpaper Carousel (Serpantinum Style) | Raycast-Style Super-Launcher |
+| 3D Wallpaper Carousel & Wallhaven | Raycast-Style Super-Launcher |
 | :---: | :---: |
 | ![3D Wallpaper Carousel](screenshots/desktop8.png) | ![Super-Launcher](screenshots/desktop3.png) |
 
-| Auto-Hide Liquid Glass Dock | Clean Desktop & Floating Bar |
+| Live Karaoke Bar & Glass Dock | Clean Desktop & Smart Dock |
 | :---: | :---: |
-| ![Liquid Glass Dock](screenshots/desktop4.png) | ![Clean Desktop](screenshots/desktop.png) |
+| ![Live Karaoke Bar & Dock](screenshots/desktop4.png) | ![Clean Desktop](screenshots/desktop.png) |
 
 ---
 
