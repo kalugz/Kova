@@ -14,7 +14,7 @@
 
 <br />
 
-![Vitrum — Dynamic Island, Synced Lyrics & Glass Desktop](screenshots/desktop6.png)
+https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
 <sub>If Vitrum looks good on your desktop, consider leaving a ⭐ so others can find it!</sub>
 
