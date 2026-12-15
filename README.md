@@ -4,6 +4,7 @@
 
 **Material You & Native Liquid Glass desktop for Hyprland (Lua) + Quickshell + Matugen v4**
 
+![Release](https://img.shields.io/github/v/release/kalugz/Vitrum?style=for-the-badge&color=f38ba8)
 ![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-89b4fa?style=for-the-badge)
 ![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
 ![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
