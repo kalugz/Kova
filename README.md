@@ -48,26 +48,35 @@
 
 ## Highlights
 
-* **Native Hyprland 0.57+ Lua Config (`hyprland.lua`):** Clean modular architecture (`env`, `monitors` with `nwg-displays` auto-load, `autostart`, `appearance`, `input`, `binds`, `rules`) with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
-* **All-in-One Quickshell Desktop:**
-  * **Customizable 4-Edge Panel (`Pills` / `Floating Bar` / `Attached Edge`):** Place the panel on **Top, Bottom, Left, or Right** (automatic horizontal/vertical side bar layout!), adjust size (34–48px), swap the center slot (`Dynamic Island` vs `Workspaces`), set workspace count (4–10), and toggle any individual module on/off live in Settings.
-  * **Dynamic Island (`SUPER + A`):** Spring-morphing 3-tab glass card — **Media** (MPRIS controls, synced word-by-word karaoke lyrics via LRCLIB, rounded album art, clickable seek bar, 16-bar live `cava` visualizer), **Calendar + Weather**, and **Focus (`SUPER + O`)** (Pomodoro 25/5/15 timer + persistent Quick Todo checklist).
-  * **Customizable Control Center (`SUPER + Space`):** Spring-morphing 3-tab panel where you can toggle every tile, audio/mic/mixer/palette/footer section, and Alerts/Clipboard tab in Settings — includes Wi-Fi & Bluetooth quick tiles, Liquid Glass ↔ Frosted Blur, Night Light, DND, Dark/Light, PipeWire Speaker/Mic/Per-App Mixer, Connected Surface **10-Band Equalizer** (left-click Volume pill), Alerts history, and Clip/Emoji/Nerd Font Icons.
-  * **10-Tab Vitrum Settings (`SUPER + ,`):** Dedicated tabs for **Glass & Layout** (plus Global Animation Speed: Fast / Normal / Relaxed), **Theme & Walls** (**Matugen Auto + 9 Built-in Color Themes**: Catppuccin Mocha/Latte, Tokyo Night, Gruvbox, Nord, Rosé Pine, Dracula, Everforest, Kanagawa + Wallpaper Slideshow & Day/Night schedule), **Bar, Dock & Control Center** (with GUI **Dock App Pin/Reorder Manager**), **Desktop Widgets**, **Audio & Mixer**, **Equalizer**, **Display & Night**, **Wi-Fi & Bluetooth**, **Weather & Region**, and **System** (including one-click **Update Vitrum** & **Restart Shell**).
-  * **5 Draggable Desktop Layer Widgets (`WlrLayer.Bottom`):** Independent **Hero Clock**, **Weather**, **System Monitor**, **Now Playing**, and **Mini Calendar** cards — drag anywhere directly on the desktop with magnetic 8px snapping, click-through empty space (`Region` mask), and persistent layout.
-  * **Mission Control Workspace Overview (`SUPER + Tab`):** Wide Liquid Glass window switcher with **live real-time `ScreencopyView` window previews**, workspace filter pills, instant search, keyboard navigation, and one-click window closing.
-  * **3D Wallpaper Carousel & Wallhaven Browser (`SUPER + W`):** Serpantinum-style slanted 3D `PathView` carousel for local wallpapers + built-in **Wallhaven Online** tab to search, download to `~/Pictures/Wallpapers`, and apply via `awww` + `matugen` in one click.
-  * **Raycast-Style Super-Launcher (`SUPER + R`):** Fuzzy app search + built-in **Calculator (`=`)**, **Shell Runner (`>`)**, **Web Search (`?`)** (Google/YouTube/Arch Wiki/GitHub), **Instant File Finder (`~`)** via `fd`, and **Quick Actions Palette (`@`)**.
-  * **Native Liquid Glass Lockscreen (`SUPER + L`):** Built directly in Quickshell via `WlSessionLock` + `PamContext` — blurred wallpaper, Hero Clock, weather, live **Media controls on the lockscreen**, shake feedback on wrong password, and quick power controls (with automatic `hyprlock` fallback).
-  * **Smart Intellihide Liquid Glass Dock:** Automatically stays visible on empty workspaces, hides when windows open, and slides up on bottom-edge hover with macOS magnification and running indicators.
-  * **Interactive First-Run Welcome Wizard (`SUPER + Shift + W`):** VisionOS/macOS-style 3-step glass onboarding tour on fresh installs — shows your detected distro logo, lets you pick Language, Desktop PC vs Laptop profile, Frosted Blur vs Liquid Glass, Panel position/style, Color Theme, and Weather city live.
-  * **Capture & Color Studio HUD (`Print` / `SUPER + Shift + P`):** macOS `Cmd+Shift+5` style floating toolbar for Region / Active Window / Full Screen / 3s Delay screenshots (Annotate in Satty or Copy Only), Screen/Region recording, and `hyprpicker` with a **Recent 6 HEX Swatches** strip.
-  * **Quick Glass Scratchpad (`SUPER + G`):** Auto-saving translucent quick notes drawer (`~/.config/quickshell/notes.txt`) with one-click Copy and Clear.
-  * **PC & Laptop Profiles + Multi-Distro System Updates Pill:** Choose **Desktop PC** or **Laptop** in `./install.sh` (or Settings → System) — laptops get an auto Battery HUD with low-battery alerts, Display Brightness slider + OSD (`brightnessctl`), and Power Profiles (`Power Saver / Balanced / Performance`); desktop PCs stay 100% clean. The bar also shows a discreet **System Updates pill** (`pacman`/`dnf`/`zypper`/`apt`) only when updates are available.
-  * **Native Notification Daemon, PipeWire & Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`, auto-detects 50+ distros including Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Fedora, NixOS, Ubuntu, etc.), & Searchable Keybinds Cheat Sheet (`SUPER + /`).**
-* **Built-in Color Themes + Matugen v4 Pipeline:** Choose dynamic wallpaper coloring (**Matugen Auto**) or 9 curated static themes (Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa) — recoloring **Hyprland, Hyprlock, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox** live.
-* **RAM & GPU Tuned:** Lazy-loaded lockscreen and popups, single-monitor default desktop widgets, `mesa_glthread=false`, bounded `MALLOC_ARENA_MAX=2` & atlas size, local `curl` album-art cache, and Hyprland `vfr` + `direct_scanout` keep idle memory low (~200 MB PSS) and GPU usage minimal.
-* **Shell & Terminal:** Zsh (multi-distro plugin paths) + Starship pill prompt + Fastfetch (auto-detected compact distro logo) synced to Matugen ANSI colors.
+* **Native Hyprland 0.57+ Lua Config:** Modular `hyprland.lua` setup with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
+* **Dynamic Island (`SUPER + A`):** Media controls with synced word-by-word karaoke lyrics (LRCLIB), live `cava` visualizer, Calendar + Weather, and a Pomodoro/Todo focus tab.
+* **Mission Control (`SUPER + Tab`):** Workspace overview and window switcher with live `ScreencopyView` previews, search, and one-click closing.
+* **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Slanted 3D local wallpaper picker plus a built-in Wallhaven browser with one-click `awww` + `matugen` apply.
+* **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Tweak panels, dock, glass refraction, animations, Wi-Fi/BT, PipeWire mixer, and a **10-band Equalizer** without touching config files.
+* **Matugen v4 + 9 Built-in Themes:** Auto-recolor Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox from your wallpaper, or pick a static theme (Catppuccin, Tokyo Night, Gruvbox, Nord, etc.).
+* **Raycast-Style Launcher & Native Lockscreen:** Fuzzy app launcher (`SUPER + R`) with calc/web/file/shell modes, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`) with media controls.
+* **Lean Footprint (~200 MB PSS idle):** Lazy-loaded popups/lockscreen, `vfr` + `direct_scanout`, and tuned memory/GPU defaults.
+
+<details>
+<summary><b>More Shell Modules (Panel, Dock, Widgets, Welcome Wizard)</b></summary>
+
+* **4-Edge Panel:** Top, Bottom, Left, or Right (`Pills` / `Floating Bar` / `Attached Edge`), customizable size (34–48px), toggleable modules, and a discreet multi-distro **System Updates pill**.
+* **Smart Intellihide Dock:** Stays visible on empty workspaces, auto-hides behind windows, slides up on hover with magnification, and supports GUI pin/reorder.
+* **5 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, and Mini Calendar with 8px magnetic snapping and click-through empty space.
+* **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step first-run onboarding to pick language, Desktop PC vs Laptop profile, blur style, panel layout, theme, and weather city.
+* **Built-in System Overlays:** Native Notification Daemon + history (`SUPER + Shift + N`), PipeWire/Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`), and Searchable Keybinds Cheat Sheet (`SUPER + /`).
+
+</details>
+
+<details>
+<summary><b>Utilities, Profiles & Terminal Setup</b></summary>
+
+* **Capture & Color Studio HUD (`Print` / `SUPER + Shift + P`):** Region/Window/Full/3s screenshots (Satty or Copy), screen/region recording (`wf-recorder`), and `hyprpicker` with recent HEX swatches.
+* **Quick Glass Scratchpad (`SUPER + G`):** Auto-saving translucent notes drawer (`~/.config/quickshell/notes.txt`).
+* **Desktop PC & Laptop Profiles:** Laptops automatically get Battery HUD + low-battery alerts, brightness slider/OSD (`brightnessctl`), and Power Profiles; desktop PCs stay clean.
+* **Terminal & Shell:** Zsh (multi-distro plugin paths) + Starship pill prompt + Fastfetch (auto-detected distro logo) synced to your active color palette.
+
+</details>
 
 ---
 
