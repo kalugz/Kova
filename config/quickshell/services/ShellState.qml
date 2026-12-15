@@ -22,6 +22,9 @@ QtObject {
     property int settingsTab: 0
     property bool overviewOpen: false
     property bool lockScreenOpen: false
+    property bool captureHubOpen: false
+    property bool notesOpen: false
+    property bool welcomeOpen: false
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
     property bool audioPopupOpen: false
@@ -33,9 +36,130 @@ QtObject {
     property var wallpapers: []
     property var clipboardItems: []
 
+    // Auto-detected Linux distribution from /etc/os-release (Arch, CachyOS, EndeavourOS, Fedora, NixOS, etc.)
+    property string distroId: "arch"
+    property string distroIdLike: ""
+    property string distroName: "Arch Linux"
+    property string distroLogoName: ""
+    readonly property string distroIcon: resolveDistroIcon(distroId, distroIdLike)
+
+    function resolveDistroIcon(id, idLike) {
+        const map = {
+            "cachyos":             "\uf385",
+            "arch":                "󰣇",
+            "archlinux":           "󰣇",
+            "blackarch":           "󰣇",
+            "omarchy":             "󰣇",
+            "rebornos":            "󰣇",
+            "endeavouros":         "\uf322",
+            "manjaro":             "\uf312",
+            "garuda":              "\uf337",
+            "artix":               "\uf31f",
+            "archcraft":           "\uf345",
+            "archlabs":            "\uf31e",
+            "arcolinux":           "\uf346",
+            "xerolinux":           "\uf34a",
+            "biglinux":            "\uf347",
+            "crystal":             "\uf348",
+            "parabola":            "\uf340",
+            "hyperbola":           "\uf33a",
+            "nobara":              "\uf380",
+            "fedora":              "\uf30a",
+            "bazzite":             "\uf30a",
+            "ultramarine":         "\uf30a",
+            "silverblue":          "\uf30a",
+            "kinoite":             "\uf30a",
+            "nixos":               "\uf313",
+            "ubuntu":              "\uf31b",
+            "kubuntu":             "\uf333",
+            "budgie":              "\uf320",
+            "ubuntu-budgie":       "\uf320",
+            "vanilla":             "\uf366",
+            "debian":              "\uf306",
+            "devuan":              "\uf307",
+            "linuxmint":           "\uf30e",
+            "mint":                "\uf30e",
+            "pop":                 "\uf32a",
+            "opensuse-tumbleweed": "\uf37d",
+            "opensuse-slowroll":   "\uf37d",
+            "opensuse-leap":       "\uf37e",
+            "opensuse":            "\uf314",
+            "suse":                "\uf314",
+            "gentoo":              "\uf30d",
+            "void":                "\uf32e",
+            "alpine":              "\uf300",
+            "kali":                "\uf327",
+            "elementary":          "\uf309",
+            "zorin":               "\uf32f",
+            "solus":               "\uf32d",
+            "rocky":               "\uf32b",
+            "almalinux":           "\uf31d",
+            "rhel":                "\uf316",
+            "redhat":              "\uf316",
+            "centos":              "\uf304",
+            "slackware":           "\uf318",
+            "mageia":              "\uf310",
+            "mx":                  "\uf33f",
+            "parrot":              "\uf329",
+            "deepin":              "\uf321",
+            "neon":                "\uf331",
+            "guix":                "\uf325",
+            "tails":               "\uf343",
+            "qubes":               "\uf342",
+            "trisquel":            "\uf344",
+            "puppy":               "\uf341",
+            "postmarketos":        "\uf374",
+            "locos":               "\uf349",
+            "freebsd":             "\uf30c",
+            "openbsd":             "\uf328"
+        };
+        const k = String(id || "").toLowerCase().trim();
+        if (map[k]) return map[k];
+        if (k.includes("cachy")) return "\uf385";
+        if (k.includes("endeavour")) return "\uf322";
+        if (k.includes("manjaro")) return "\uf312";
+        if (k.includes("garuda")) return "\uf337";
+        if (k.includes("nobara")) return "\uf380";
+        if (k.includes("fedora") || k.includes("bazzite")) return "\uf30a";
+        if (k.includes("tumbleweed") || k.includes("slowroll")) return "\uf37d";
+        if (k.includes("opensuse")) return "\uf314";
+        if (k.includes("ubuntu")) return "\uf31b";
+        if (k.includes("mint")) return "\uf30e";
+        if (k.includes("nixos")) return "\uf313";
+        const likes = String(idLike || "").toLowerCase().split(/\s+/);
+        for (let i = 0; i < likes.length; i++) {
+            if (map[likes[i]]) return map[likes[i]];
+        }
+        return "\uf31a"; // Tux fallback
+    }
+
+    function parseOsRelease(text) {
+        if (!text) return;
+        const lines = text.split("\n");
+        let id = "", idLike = "", pretty = "", name = "", logo = "";
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line || line.startsWith("#")) continue;
+            const eq = line.indexOf("=");
+            if (eq < 0) continue;
+            const key = line.slice(0, eq).trim();
+            const val = line.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+            if (key === "ID") id = val;
+            else if (key === "ID_LIKE") idLike = val;
+            else if (key === "PRETTY_NAME") pretty = val;
+            else if (key === "NAME") name = val;
+            else if (key === "LOGO") logo = val;
+        }
+        if (id) distroId = id;
+        distroIdLike = idLike;
+        if (pretty || name) distroName = pretty || name;
+        distroLogoName = logo;
+    }
+
     // Persistent settings saved to state.json (also read by Hyprland appearance.lua)
     property alias mode: stateAdapter.mode
     property alias scheme: stateAdapter.scheme
+    property alias colorPreset: stateAdapter.colorPreset
     property alias currentWallpaper: stateAdapter.wallpaper
     property alias liquidGlass: stateAdapter.liquidGlass
     property alias nightLight: stateAdapter.nightLight
@@ -49,14 +173,71 @@ QtObject {
     property alias gapsOut: stateAdapter.gapsOut
     property alias gapsIn: stateAdapter.gapsIn
     property alias activeOpacity: stateAdapter.activeOpacity
+    property alias animSpeed: stateAdapter.animSpeed // "fast" | "normal" | "relaxed"
+    property alias deviceType: stateAdapter.deviceType // "auto" | "desktop" | "laptop"
+    property alias firstRunDone: stateAdapter.firstRunDone
+    property alias barShowUpdates: stateAdapter.barShowUpdates
+    property alias barShowBattery: stateAdapter.barShowBattery
+    property alias ccShowBrightness: stateAdapter.ccShowBrightness
+    property alias ccShowPowerProfiles: stateAdapter.ccShowPowerProfiles
+    property alias recentColorsCsv: stateAdapter.recentColorsCsv
+
+    readonly property var recentColors: {
+        const raw = (recentColorsCsv || "").split(",").filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+        return raw;
+    }
+
+    function addPickedColor(hex) {
+        const clean = String(hex || "").trim().toUpperCase();
+        if (!/^#[0-9A-F]{6}$/.test(clean)) return;
+        const next = [clean].concat(recentColors.filter(c => c !== clean)).slice(0, 6);
+        recentColorsCsv = next.join(",");
+        stateFile.writeAdapter();
+    }
+
+    readonly property real animScale: animSpeed === "fast" ? 0.65 : (animSpeed === "relaxed" ? 1.45 : 1.0)
+    function animMs(base) {
+        return Math.max(40, Math.round(base * animScale));
+    }
 
     property bool desktopEditMode: false
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
+    property alias dockAppsJson: stateAdapter.dockAppsJson
+    property alias dockIconSize: stateAdapter.dockIconSize
+    property alias dockShowUtilities: stateAdapter.dockShowUtilities
+    property alias ccShowWifi: stateAdapter.ccShowWifi
+    property alias ccShowBt: stateAdapter.ccShowBt
+    property alias ccShowGlass: stateAdapter.ccShowGlass
+    property alias ccShowNight: stateAdapter.ccShowNight
+    property alias ccShowDnd: stateAdapter.ccShowDnd
+    property alias ccShowTheme: stateAdapter.ccShowTheme
+    property alias ccShowVolume: stateAdapter.ccShowVolume
+    property alias ccShowMic: stateAdapter.ccShowMic
+    property alias ccShowMixerEq: stateAdapter.ccShowMixerEq
+    property alias ccShowPalette: stateAdapter.ccShowPalette
+    property alias ccShowFooter: stateAdapter.ccShowFooter
+    property alias ccShowAlertsTab: stateAdapter.ccShowAlertsTab
+    property alias ccShowClipTab: stateAdapter.ccShowClipTab
+    property alias barStyle: stateAdapter.barStyle             // "pills" | "floating" | "attached"
+    property alias barPosition: stateAdapter.barPosition       // "top" | "bottom"
+    property alias barHeight: stateAdapter.barHeight           // 34 .. 48
+    property alias barCenterMode: stateAdapter.barCenterMode   // "island" | "workspaces"
+    property alias barWorkspaceCount: stateAdapter.barWorkspaceCount
+    property alias barShowLauncher: stateAdapter.barShowLauncher
+    property alias barShowWorkspaces: stateAdapter.barShowWorkspaces
+    property alias barShowCenter: stateAdapter.barShowCenter
+    property alias barShowTray: stateAdapter.barShowTray
+    property alias barShowNetBt: stateAdapter.barShowNetBt
+    property alias barShowVolume: stateAdapter.barShowVolume
+    property alias barShowNotif: stateAdapter.barShowNotif
+    property alias barShowWallBtn: stateAdapter.barShowWallBtn
+    property alias barShowThemeBtn: stateAdapter.barShowThemeBtn
     property alias showBarStats: stateAdapter.showBarStats
     property alias showBarLyrics: stateAdapter.showBarLyrics
     property alias showClockSeconds: stateAdapter.showClockSeconds
     property alias use12hClock: stateAdapter.use12hClock
     property alias showDesktopWidgets: stateAdapter.showDesktopWidgets
+    property alias desktopWidgetsAllMonitors: stateAdapter.desktopWidgetsAllMonitors
     property alias wClock: stateAdapter.wClock
     property alias wClockX: stateAdapter.wClockX
     property alias wClockY: stateAdapter.wClockY
@@ -86,6 +267,100 @@ QtObject {
     property alias slideshowMinutes: stateAdapter.slideshowMinutes
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
+    readonly property var defaultDockApps: [
+        { id: "kitty",        name: "Kitty",    match: "kitty",        icon: "kitty",                       fallback: "󰆍", cmd: ["kitty"],                customCmd: false },
+        { id: "firefox",      name: "Firefox",  match: "firefox",      icon: "firefox",                     fallback: "󰈹", cmd: ["firefox"],              customCmd: false },
+        { id: "nvim-term",    name: "Neovim",   match: "nvim",         icon: "nvim",                        fallback: "󰕷", cmd: ["kitty", "-e", "nvim"],  customCmd: true  },
+        { id: "btop-term",    name: "btop",     match: "btop",         icon: "utilities-system-monitor",    fallback: "󰻠", cmd: ["kitty", "-e", "btop"],  customCmd: true  },
+        { id: "nwg-displays", name: "Displays", match: "nwg-displays", icon: "preferences-desktop-display", fallback: "󰍹", cmd: ["nwg-displays"],         customCmd: false }
+    ]
+
+    readonly property var dockApps: {
+        if (!dockAppsJson || dockAppsJson.trim().length === 0) return defaultDockApps;
+        try {
+            const parsed = JSON.parse(dockAppsJson);
+            if (Array.isArray(parsed)) return parsed;
+        } catch (e) {}
+        return defaultDockApps;
+    }
+
+    function saveDockApps(list) {
+        dockAppsJson = JSON.stringify(list);
+        stateFile.writeAdapter();
+    }
+
+    function isAppPinned(desktopId) {
+        if (!desktopId) return false;
+        const target = String(desktopId).toLowerCase();
+        const list = dockApps;
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (it && String(it.id || "").toLowerCase() === target) return true;
+        }
+        return false;
+    }
+
+    function pinDockApp(app) {
+        if (!app || !app.name) return;
+        const aid = String(app.id || app.name);
+        if (isAppPinned(aid)) return;
+        const rawCmd = (app.command && app.command.length > 0) ? [...app.command] : [aid];
+        const execCmd = app.runInTerminal ? ["kitty", "-e"].concat(rawCmd) : rawCmd;
+        const matchKey = String(app.startupClass || app.id || app.name).toLowerCase().replace(/\.desktop$/, "");
+        const next = dockApps.slice();
+        next.push({
+            id: aid,
+            name: app.name,
+            match: matchKey,
+            icon: app.icon || "",
+            fallback: "󰀻",
+            cmd: execCmd,
+            customCmd: false
+        });
+        saveDockApps(next);
+    }
+
+    function unpinDockApp(idx) {
+        const list = dockApps.slice();
+        if (idx < 0 || idx >= list.length) return;
+        list.splice(idx, 1);
+        saveDockApps(list);
+    }
+
+    function moveDockApp(idx, delta) {
+        const list = dockApps.slice();
+        const target = idx + delta;
+        if (idx < 0 || idx >= list.length || target < 0 || target >= list.length) return;
+        const tmp = list[idx];
+        list[idx] = list[target];
+        list[target] = tmp;
+        saveDockApps(list);
+    }
+
+    function resetDockApps() {
+        dockAppsJson = "";
+        dockIconSize = 42;
+        dockShowUtilities = true;
+        stateFile.writeAdapter();
+    }
+
+    function resetControlCenter() {
+        ccShowWifi = true;
+        ccShowBt = true;
+        ccShowGlass = true;
+        ccShowNight = true;
+        ccShowDnd = true;
+        ccShowTheme = true;
+        ccShowVolume = true;
+        ccShowMic = true;
+        ccShowMixerEq = true;
+        ccShowPalette = true;
+        ccShowFooter = true;
+        ccShowAlertsTab = true;
+        ccShowClipTab = true;
+        stateFile.writeAdapter();
+    }
+
     readonly property var recentSymbols: {
         const raw = (recentSymbolsCsv || "").split("\u001f").filter(s => s.length > 0);
         return raw;
@@ -109,6 +384,9 @@ QtObject {
         aboutOpen = false;
         settingsOpen = false;
         overviewOpen = false;
+        captureHubOpen = false;
+        notesOpen = false;
+        welcomeOpen = false;
     }
 
     function toggleControlCenter() { openControlCenterTab(0); }
@@ -248,6 +526,41 @@ QtObject {
         overviewOpen = next;
     }
 
+    function toggleCaptureHub() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        const next = !captureHubOpen;
+        closeModals();
+        captureHubOpen = next;
+    }
+
+    function toggleNotes() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        const next = !notesOpen;
+        closeModals();
+        notesOpen = next;
+    }
+
+    function openWelcome() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeModals();
+        welcomeOpen = true;
+    }
+
+    function finishWelcome() {
+        firstRunDone = true;
+        welcomeOpen = false;
+        stateFile.writeAdapter();
+    }
+
     function lockScreen() {
         closeAll();
         lockScreenOpen = true;
@@ -327,6 +640,7 @@ QtObject {
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
+        gcTimer.restart();
     }
 
     // Apply appearance settings live in Hyprland via hyprctl eval
@@ -478,13 +792,31 @@ QtObject {
         stateFile.writeAdapter();
         Quickshell.execDetached([
             Quickshell.env("HOME") + "/.local/bin/rice-theme",
-            "--wallpaper", path,
-            "--mode", mode,
-            "--scheme", scheme
+            "--wallpaper", path
+        ]);
+    }
+
+    function setColorPreset(presetId) {
+        colorPreset = presetId;
+        if (presetId === "catppuccin-latte") mode = "light";
+        else if (presetId !== "matugen") mode = "dark";
+        stateFile.writeAdapter();
+        Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-theme",
+            "apply", presetId
         ]);
     }
 
     function toggleMode() {
+        if (colorPreset === "catppuccin-mocha") {
+            setColorPreset("catppuccin-latte");
+            return;
+        }
+        if (colorPreset === "catppuccin-latte") {
+            setColorPreset("catppuccin-mocha");
+            return;
+        }
+        colorPreset = "matugen";
         mode = (mode === "dark") ? "light" : "dark";
         stateFile.writeAdapter();
         Quickshell.execDetached([
@@ -495,6 +827,7 @@ QtObject {
     }
 
     function setScheme(newScheme) {
+        colorPreset = "matugen";
         scheme = newScheme;
         stateFile.writeAdapter();
         Quickshell.execDetached([
@@ -510,6 +843,19 @@ QtObject {
         const title = (lang === "pl") ? "Język zmieniony na Polski 🇵🇱" : "Language switched to English 🇬🇧";
         const body = (lang === "pl") ? "Przełącznik języka aktywowany!" : "Language switcher activated!";
         Quickshell.execDetached(["notify-send", "-a", "Vitrum", title, body]);
+    }
+
+    function setAnimSpeed(speed) {
+        animSpeed = speed;
+        stateFile.writeAdapter();
+        Quickshell.execDetached(["hyprctl", "reload"]);
+    }
+
+    function restartShellClean() {
+        Quickshell.execDetached([
+            "bash", "-lc",
+            "pkill -x quickshell; sleep 0.35; nohup env mesa_glthread=false MALLOC_ARENA_MAX=2 QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024 quickshell >/dev/null 2>&1 &"
+        ]);
     }
 
     function runCommand(args) {
@@ -542,7 +888,7 @@ QtObject {
     }
 
     property Timer ccCloseTimer: Timer {
-        interval: 230
+        interval: root.animMs(220)
         repeat: false
         onTriggered: {
             if (!root.controlCenterOpen) root.controlCenterVisible = false;
@@ -550,7 +896,7 @@ QtObject {
     }
 
     property Timer mediaCloseTimer: Timer {
-        interval: 230
+        interval: root.animMs(220)
         repeat: false
         onTriggered: {
             if (!root.mediaPopupOpen) root.mediaPopupVisible = false;
@@ -558,11 +904,18 @@ QtObject {
     }
 
     property Timer audioCloseTimer: Timer {
-        interval: 230
+        interval: root.animMs(220)
         repeat: false
         onTriggered: {
             if (!root.audioPopupOpen) root.audioPopupVisible = false;
         }
+    }
+
+    // Reclaim QML JS/pixmap heap shortly after closing heavy popups
+    property Timer gcTimer: Timer {
+        interval: 400
+        repeat: false
+        onTriggered: gc()
     }
 
     property Timer eqApplyTimer: Timer {
@@ -594,8 +947,29 @@ QtObject {
         onTriggered: root.checkDayNightSchedule()
     }
 
-    // Populate wallpapers list at startup so slideshow works immediately
-    Component.onCompleted: refreshWallpapers()
+    // Populate wallpapers list at startup & trigger first-run Welcome Wizard on fresh installs
+    Component.onCompleted: {
+        refreshWallpapers();
+        parseOsRelease(osReleaseFile.text());
+        firstRunCheckTimer.restart();
+    }
+
+    property Timer firstRunCheckTimer: Timer {
+        interval: 900
+        repeat: false
+        onTriggered: {
+            if (!root.firstRunDone) {
+                root.openWelcome();
+            }
+        }
+    }
+
+    property FileView osReleaseFile: FileView {
+        id: osReleaseFile
+        path: "/etc/os-release"
+        blockLoading: true
+        onLoaded: root.parseOsRelease(text())
+    }
 
     property FileView stateFile: FileView {
         id: stateFile
@@ -607,6 +981,7 @@ QtObject {
             id: stateAdapter
             property string mode: "dark"
             property string scheme: "scheme-tonal-spot"
+            property string colorPreset: "matugen"
             property string wallpaper: "/usr/share/hypr/wall0.png"
             property bool liquidGlass: false
             property bool nightLight: false
@@ -620,13 +995,52 @@ QtObject {
             property int gapsOut: 12
             property int gapsIn: 6
             property real activeOpacity: 0.94
+            property string animSpeed: "normal"
+            property string deviceType: "auto"
+            property bool firstRunDone: true
+            property bool barShowUpdates: true
+            property bool barShowBattery: true
+            property bool ccShowBrightness: true
+            property bool ccShowPowerProfiles: true
+            property string recentColorsCsv: ""
 
             property string dockMode: "auto"
+            property string dockAppsJson: ""
+            property int dockIconSize: 42
+            property bool dockShowUtilities: true
+            property bool ccShowWifi: true
+            property bool ccShowBt: true
+            property bool ccShowGlass: true
+            property bool ccShowNight: true
+            property bool ccShowDnd: true
+            property bool ccShowTheme: true
+            property bool ccShowVolume: true
+            property bool ccShowMic: true
+            property bool ccShowMixerEq: true
+            property bool ccShowPalette: true
+            property bool ccShowFooter: true
+            property bool ccShowAlertsTab: true
+            property bool ccShowClipTab: true
+            property string barStyle: "pills"
+            property string barPosition: "top"
+            property int barHeight: 42
+            property string barCenterMode: "island"
+            property int barWorkspaceCount: 6
+            property bool barShowLauncher: true
+            property bool barShowWorkspaces: true
+            property bool barShowCenter: true
+            property bool barShowTray: true
+            property bool barShowNetBt: true
+            property bool barShowVolume: true
+            property bool barShowNotif: true
+            property bool barShowWallBtn: true
+            property bool barShowThemeBtn: true
             property bool showBarStats: true
             property bool showBarLyrics: true
             property bool showClockSeconds: false
             property bool use12hClock: false
             property bool showDesktopWidgets: true
+            property bool desktopWidgetsAllMonitors: false
             property bool wClock: true
             property real wClockX: 0.50
             property real wClockY: 0.04

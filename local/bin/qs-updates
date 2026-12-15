@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Multi-distro system package update checker & terminal upgrader for Vitrum
+set -euo pipefail
+
+CMD="${1:-check}"
+
+if [[ "$CMD" == "check" ]]; then
+    python3 - <<'PY'
+import json, shutil, subprocess
+
+def run(cmd):
+    try:
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25)
+        return r.returncode, r.stdout.strip()
+    except Exception:
+        return -1, ""
+
+manager = "unknown"
+lines = []
+
+if shutil.which("checkupdates"):
+    manager = "pacman"
+    rc, out = run(["checkupdates"])
+    if out:
+        lines = [l for l in out.splitlines() if l.strip()]
+elif shutil.which("pacman"):
+    manager = "pacman"
+    # Read-only check using synced DB (safe without sudo)
+    rc, out = run(["pacman", "-Qu"])
+    if out:
+        lines = [l for l in out.splitlines() if l.strip()]
+elif shutil.which("dnf"):
+    manager = "dnf"
+    rc, out = run(["dnf", "check-update", "-q"])
+    if rc == 100 and out:
+        lines = [l for l in out.splitlines() if l.strip() and not l.startswith(("Last metadata", "Obsoleting", "Security"))]
+elif shutil.which("zypper"):
+    manager = "zypper"
+    rc, out = run(["zypper", "--non-interactive", "lu"])
+    if out:
+        lines = [l for l in out.splitlines() if "|" in l and l.lstrip().startswith("v")]
+elif shutil.which("apt"):
+    manager = "apt"
+    rc, out = run(["apt", "list", "--upgradable"])
+    if out:
+        lines = [l for l in out.splitlines() if "/" in l and not l.startswith("Listing")]
+elif shutil.which("xbps-install"):
+    manager = "xbps"
+    rc, out = run(["xbps-install", "-un"])
+    if out:
+        lines = [l for l in out.splitlines() if l.strip()]
+
+print(json.dumps({
+    "count": len(lines),
+    "manager": manager,
+    "preview": lines[:8]
+}))
+PY
+elif [[ "$CMD" == "upgrade" ]]; then
+    if command -v paru >/dev/null 2>&1; then
+        UP_CMD="paru -Syu"
+    elif command -v yay >/dev/null 2>&1; then
+        UP_CMD="yay -Syu"
+    elif command -v pacman >/dev/null 2>&1; then
+        UP_CMD="sudo pacman -Syu"
+    elif command -v dnf >/dev/null 2>&1; then
+        UP_CMD="sudo dnf upgrade"
+    elif command -v zypper >/dev/null 2>&1; then
+        UP_CMD="sudo zypper dup"
+    elif command -v apt >/dev/null 2>&1; then
+        UP_CMD="sudo apt update && sudo apt upgrade"
+    elif command -v xbps-install >/dev/null 2>&1; then
+        UP_CMD="sudo xbps-install -Su"
+    else
+        UP_CMD="echo 'No supported package manager detected.'"
+    fi
+    exec kitty -e bash -lc "echo '==> Vitrum System Update ($UP_CMD)'; echo ''; $UP_CMD; echo ''; read -rp 'Done! Press Enter to close...'"
+fi

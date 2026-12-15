@@ -1,14 +1,14 @@
 -- Autostart services and daemons
 
 hl.on("hyprland.start", function()
-    -- Polkit authentication agent
-    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    -- Polkit authentication agent (multi-distro: systemd hyprpolkitagent or direct binary fallback)
+    hl.exec_cmd("bash -lc 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/libexec/hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-kde-authentication-agent-1 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
 
-    -- Wallpaper daemon with smooth transitions (awww)
-    hl.exec_cmd("awww-daemon")
+    -- Wallpaper daemon with smooth transitions (awww, with swww fallback on older repos)
+    hl.exec_cmd("bash -lc 'command -v awww-daemon >/dev/null && exec awww-daemon || (command -v swww-daemon >/dev/null && exec swww-daemon)'")
 
-    -- Main desktop shell (bar, dynamic island, control center, dock, settings)
-    hl.exec_cmd("quickshell")
+    -- Main desktop shell (low-RAM tuning: no glthread + bounded glibc arenas & atlas; keeps threaded render loop for safe ScreencopyView teardown)
+    hl.exec_cmd("env mesa_glthread=false MALLOC_ARENA_MAX=2 QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024 quickshell")
 
     -- Clipboard history watchers (text and images)
     hl.exec_cmd("wl-paste --type text --watch cliphist store")

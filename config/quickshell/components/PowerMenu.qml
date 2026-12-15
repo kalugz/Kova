@@ -84,8 +84,8 @@ PanelWindow {
             opacity: powerWin.entered ? 1.0 : 0.0
             scale: powerWin.entered ? 1.0 : 0.90
 
-            Behavior on opacity { NumberAnimation { duration: 180 } }
-            Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.85 } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(280); easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
 
             ColumnLayout {
                 anchors.fill: parent

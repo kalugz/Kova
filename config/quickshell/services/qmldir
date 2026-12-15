@@ -9,3 +9,5 @@ singleton RecorderService 1.0 RecorderService.qml
 singleton WeatherService 1.0 WeatherService.qml
 singleton NetworkService 1.0 NetworkService.qml
 singleton FocusService 1.0 FocusService.qml
+singleton PowerService 1.0 PowerService.qml
+singleton UpdateService 1.0 UpdateService.qml

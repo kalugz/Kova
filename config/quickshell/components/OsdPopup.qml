@@ -18,25 +18,33 @@ PanelWindow {
     }
 
     margins {
-        bottom: 48
+        bottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 56) : 48
     }
 
     implicitWidth: 288
     implicitHeight: 74
     color: "transparent"
 
-    readonly property bool isMic: AudioService.osdKind === "mic"
-    readonly property bool isMuted: isMic ? AudioService.micMuted : AudioService.muted
-    readonly property real level: isMic ? AudioService.micVolume : AudioService.volume
-    readonly property string icon: isMic ? AudioService.micIcon : AudioService.volumeIcon
+    readonly property bool isBright: PowerService.osdOpen || (PowerService.osdVisible && !AudioService.osdOpen)
+    readonly property bool isMic: !isBright && AudioService.osdKind === "mic"
+    readonly property bool isMuted: isBright ? false : (isMic ? AudioService.micMuted : AudioService.muted)
+    readonly property real level: isBright ? PowerService.brightness : (isMic ? AudioService.micVolume : AudioService.volume)
+    readonly property string icon: isBright ? PowerService.brightnessIcon : (isMic ? AudioService.micIcon : AudioService.volumeIcon)
 
     property bool shown: false
-    Component.onCompleted: Qt.callLater(() => { shown = AudioService.osdOpen; })
+    Component.onCompleted: Qt.callLater(() => { shown = AudioService.osdOpen || PowerService.osdOpen; })
 
     Connections {
         target: AudioService
         function onOsdOpenChanged() {
-            osd.shown = AudioService.osdOpen;
+            osd.shown = AudioService.osdOpen || PowerService.osdOpen;
+        }
+    }
+
+    Connections {
+        target: PowerService
+        function onOsdOpenChanged() {
+            osd.shown = AudioService.osdOpen || PowerService.osdOpen;
         }
     }
 
@@ -54,16 +62,16 @@ PanelWindow {
 
         Behavior on anchors.bottomMargin {
             NumberAnimation {
-                duration: osd.shown ? 280 : 190
-                easing.type: osd.shown ? Easing.OutBack : Easing.InCubic
-                easing.overshoot: 0.9
+                duration: ShellState.animMs(osd.shown ? 260 : 180)
+                easing.type: osd.shown ? Easing.OutBack : Easing.OutExpo
+                easing.overshoot: 0.78
             }
         }
-        Behavior on opacity { NumberAnimation { duration: osd.shown ? 180 : 160 } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(osd.shown ? 170 : 150) } }
         Behavior on scale {
             NumberAnimation {
-                duration: osd.shown ? 280 : 180
-                easing.type: osd.shown ? Easing.OutBack : Easing.InCubic
+                duration: ShellState.animMs(osd.shown ? 260 : 170)
+                easing.type: osd.shown ? Easing.OutBack : Easing.OutExpo
             }
         }
 

@@ -27,12 +27,14 @@ PanelWindow {
     readonly property var sections: [
         {
             title: I18n.t("secShell"),
-            icon: "󰣇",
+            icon: ShellState.distroIcon,
             items: [
                 { keys: ["SUPER", "R"],            desc: I18n.t("kbLauncher") },
                 { keys: ["SUPER", "Space"],        desc: I18n.t("kbControl") },
                 { keys: ["SUPER", "A"],            desc: I18n.t("kbIsland") },
                 { keys: ["SUPER", "W"],            desc: I18n.t("kbWall") },
+                { keys: ["SUPER", "G"],            desc: I18n.t("kbNotes") },
+                { keys: ["Print"],                 desc: I18n.t("kbCapture") },
                 { keys: ["SUPER", "Shift", "N"],   desc: I18n.t("kbNotif") },
                 { keys: ["SUPER", "Shift", "V"],   desc: I18n.t("kbClip") },
                 { keys: ["SUPER", "."],            desc: I18n.t("kbEmoji") },
@@ -40,6 +42,7 @@ PanelWindow {
                 { keys: ["SUPER", "Esc"],          desc: I18n.t("kbPower") },
                 { keys: ["SUPER", "Tab"],          desc: I18n.t("kbOverview") },
                 { keys: ["SUPER", ","],            desc: I18n.t("kbSettings") },
+                { keys: ["SUPER", "Shift", "W"],   desc: I18n.t("kbWelcome") },
                 { keys: ["SUPER", "I"],            desc: I18n.t("kbAbout") },
                 { keys: ["SUPER", "/"],            desc: I18n.t("kbSheet") }
             ]
@@ -51,7 +54,7 @@ PanelWindow {
                 { keys: ["SUPER", "F1"],           desc: I18n.t("kbGame") },
                 { keys: ["SUPER", "F2"],           desc: I18n.t("kbGlass") },
                 { keys: ["SUPER", "Shift", "T"],   desc: I18n.t("kbThemeMode") },
-                { keys: ["Print"],                 desc: I18n.t("kbShot") },
+                { keys: ["SUPER", "Shift", "S"],   desc: I18n.t("kbShot") },
                 { keys: ["SUPER", "Shift", "R"],   desc: I18n.t("kbRec") },
                 { keys: ["SUPER", "Shift", "C"],   desc: I18n.t("kbPicker") },
                 { keys: ["SUPER", "L"],            desc: I18n.t("kbLock") }

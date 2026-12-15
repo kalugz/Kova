@@ -13,12 +13,29 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool barTop:      ShellState.barPosition === "top"
+    readonly property bool barBottom:   ShellState.barPosition === "bottom"
+    readonly property bool barLeft:     ShellState.barPosition === "left"
+    readonly property bool barRight:    ShellState.barPosition === "right"
+    readonly property bool barVertical: barLeft || barRight
+    readonly property int  vertW:       Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
+    readonly property int  horizGap:    (ShellState.barStyle === "pills" && ShellState.barCenterMode === "island")
+        ? 10
+        : (ShellState.barHeight + (ShellState.barStyle === "attached" ? 8 : 16))
+    readonly property int  vertGap:     vertW + (ShellState.barStyle === "attached" ? 8 : 18)
+
     anchors {
-        top: true
+        top: barTop
+        bottom: barBottom
+        left: barLeft
+        right: barRight
     }
 
     margins {
-        top: 10
+        top: barTop ? horizGap : 0
+        bottom: barBottom ? horizGap : 0
+        left: barLeft ? vertGap : 0
+        right: barRight ? vertGap : 0
     }
 
     property int activeTab: ShellState.mediaTab >= 0 ? ShellState.mediaTab : (MediaService.hasPlayer ? 0 : 1) // 0 = Media, 1 = Calendar, 2 = Focus
@@ -102,14 +119,14 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: island
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
+            x: popup.barLeft ? 0 : (popup.barRight ? (parent.width - width) : Math.round((parent.width - width) / 2))
+            y: popup.barTop ? 0 : (popup.barBottom ? (parent.height - height) : Math.round((parent.height - height) / 2))
             expanded: popup.isExpanded
-            startWidth: ShellState.centerPillWidth
-            startHeight: 42
+            startWidth: popup.barVertical ? popup.vertW : ShellState.centerPillWidth
+            startHeight: popup.barVertical ? 76 : ShellState.barHeight
             targetWidth: popup.cardWidth
             targetHeight: popup.cardHeight
-            startRadius: 21
+            startRadius: Math.round((popup.barVertical ? popup.vertW : ShellState.barHeight) / 2)
             targetRadius: 26
 
             // Subtle album art ambient glow (Media tab only)
@@ -165,11 +182,11 @@ PanelWindow {
             Item {
                 width: popup.cardWidth
                 height: popup.cardHeight
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.top
+                x: popup.barLeft ? 0 : (popup.barRight ? (parent.width - width) : Math.round((parent.width - width) / 2))
+                y: popup.barTop ? 0 : (popup.barBottom ? (parent.height - height) : Math.round((parent.height - height) / 2))
                 opacity: island.contentProgress
                 scale: 0.94 + 0.06 * island.contentProgress
-                transformOrigin: Item.Top
+                transformOrigin: popup.barTop ? Item.Top : (popup.barBottom ? Item.Bottom : (popup.barLeft ? Item.Left : Item.Right))
 
                 ColumnLayout {
                     anchors.fill: parent

@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""Vitrum built-in color theme engine (renders all Matugen templates without overwriting user setup)."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+
+HOME = os.path.expanduser("~")
+CONFIG_TOML = os.path.join(HOME, ".config/matugen/config.toml")
+STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
+RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
+
+# Curated Material-3-mapped palettes (every Matugen template token covered)
+THEMES = {
+    "catppuccin-mocha": {
+        "name": "Catppuccin Mocha",
+        "mode": "dark",
+        "colors": {
+            "primary": "#cba6f7",
+            "on_primary": "#1e1e2e",
+            "primary_container": "#45345e",
+            "on_primary_container": "#efe1ff",
+            "primary_fixed": "#dfc7ff",
+            "secondary": "#b4befe",
+            "on_secondary": "#1e1e2e",
+            "secondary_container": "#363b5e",
+            "on_secondary_container": "#dce1ff",
+            "tertiary": "#f5c2e7",
+            "on_tertiary": "#2b1627",
+            "tertiary_container": "#57344d",
+            "tertiary_fixed": "#ffd8f2",
+            "surface": "#1e1e2e",
+            "surface_dim": "#181825",
+            "surface_bright": "#313244",
+            "surface_container_lowest": "#11111b",
+            "surface_container_low": "#181825",
+            "surface_container": "#232336",
+            "surface_container_high": "#2b2b40",
+            "surface_container_highest": "#36374f",
+            "on_surface": "#cdd6f4",
+            "on_surface_variant": "#a6adc8",
+            "outline": "#6c7086",
+            "outline_variant": "#45475a",
+            "error": "#f38ba8",
+            "on_error": "#2b0c16",
+            "shadow": "#000000",
+        },
+    },
+    "catppuccin-latte": {
+        "name": "Catppuccin Latte",
+        "mode": "light",
+        "colors": {
+            "primary": "#8839ef",
+            "on_primary": "#ffffff",
+            "primary_container": "#e6d4ff",
+            "on_primary_container": "#320c66",
+            "primary_fixed": "#dcc2ff",
+            "secondary": "#1e66f5",
+            "on_secondary": "#ffffff",
+            "secondary_container": "#d4e3ff",
+            "on_secondary_container": "#092666",
+            "tertiary": "#ea76cb",
+            "on_tertiary": "#ffffff",
+            "tertiary_container": "#ffd8f1",
+            "tertiary_fixed": "#ffccf0",
+            "surface": "#eff1f5",
+            "surface_dim": "#dce0e8",
+            "surface_bright": "#f7f8fb",
+            "surface_container_lowest": "#ffffff",
+            "surface_container_low": "#e6e9ef",
+            "surface_container": "#dce0e8",
+            "surface_container_high": "#ccd0da",
+            "surface_container_highest": "#bcc0cc",
+            "on_surface": "#4c4f69",
+            "on_surface_variant": "#6c6f85",
+            "outline": "#8c8fa1",
+            "outline_variant": "#bcc0cc",
+            "error": "#d20f39",
+            "on_error": "#ffffff",
+            "shadow": "#000000",
+        },
+    },
+    "tokyo-night": {
+        "name": "Tokyo Night",
+        "mode": "dark",
+        "colors": {
+            "primary": "#7aa2f7",
+            "on_primary": "#15161e",
+            "primary_container": "#263861",
+            "on_primary_container": "#d6e4ff",
+            "primary_fixed": "#a9c5ff",
+            "secondary": "#bb9af7",
+            "on_secondary": "#1a1426",
+            "secondary_container": "#3b2c59",
+            "on_secondary_container": "#e8dcff",
+            "tertiary": "#7dcfff",
+            "on_tertiary": "#0f222e",
+            "tertiary_container": "#1d4259",
+            "tertiary_fixed": "#b5e5ff",
+            "surface": "#1a1b26",
+            "surface_dim": "#16161e",
+            "surface_bright": "#2f334d",
+            "surface_container_lowest": "#13141c",
+            "surface_container_low": "#1c1d2a",
+            "surface_container": "#222436",
+            "surface_container_high": "#292e42",
+            "surface_container_highest": "#343b58",
+            "on_surface": "#c0caf5",
+            "on_surface_variant": "#9aa5ce",
+            "outline": "#565f89",
+            "outline_variant": "#3b4261",
+            "error": "#f7768e",
+            "on_error": "#2b0d14",
+            "shadow": "#000000",
+        },
+    },
+    "gruvbox-dark": {
+        "name": "Gruvbox Dark",
+        "mode": "dark",
+        "colors": {
+            "primary": "#fabd2f",
+            "on_primary": "#282828",
+            "primary_container": "#5c4514",
+            "on_primary_container": "#ffebb3",
+            "primary_fixed": "#ffd873",
+            "secondary": "#8ec07c",
+            "on_secondary": "#1d261a",
+            "secondary_container": "#354a2f",
+            "on_secondary_container": "#cde8c3",
+            "tertiary": "#fe8019",
+            "on_tertiary": "#2e1604",
+            "tertiary_container": "#5e2f0a",
+            "tertiary_fixed": "#ffb87a",
+            "surface": "#282828",
+            "surface_dim": "#1d2021",
+            "surface_bright": "#3c3836",
+            "surface_container_lowest": "#1d2021",
+            "surface_container_low": "#282828",
+            "surface_container": "#32302f",
+            "surface_container_high": "#3c3836",
+            "surface_container_highest": "#504945",
+            "on_surface": "#ebdbb2",
+            "on_surface_variant": "#bdae93",
+            "outline": "#7c6f64",
+            "outline_variant": "#504945",
+            "error": "#fb4934",
+            "on_error": "#2b0b07",
+            "shadow": "#000000",
+        },
+    },
+    "nord": {
+        "name": "Nord",
+        "mode": "dark",
+        "colors": {
+            "primary": "#88c0d0",
+            "on_primary": "#1d252c",
+            "primary_container": "#2d4854",
+            "on_primary_container": "#d6f2fa",
+            "primary_fixed": "#b4e0ec",
+            "secondary": "#81a1c1",
+            "on_secondary": "#1a222b",
+            "secondary_container": "#314254",
+            "on_secondary_container": "#d3e5f7",
+            "tertiary": "#b48ead",
+            "on_tertiary": "#261a24",
+            "tertiary_container": "#4a3646",
+            "tertiary_fixed": "#dec2d8",
+            "surface": "#2e3440",
+            "surface_dim": "#242933",
+            "surface_bright": "#434c5e",
+            "surface_container_lowest": "#212630",
+            "surface_container_low": "#292e39",
+            "surface_container": "#333a47",
+            "surface_container_high": "#3b4252",
+            "surface_container_highest": "#4c566a",
+            "on_surface": "#eceff4",
+            "on_surface_variant": "#d8dee9",
+            "outline": "#6d7a94",
+            "outline_variant": "#4c566a",
+            "error": "#bf616a",
+            "on_error": "#2b0d10",
+            "shadow": "#000000",
+        },
+    },
+    "rose-pine": {
+        "name": "Rosé Pine",
+        "mode": "dark",
+        "colors": {
+            "primary": "#c4a7e7",
+            "on_primary": "#191724",
+            "primary_container": "#433659",
+            "on_primary_container": "#eee0ff",
+            "primary_fixed": "#dcc8f7",
+            "secondary": "#ebbcba",
+            "on_secondary": "#261818",
+            "secondary_container": "#593d3d",
+            "on_secondary_container": "#ffe4e3",
+            "tertiary": "#9ccfd8",
+            "on_tertiary": "#142429",
+            "tertiary_container": "#2c4c54",
+            "tertiary_fixed": "#c8ecf2",
+            "surface": "#191724",
+            "surface_dim": "#14121d",
+            "surface_bright": "#2a273f",
+            "surface_container_lowest": "#12101a",
+            "surface_container_low": "#1f1d2e",
+            "surface_container": "#26233a",
+            "surface_container_high": "#302d47",
+            "surface_container_highest": "#3c3857",
+            "on_surface": "#e0def4",
+            "on_surface_variant": "#908caa",
+            "outline": "#6e6a86",
+            "outline_variant": "#403d52",
+            "error": "#eb6f92",
+            "on_error": "#2e0d17",
+            "shadow": "#000000",
+        },
+    },
+    "dracula": {
+        "name": "Dracula",
+        "mode": "dark",
+        "colors": {
+            "primary": "#bd93f9",
+            "on_primary": "#1d142b",
+            "primary_container": "#463169",
+            "on_primary_container": "#ecdfff",
+            "primary_fixed": "#d8bdff",
+            "secondary": "#ff79c6",
+            "on_secondary": "#2e0e20",
+            "secondary_container": "#612447",
+            "on_secondary_container": "#ffd4ec",
+            "tertiary": "#8be9fd",
+            "on_tertiary": "#0e262b",
+            "tertiary_container": "#224e59",
+            "tertiary_fixed": "#c4f4ff",
+            "surface": "#282a36",
+            "surface_dim": "#21222c",
+            "surface_bright": "#3c3f52",
+            "surface_container_lowest": "#1b1c24",
+            "surface_container_low": "#242631",
+            "surface_container": "#2e3140",
+            "surface_container_high": "#373a4c",
+            "surface_container_highest": "#44475a",
+            "on_surface": "#f8f8f2",
+            "on_surface_variant": "#c2c7e0",
+            "outline": "#6272a4",
+            "outline_variant": "#44475a",
+            "error": "#ff5555",
+            "on_error": "#2b0808",
+            "shadow": "#000000",
+        },
+    },
+    "everforest": {
+        "name": "Everforest Dark",
+        "mode": "dark",
+        "colors": {
+            "primary": "#a7c080",
+            "on_primary": "#1f2617",
+            "primary_container": "#3e4d2e",
+            "on_primary_container": "#d9ebb8",
+            "primary_fixed": "#c5de9d",
+            "secondary": "#83c092",
+            "on_secondary": "#17261b",
+            "secondary_container": "#2e4d37",
+            "on_secondary_container": "#c4ebd0",
+            "tertiary": "#dbbc7f",
+            "on_tertiary": "#292112",
+            "tertiary_container": "#544528",
+            "tertiary_fixed": "#f2dbb0",
+            "surface": "#2d353b",
+            "surface_dim": "#232a2e",
+            "surface_bright": "#424d54",
+            "surface_container_lowest": "#1e2326",
+            "surface_container_low": "#272e33",
+            "surface_container": "#343f44",
+            "surface_container_high": "#3d484d",
+            "surface_container_highest": "#475258",
+            "on_surface": "#d3c6aa",
+            "on_surface_variant": "#9da9a0",
+            "outline": "#7a8478",
+            "outline_variant": "#4f585e",
+            "error": "#e67e80",
+            "on_error": "#2b1011",
+            "shadow": "#000000",
+        },
+    },
+    "kanagawa": {
+        "name": "Kanagawa Wave",
+        "mode": "dark",
+        "colors": {
+            "primary": "#7e9cd8",
+            "on_primary": "#161a24",
+            "primary_container": "#2c3a57",
+            "on_primary_container": "#d4e2ff",
+            "primary_fixed": "#aec6f5",
+            "secondary": "#957fb8",
+            "on_secondary": "#1d1726",
+            "secondary_container": "#3d3152",
+            "on_secondary_container": "#e4d6fa",
+            "tertiary": "#e6c384",
+            "on_tertiary": "#292113",
+            "tertiary_container": "#544428",
+            "tertiary_fixed": "#f5dfb5",
+            "surface": "#1f1f28",
+            "surface_dim": "#16161d",
+            "surface_bright": "#363646",
+            "surface_container_lowest": "#16161d",
+            "surface_container_low": "#1f1f28",
+            "surface_container": "#2a2a37",
+            "surface_container_high": "#333344",
+            "surface_container_highest": "#3f3f54",
+            "on_surface": "#dcd7ba",
+            "on_surface_variant": "#a6a69c",
+            "outline": "#727169",
+            "outline_variant": "#54546d",
+            "error": "#e46876",
+            "on_error": "#2b0c10",
+            "shadow": "#000000",
+        },
+    },
+}
+
+
+def update_state(preset: str, mode: str | None = None) -> None:
+    if not os.path.exists(STATE_FILE):
+        return
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    data["colorPreset"] = preset
+    if mode:
+        data["mode"] = mode
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+def render_template(content: str, colors: dict[str, str], mode: str) -> str:
+    def repl(match: re.Match) -> str:
+        expr = match.group(1).strip()
+        if expr == "mode":
+            return mode
+        m = re.match(r"^colors\.([a-z0-9_]+)\.[a-z0-9_]+\.(hex_stripped|hex)$", expr)
+        if not m:
+            return match.group(0)
+        token, fmt = m.group(1), m.group(2)
+        val = colors.get(token, colors["primary"])
+        return val.lstrip("#") if fmt == "hex_stripped" else val
+
+    return re.sub(r"\{\{([^}]+)\}\}", repl, content)
+
+
+def apply_preset(preset_id: str) -> int:
+    if preset_id == "matugen":
+        update_state("matugen")
+        res = subprocess.run([RICE_THEME, "--force-matugen"], check=False)
+        return res.returncode
+
+    theme = THEMES.get(preset_id)
+    if not theme:
+        print(f"Unknown theme preset: {preset_id}", file=sys.stderr)
+        return 1
+
+    mode = theme["mode"]
+    colors = theme["colors"]
+
+    if not os.path.exists(CONFIG_TOML):
+        print(f"Matugen config not found: {CONFIG_TOML}", file=sys.stderr)
+        return 1
+
+    with open(CONFIG_TOML, "rb") as f:
+        cfg = tomllib.load(f)
+
+    templates = cfg.get("templates", {})
+    post_hooks: list[str] = []
+
+    for _name, spec in templates.items():
+        in_path = os.path.expanduser(spec.get("input_path", ""))
+        out_path = os.path.expanduser(spec.get("output_path", ""))
+        if not in_path or not out_path or not os.path.exists(in_path):
+            continue
+        with open(in_path, "r", encoding="utf-8") as f:
+            rendered = render_template(f.read(), colors, mode)
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(rendered)
+        hook = spec.get("post_hook")
+        if hook and hook not in post_hooks:
+            post_hooks.append(hook)
+
+    # Persist preset + mode
+    update_state(preset_id, mode)
+
+    # Sync GTK / portal color scheme
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"prefer-{mode}"], check=False)
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", f"adw-gtk3-{mode}"], check=False)
+
+    # Trigger live reloads across Hyprland, Kitty, Neovim, Cava, btop
+    for hook in post_hooks:
+        subprocess.run(["bash", "-lc", hook], check=False)
+    subprocess.run(["pkill", "-SIGUSR1", "nvim"], check=False)
+
+    return 0
+
+
+def list_presets() -> int:
+    items = [
+        {
+            "id": "matugen",
+            "name": "Matugen Auto",
+            "mode": "auto",
+            "dots": [],
+        }
+    ]
+    for tid, data in THEMES.items():
+        c = data["colors"]
+        items.append(
+            {
+                "id": tid,
+                "name": data["name"],
+                "mode": data["mode"],
+                "dots": [c["surface"], c["primary"], c["secondary"], c["tertiary"]],
+            }
+        )
+    print(json.dumps(items))
+    return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: qs-theme list | apply <preset_id>", file=sys.stderr)
+        return 1
+    cmd = sys.argv[1]
+    if cmd == "list":
+        return list_presets()
+    if cmd == "apply" and len(sys.argv) >= 3:
+        return apply_preset(sys.argv[2])
+    print("Usage: qs-theme list | apply <preset_id>", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

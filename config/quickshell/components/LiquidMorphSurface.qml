@@ -24,8 +24,8 @@ Rectangle {
     property real contentProgress: expanded ? 1.0 : 0.0
     Behavior on contentProgress {
         NumberAnimation {
-            duration: root.expanded ? 280 : 140
-            easing.type: root.expanded ? Easing.OutCubic : Easing.InQuad
+            duration: ShellState.animMs(root.expanded ? 260 : 130)
+            easing.type: root.expanded ? Easing.OutExpo : Easing.InQuad
         }
     }
 
@@ -37,24 +37,24 @@ Rectangle {
 
     Behavior on width {
         NumberAnimation {
-            duration: root.expanded ? 340 : 210
-            easing.type: root.expanded ? Easing.OutBack : Easing.OutQuint
-            easing.overshoot: 0.55
+            duration: ShellState.animMs(root.expanded ? 320 : 195)
+            easing.type: root.expanded ? Easing.OutBack : Easing.OutExpo
+            easing.overshoot: 0.45
         }
     }
 
     Behavior on height {
         NumberAnimation {
-            duration: root.expanded ? 400 : 220
-            easing.type: root.expanded ? Easing.OutBack : Easing.OutQuint
-            easing.overshoot: 0.72
+            duration: ShellState.animMs(root.expanded ? 370 : 210)
+            easing.type: root.expanded ? Easing.OutBack : Easing.OutExpo
+            easing.overshoot: 0.62
         }
     }
 
     Behavior on radius {
         NumberAnimation {
-            duration: root.expanded ? 340 : 210
-            easing.type: Easing.OutCubic
+            duration: ShellState.animMs(root.expanded ? 320 : 195)
+            easing.type: Easing.OutExpo
         }
     }
 
@@ -64,8 +64,8 @@ Rectangle {
         ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.34 : 0.80)
         : Qt.rgba(Theme.outlineVariant.r, Theme.outlineVariant.g, Theme.outlineVariant.b, 0.50)
 
-    Behavior on color { ColorAnimation { duration: 220 } }
-    Behavior on border.color { ColorAnimation { duration: 220 } }
+    Behavior on color { ColorAnimation { duration: ShellState.animMs(200) } }
+    Behavior on border.color { ColorAnimation { duration: ShellState.animMs(200) } }
 
     // Persistent optical specular rim highlight
     Rectangle {
@@ -115,12 +115,12 @@ Rectangle {
                 property: "x"
                 from: -lightSweep.width
                 to: root.targetWidth + 40
-                duration: 460
-                easing.type: Easing.OutCubic
+                duration: ShellState.animMs(440)
+                easing.type: Easing.OutExpo
             }
             SequentialAnimation {
-                NumberAnimation { target: lightSweep; property: "opacity"; from: 0.0; to: 1.0; duration: 140 }
-                NumberAnimation { target: lightSweep; property: "opacity"; from: 1.0; to: 0.0; duration: 320 }
+                NumberAnimation { target: lightSweep; property: "opacity"; from: 0.0; to: 1.0; duration: ShellState.animMs(130) }
+                NumberAnimation { target: lightSweep; property: "opacity"; from: 1.0; to: 0.0; duration: ShellState.animMs(300) }
             }
         }
     }

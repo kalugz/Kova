@@ -11,45 +11,82 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-glass-bar"
 
+    readonly property bool isPills:    ShellState.barStyle === "pills"
+    readonly property bool isFloating: ShellState.barStyle === "floating"
+    readonly property bool isAttached: ShellState.barStyle === "attached"
+    readonly property bool isBottom:   ShellState.barPosition === "bottom"
+    readonly property bool wsCenter:   ShellState.barCenterMode === "workspaces"
+    readonly property int  barH:       Math.max(34, Math.min(48, ShellState.barHeight || 42))
+    readonly property real pillRad:    Math.round(barH / 2)
+    readonly property int  subH:       Math.max(24, barH - 12)
+
     anchors {
-        top: true
+        top: !isBottom
+        bottom: isBottom
         left: true
         right: true
     }
 
     margins {
-        top: 10
-        left: 14
-        right: 14
+        top: isBottom ? 0 : (isAttached ? 0 : 10)
+        bottom: isBottom ? (isAttached ? 0 : 10) : 0
+        left: isAttached ? 0 : 14
+        right: isAttached ? 0 : 14
     }
 
-    implicitHeight: 42
+    implicitHeight: barH
     color: "transparent"
 
     readonly property bool isThisScreenActive: ShellState.activeScreen === "" || (screen && ShellState.activeScreen === screen.name)
-    readonly property bool hideCenterForIsland: ShellState.mediaPopupVisible && isThisScreenActive
-    readonly property bool hideRightForControl: (ShellState.controlCenterVisible || ShellState.audioPopupVisible) && isThisScreenActive
+    readonly property bool hideCenterForIsland: isPills && !wsCenter && ShellState.mediaPopupVisible && isThisScreenActive
+    readonly property bool hideRightForControl: isPills && (ShellState.controlCenterVisible || ShellState.audioPopupVisible) && isThisScreenActive
 
     SystemClock {
         id: clock
         precision: ShellState.showClockSeconds ? SystemClock.Seconds : SystemClock.Minutes
     }
 
+    // Unified Bar Backdrop (visible in "floating" and "attached" styles)
+    GlassPill {
+        anchors.fill: parent
+        visible: !barWindow.isPills
+        cornerRadius: barWindow.isAttached ? 0 : barWindow.pillRad
+        border.width: barWindow.isAttached ? 0 : 1
+
+        // Crisp edge hairline in Attached mode
+        Rectangle {
+            visible: barWindow.isAttached
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: barWindow.isBottom ? undefined : parent.bottom
+            anchors.top: barWindow.isBottom ? parent.top : undefined
+            height: 1
+            color: Theme.glassBorder
+            opacity: 0.75
+        }
+    }
+
     Item {
         anchors.fill: parent
+        anchors.leftMargin: barWindow.isPills ? 0 : 8
+        anchors.rightMargin: barWindow.isPills ? 0 : 8
 
-        // LEFT SIDE: Launcher button (Arch) + Workspaces + System Stats
+        // ======================================================
+        // LEFT SECTION
+        // ======================================================
         RowLayout {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            spacing: 10
+            spacing: barWindow.isPills ? 10 : 6
 
-            // App Launcher button (right-click = About, triple-click = EN <-> PL toggle)
+            // Arch Launcher button (RMB = About, 3x click = EN <-> PL)
             GlassPill {
+                visible: ShellState.barShowLauncher
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: 42
-                cornerRadius: 21
+                implicitWidth: barWindow.barH
+                cornerRadius: barWindow.pillRad
                 interactive: true
                 active: ShellState.launcherOpen
 
@@ -63,7 +100,7 @@ PanelWindow {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "󰣇"
+                    text: ShellState.distroIcon
                     font.family: Theme.fontIcon
                     font.pixelSize: 17
                     color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
@@ -92,19 +129,21 @@ PanelWindow {
                 }
             }
 
-            // Hyprland workspaces (Material You pills)
+            // Workspaces pill (shown on LEFT when barCenterMode === "island")
             GlassPill {
+                visible: ShellState.barShowWorkspaces && !barWindow.wsCenter
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: wsRow.implicitWidth + 18
-                cornerRadius: 21
+                implicitWidth: wsRowLeft.implicitWidth + (barWindow.isPills ? 18 : 10)
+                cornerRadius: barWindow.pillRad
 
                 RowLayout {
-                    id: wsRow
+                    id: wsRowLeft
                     anchors.centerIn: parent
                     spacing: 6
 
                     Repeater {
-                        model: 6
+                        model: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
 
                         Rectangle {
                             required property int index
@@ -121,15 +160,13 @@ PanelWindow {
                             implicitWidth: isActive ? 30 : 22
                             implicitHeight: 22
                             radius: 11
-
                             color: isActive
                                 ? Theme.primary
                                 : (isOccupied
                                     ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
                                     : "transparent")
-
-                            Behavior on implicitWidth { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                            Behavior on color { ColorAnimation { duration: 200 } }
+                            Behavior on implicitWidth { NumberAnimation { duration: ShellState.animMs(210); easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -152,12 +189,65 @@ PanelWindow {
                 }
             }
 
-            // System stats: CPU · RAM · Temp (click launches btop in Kitty)
+            // Compact Clock/Media pill (shown on LEFT when barCenterMode === "workspaces")
+            GlassPill {
+                visible: ShellState.barShowCenter && barWindow.wsCenter
+                flat: !barWindow.isPills
+                Layout.fillHeight: true
+                implicitWidth: leftIslandRow.implicitWidth + 18
+                cornerRadius: barWindow.pillRad
+                interactive: true
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.toggleMediaPopup()
+                }
+
+                RowLayout {
+                    id: leftIslandRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Text {
+                        text: Qt.formatDateTime(clock.date,
+                            ShellState.use12hClock
+                                ? (ShellState.showClockSeconds ? "hh:mm:ss AP" : "hh:mm AP")
+                                : (ShellState.showClockSeconds ? "HH:mm:ss" : "HH:mm"))
+                        font.family: Theme.fontUi
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: Theme.primary
+                    }
+
+                    Text {
+                        visible: !MediaService.hasPlayer
+                        text: "• " + Qt.formatDateTime(clock.date, "ddd, dd MMM")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        color: Theme.fgSurfaceVariant
+                    }
+
+                    Text {
+                        visible: MediaService.hasPlayer
+                        Layout.maximumWidth: 210
+                        text: "󰝚 " + (MediaService.artist.length > 0 ? (MediaService.title + " — " + MediaService.artist) : MediaService.title)
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: Theme.fgSurface
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            // System stats: CPU · RAM · Temp (click launches btop)
             GlassPill {
                 visible: ShellState.showBarStats
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: statsRow.implicitWidth + 20
-                cornerRadius: 21
+                implicitWidth: statsRow.implicitWidth + (barWindow.isPills ? 20 : 12)
+                cornerRadius: barWindow.pillRad
                 interactive: true
 
                 RowLayout {
@@ -167,51 +257,21 @@ PanelWindow {
 
                     RowLayout {
                         spacing: 4
-                        Text {
-                            text: "󰻠"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 13
-                            color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.primary
-                        }
-                        Text {
-                            text: SystemStatsService.cpuPercent + "%"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.fgSurface
-                        }
+                        Text { text: "󰻠"; font.family: Theme.fontIcon; font.pixelSize: 13; color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.primary }
+                        Text { text: SystemStatsService.cpuPercent + "%"; font.family: Theme.fontMono; font.pixelSize: 11; color: SystemStatsService.cpuPercent >= 85 ? Theme.errorColor : Theme.fgSurface }
                     }
 
                     RowLayout {
                         spacing: 4
-                        Text {
-                            text: "󰍛"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 13
-                            color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.tertiary
-                        }
-                        Text {
-                            text: SystemStatsService.ramPercent + "%"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.fgSurface
-                        }
+                        Text { text: "󰍛"; font.family: Theme.fontIcon; font.pixelSize: 13; color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.tertiary }
+                        Text { text: SystemStatsService.ramPercent + "%"; font.family: Theme.fontMono; font.pixelSize: 11; color: SystemStatsService.ramPercent >= 85 ? Theme.errorColor : Theme.fgSurface }
                     }
 
                     RowLayout {
                         visible: SystemStatsService.cpuTemp > 0
                         spacing: 3
-                        Text {
-                            text: "󰔏"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 13
-                            color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.secondary
-                        }
-                        Text {
-                            text: SystemStatsService.cpuTemp + "°"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.fgSurface
-                        }
+                        Text { text: "󰔏"; font.family: Theme.fontIcon; font.pixelSize: 13; color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.secondary }
+                        Text { text: SystemStatsService.cpuTemp + "°"; font.family: Theme.fontMono; font.pixelSize: 11; color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.fgSurface }
                     }
                 }
 
@@ -223,16 +283,83 @@ PanelWindow {
             }
         }
 
-        // CENTER DYNAMIC ISLAND — centered on screen; hides while MediaPopup morphs open from this exact pill
+        // ======================================================
+        // CENTER SLOT: DYNAMIC ISLAND (default) OR WORKSPACES
+        // ======================================================
+
+        // Option A: Centered Workspaces (when barCenterMode === "workspaces")
+        GlassPill {
+            visible: ShellState.barShowWorkspaces && barWindow.wsCenter
+            flat: !barWindow.isPills
+            anchors.centerIn: parent
+            height: parent.height
+            implicitWidth: wsRowCenter.implicitWidth + (barWindow.isPills ? 20 : 12)
+            width: implicitWidth
+            cornerRadius: barWindow.pillRad
+
+            RowLayout {
+                id: wsRowCenter
+                anchors.centerIn: parent
+                spacing: 6
+
+                Repeater {
+                    model: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
+
+                    Rectangle {
+                        required property int index
+                        readonly property int wsId: index + 1
+                        readonly property bool isActive: Hyprland.focusedMonitor?.activeWorkspace?.id === wsId
+                        readonly property bool isOccupied: {
+                            const list = Hyprland.workspaces.values;
+                            for (let i = 0; i < list.length; i++) {
+                                if (list[i].id === wsId) return true;
+                            }
+                            return false;
+                        }
+
+                        implicitWidth: isActive ? 30 : 22
+                        implicitHeight: 22
+                        radius: 11
+                        color: isActive
+                            ? Theme.primary
+                            : (isOccupied
+                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                                : "transparent")
+                        Behavior on implicitWidth { NumberAnimation { duration: ShellState.animMs(210); easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: parent.wsId
+                            font.family: Theme.fontMono
+                            font.pixelSize: 11
+                            font.bold: parent.isActive
+                            color: parent.isActive
+                                ? Theme.fgPrimary
+                                : (parent.isOccupied ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant)
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + parent.wsId + " })")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Option B: Centered Dynamic Island (default when barCenterMode === "island")
         GlassPill {
             id: dynamicIsland
+            visible: ShellState.barShowCenter && !barWindow.wsCenter && !barWindow.hideCenterForIsland
+            flat: !barWindow.isPills
             anchors.centerIn: parent
             height: parent.height
             implicitWidth: Math.min(centerRow.implicitWidth + 24, MediaService.hasPlayer ? 640 : 420)
             width: implicitWidth
-            cornerRadius: 21
+            cornerRadius: barWindow.pillRad
             interactive: true
-            visible: !barWindow.hideCenterForIsland
 
             onWidthChanged: {
                 if (width > 60 && barWindow.isThisScreenActive) {
@@ -240,7 +367,7 @@ PanelWindow {
                 }
             }
 
-            Behavior on implicitWidth { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Behavior on implicitWidth { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
 
             MouseArea {
                 anchors.fill: parent
@@ -253,7 +380,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 10
 
-                // Clock (24h/12h + optional seconds from Vitrum Settings)
+                // Clock (24h/12h + optional seconds)
                 Text {
                     text: Qt.formatDateTime(clock.date,
                         ShellState.use12hClock
@@ -268,9 +395,7 @@ PanelWindow {
                 // Idle mode (when nothing is playing)
                 Rectangle {
                     visible: !MediaService.hasPlayer
-                    width: 4
-                    height: 4
-                    radius: 2
+                    width: 4; height: 4; radius: 2
                     color: Theme.outline
                 }
 
@@ -284,8 +409,7 @@ PanelWindow {
 
                 Rectangle {
                     visible: !MediaService.hasPlayer && windowTitle.text.length > 0
-                    width: 1
-                    height: 14
+                    width: 1; height: 14
                     color: Theme.glassBorder
                 }
 
@@ -300,19 +424,16 @@ PanelWindow {
                     elide: Text.ElideRight
                 }
 
-                // Dynamic Island media mode (when an MPRIS player is active)
+                // Dynamic Island media mode (when MPRIS player is active)
                 Rectangle {
                     visible: MediaService.hasPlayer
-                    width: 1
-                    height: 16
+                    width: 1; height: 16
                     color: Theme.glassBorder
                 }
 
-                // Rounded mini album cover
                 Item {
                     visible: MediaService.hasPlayer
-                    implicitWidth: 26
-                    implicitHeight: 26
+                    implicitWidth: 26; implicitHeight: 26
 
                     Rectangle {
                         anchors.fill: parent
@@ -351,8 +472,7 @@ PanelWindow {
 
                         Item {
                             required property int index
-                            width: 3
-                            height: 16
+                            width: 3; height: 16
 
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -367,7 +487,7 @@ PanelWindow {
                     }
                 }
 
-                // Live word-by-word karaoke lyric line (fixed width prevents 240Hz bar-resize jitter on every line)
+                // Live word-by-word karaoke lyric line
                 Item {
                     readonly property bool showingLyric: MediaService.hasPlayer && ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
                     visible: showingLyric
@@ -401,99 +521,54 @@ PanelWindow {
                     elide: Text.ElideRight
                 }
 
-                // Inline mini media controls on the island
+                // Inline mini media controls
                 RowLayout {
                     visible: MediaService.hasPlayer
                     spacing: 2
 
                     Rectangle {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        radius: 12
+                        implicitWidth: 24; implicitHeight: 24; radius: 12
                         color: prevMouse.containsMouse ? Theme.glassFillHover : "transparent"
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰒮"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 13
-                            color: Theme.fgSurfaceVariant
-                        }
-
-                        MouseArea {
-                            id: prevMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: MediaService.previous()
-                        }
+                        Text { anchors.centerIn: parent; text: "󰒮"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurfaceVariant }
+                        MouseArea { id: prevMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.previous() }
                     }
 
                     Rectangle {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        radius: 13
+                        implicitWidth: 26; implicitHeight: 26; radius: 13
                         color: MediaService.isPlaying
                             ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
                             : (playMouse.containsMouse ? Theme.glassFillHover : "transparent")
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: MediaService.isPlaying ? "󰏤" : "󰐊"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 14
-                            color: Theme.primary
-                        }
-
-                        MouseArea {
-                            id: playMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: MediaService.playPause()
-                        }
+                        Text { anchors.centerIn: parent; text: MediaService.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                        MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.playPause() }
                     }
 
                     Rectangle {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        radius: 12
+                        implicitWidth: 24; implicitHeight: 24; radius: 12
                         color: nextMouse.containsMouse ? Theme.glassFillHover : "transparent"
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰒭"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 13
-                            color: Theme.fgSurfaceVariant
-                        }
-
-                        MouseArea {
-                            id: nextMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: MediaService.next()
-                        }
+                        Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurfaceVariant }
+                        MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.next() }
                     }
                 }
             }
         }
 
-        // RIGHT SIDE: [FOCUS HUD] + [REC HUD] + [SystemTray] + [Main right pill]
+        // ======================================================
+        // RIGHT SECTION: [FOCUS HUD] + [REC HUD] + [SystemTray] + [Controls]
+        // ======================================================
         RowLayout {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            spacing: 8
+            spacing: barWindow.isPills ? 8 : 6
             visible: !barWindow.hideRightForControl
 
-            // Active Pomodoro / Focus countdown pill (visible only while timer is active)
+            // Active Pomodoro / Focus countdown pill
             GlassPill {
                 visible: FocusService.activeOnBar
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: focusRow.implicitWidth + 20
-                cornerRadius: 21
+                implicitWidth: focusRow.implicitWidth + (barWindow.isPills ? 20 : 12)
+                cornerRadius: barWindow.pillRad
                 interactive: true
                 active: FocusService.running
                 border.color: FocusService.phase === "focus"
@@ -504,21 +579,8 @@ PanelWindow {
                     id: focusRow
                     anchors.centerIn: parent
                     spacing: 6
-
-                    Text {
-                        text: FocusService.phase === "focus" ? "󱎫" : "󰅶"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 14
-                        color: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
-                    }
-
-                    Text {
-                        text: FocusService.formattedTime
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: FocusService.running ? Theme.fgPrimaryContainer : Theme.fgSurface
-                    }
+                    Text { text: FocusService.phase === "focus" ? "󱎫" : "󰅶"; font.family: Theme.fontIcon; font.pixelSize: 14; color: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary }
+                    Text { text: FocusService.formattedTime; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: FocusService.running ? Theme.fgPrimaryContainer : Theme.fgSurface }
                 }
 
                 MouseArea {
@@ -532,12 +594,13 @@ PanelWindow {
                 }
             }
 
-            // Pulsing red recording pill (visible only while recording)
+            // Pulsing red recording pill
             GlassPill {
                 visible: RecorderService.isRecording
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
                 implicitWidth: recRow.implicitWidth + 20
-                cornerRadius: 21
+                cornerRadius: barWindow.pillRad
                 interactive: true
                 border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
 
@@ -547,12 +610,8 @@ PanelWindow {
                     spacing: 6
 
                     Rectangle {
-                        id: recDot
-                        width: 9
-                        height: 9
-                        radius: 4.5
+                        width: 9; height: 9; radius: 4.5
                         color: Theme.errorColor
-
                         SequentialAnimation on opacity {
                             loops: Animation.Infinite
                             running: RecorderService.isRecording
@@ -561,13 +620,7 @@ PanelWindow {
                         }
                     }
 
-                    Text {
-                        text: "REC " + RecorderService.formattedTime
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: Theme.errorColor
-                    }
+                    Text { text: "REC " + RecorderService.formattedTime; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.errorColor }
                 }
 
                 MouseArea {
@@ -577,12 +630,41 @@ PanelWindow {
                 }
             }
 
-            // System tray (visible only when background tray apps are running)
+            // Multi-distro System Updates pill (only visible when updates are available)
             GlassPill {
-                visible: SystemTray.items.values.length > 0
+                visible: UpdateService.visibleOnBar
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: trayRow.implicitWidth + 16
-                cornerRadius: 21
+                implicitWidth: updRow.implicitWidth + (barWindow.isPills ? 18 : 10)
+                cornerRadius: barWindow.pillRad
+                interactive: true
+
+                RowLayout {
+                    id: updRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "󰏔"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.tertiary }
+                    Text { text: String(UpdateService.updateCount); font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.fgSurface }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) UpdateService.checkNow();
+                        else UpdateService.launchUpgrade();
+                    }
+                }
+            }
+
+            // System tray
+            GlassPill {
+                visible: ShellState.barShowTray && SystemTray.items.values.length > 0
+                flat: !barWindow.isPills
+                Layout.fillHeight: true
+                implicitWidth: trayRow.implicitWidth + (barWindow.isPills ? 16 : 8)
+                cornerRadius: barWindow.pillRad
 
                 RowLayout {
                     id: trayRow
@@ -595,8 +677,7 @@ PanelWindow {
                         delegate: Item {
                             id: trayDelegate
                             required property var modelData
-                            implicitWidth: 26
-                            implicitHeight: 26
+                            implicitWidth: 26; implicitHeight: 26
 
                             QsMenuAnchor {
                                 id: trayMenu
@@ -621,11 +702,8 @@ PanelWindow {
                                     if (mouse.button === Qt.RightButton) {
                                         if (trayDelegate.modelData.hasMenu) trayMenu.open();
                                     } else {
-                                        if (trayDelegate.modelData.onlyMenu && trayDelegate.modelData.hasMenu) {
-                                            trayMenu.open();
-                                        } else {
-                                            trayDelegate.modelData.activate(0, 0);
-                                        }
+                                        if (trayDelegate.modelData.onlyMenu && trayDelegate.modelData.hasMenu) trayMenu.open();
+                                        else trayDelegate.modelData.activate(0, 0);
                                     }
                                 }
                             }
@@ -634,13 +712,14 @@ PanelWindow {
                 }
             }
 
-            // Main right pill (Wi-Fi/BT, Volume, Notifications, Wallpapers, Dark/Light, Control Center)
+            // Main right capsule (Wi-Fi/BT, Volume, Notifications, Wallpapers, Dark/Light, Control Center)
             GlassPill {
                 id: rightPill
+                flat: !barWindow.isPills
                 Layout.fillHeight: true
-                implicitWidth: rightRow.implicitWidth + 16
+                implicitWidth: rightRow.implicitWidth + (barWindow.isPills ? 16 : 6)
                 width: implicitWidth
-                cornerRadius: 21
+                cornerRadius: barWindow.pillRad
 
                 onWidthChanged: {
                     if (width > 60 && barWindow.isThisScreenActive) {
@@ -648,204 +727,174 @@ PanelWindow {
                     }
                 }
 
-            RowLayout {
-                id: rightRow
-                anchors.centerIn: parent
-                spacing: 6
+                RowLayout {
+                    id: rightRow
+                    anchors.centerIn: parent
+                    spacing: 5
 
-                // Wi-Fi + Bluetooth indicator (click opens Settings -> Wi-Fi & Bluetooth)
-                GlassPill {
-                    interactive: true
-                    implicitWidth: netRow.implicitWidth + 14
-                    implicitHeight: 30
-                    cornerRadius: 15
+                    // Laptop Battery indicator (100% hidden on Desktop PCs)
+                    GlassPill {
+                        visible: PowerService.showBatteryOnBar
+                        flat: !barWindow.isPills
+                        interactive: true
+                        implicitWidth: batRow.implicitWidth + 14
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
 
-                    RowLayout {
-                        id: netRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            text: NetworkService.wifiIcon
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 14
-                            color: NetworkService.wifiEnabled ? Theme.primary : Theme.outline
-                        }
-
-                        Text {
-                            text: NetworkService.btIcon
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 14
-                            color: NetworkService.btConnectedCount > 0 ? Theme.tertiary : (NetworkService.btPowered ? Theme.fgSurface : Theme.outline)
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.toggleSettings(7)
-                    }
-                }
-
-                // Volume (LMB = Connected Surface EQ & Audio popup, RMB = mute, scroll = volume)
-                GlassPill {
-                    interactive: true
-                    active: ShellState.audioPopupOpen || ShellState.eqEnabled
-                    implicitWidth: volRow.implicitWidth + 14
-                    implicitHeight: 30
-                    cornerRadius: 15
-
-                    RowLayout {
-                        id: volRow
-                        anchors.centerIn: parent
-                        spacing: 5
-
-                        Text {
-                            text: AudioService.volumeIcon
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 15
-                            color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.primary)
-                        }
-
-                        Text {
-                            text: AudioService.muted ? "MUTE" : (Math.round(AudioService.volume * 100) + "%")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface)
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.LeftButton) {
-                                ShellState.toggleAudioPopup();
-                            } else {
-                                AudioService.toggleMute();
+                        RowLayout {
+                            id: batRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: PowerService.batteryIcon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 15
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : (PowerService.charging ? Theme.primary : Theme.tertiary)
+                            }
+                            Text {
+                                text: PowerService.batteryPercent + "%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Theme.fgSurface
                             }
                         }
-                        onWheel: wheel => {
-                            AudioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
-                        }
+
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleControlCenter() }
                     }
-                }
 
-                // Notifications button (bell + unread badge + right-click DND)
-                GlassPill {
-                    interactive: true
-                    active: NotificationService.unreadCount > 0 && !NotificationService.dnd
-                    implicitWidth: notifRow.implicitWidth + 14
-                    implicitHeight: 30
-                    cornerRadius: 15
+                    // Wi-Fi + Bluetooth
+                    GlassPill {
+                        visible: ShellState.barShowNetBt
+                        flat: !barWindow.isPills
+                        interactive: true
+                        implicitWidth: netRow.implicitWidth + 14
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
 
-                    RowLayout {
-                        id: notifRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Text {
-                            text: NotificationService.dnd
-                                ? "󰂛"
-                                : (NotificationService.unreadCount > 0 ? "󰂞" : "󰂚")
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 15
-                            color: NotificationService.dnd
-                                ? Theme.outline
-                                : (NotificationService.unreadCount > 0 ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                        RowLayout {
+                            id: netRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: NetworkService.wifiIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: NetworkService.wifiEnabled ? Theme.primary : Theme.outline }
+                            Text { text: NetworkService.btIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: NetworkService.btConnectedCount > 0 ? Theme.tertiary : (NetworkService.btPowered ? Theme.fgSurface : Theme.outline) }
                         }
 
-                        Text {
-                            visible: NotificationService.unreadCount > 0 && !NotificationService.dnd
-                            text: NotificationService.unreadCount > 9 ? "9+" : String(NotificationService.unreadCount)
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: Theme.fgPrimaryContainer
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.toggleSettings(7)
                         }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton) {
-                                NotificationService.toggleDnd();
-                            } else {
-                                ShellState.toggleNotifications();
+                    // Volume (LMB = Connected Surface EQ & Audio popup, RMB = mute, scroll = volume)
+                    GlassPill {
+                        visible: ShellState.barShowVolume
+                        flat: !barWindow.isPills
+                        interactive: true
+                        active: ShellState.audioPopupOpen || ShellState.eqEnabled
+                        implicitWidth: volRow.implicitWidth + 14
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
+
+                        RowLayout {
+                            id: volRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text { text: AudioService.volumeIcon; font.family: Theme.fontIcon; font.pixelSize: 15; color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.primary) }
+                            Text { text: AudioService.muted ? "MUTE" : (Math.round(AudioService.volume * 100) + "%"); font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface) }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.LeftButton) ShellState.toggleAudioPopup();
+                                else AudioService.toggleMute();
+                            }
+                            onWheel: wheel => AudioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05)
+                        }
+                    }
+
+                    // Notifications bell
+                    GlassPill {
+                        visible: ShellState.barShowNotif
+                        flat: !barWindow.isPills
+                        interactive: true
+                        active: NotificationService.unreadCount > 0 && !NotificationService.dnd
+                        implicitWidth: notifRow.implicitWidth + 14
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
+
+                        RowLayout {
+                            id: notifRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: NotificationService.dnd ? "󰂛" : (NotificationService.unreadCount > 0 ? "󰂞" : "󰂚")
+                                font.family: Theme.fontIcon; font.pixelSize: 15
+                                color: NotificationService.dnd ? Theme.outline : (NotificationService.unreadCount > 0 ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                            }
+                            Text {
+                                visible: NotificationService.unreadCount > 0 && !NotificationService.dnd
+                                text: NotificationService.unreadCount > 9 ? "9+" : String(NotificationService.unreadCount)
+                                font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                color: Theme.fgPrimaryContainer
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) NotificationService.toggleDnd();
+                                else ShellState.toggleNotifications();
                             }
                         }
                     }
-                }
 
-                GlassPill {
-                    interactive: true
-                    active: ShellState.wallpaperPickerOpen
-                    implicitWidth: 32
-                    implicitHeight: 30
-                    cornerRadius: 15
+                    // Wallpaper shortcut
+                    GlassPill {
+                        visible: ShellState.barShowWallBtn
+                        flat: !barWindow.isPills
+                        interactive: true
+                        active: ShellState.wallpaperPickerOpen
+                        implicitWidth: 32
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰸉"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 16
-                        color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                        Text { anchors.centerIn: parent; text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: 16; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleWallpaperPicker() }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.toggleWallpaperPicker()
-                    }
-                }
+                    // Dark / Light toggle
+                    GlassPill {
+                        visible: ShellState.barShowThemeBtn
+                        flat: !barWindow.isPills
+                        interactive: true
+                        implicitWidth: 32
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
 
-                GlassPill {
-                    interactive: true
-                    implicitWidth: 32
-                    implicitHeight: 30
-                    cornerRadius: 15
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: Theme.isDark ? "󰖔" : "󰖙"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 16
-                        color: Theme.primary
+                        Text { anchors.centerIn: parent; text: Theme.isDark ? "󰖔" : "󰖙"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.primary }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleMode() }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.toggleMode()
+                    // Control Center trigger (always visible so user can never lock themselves out)
+                    GlassPill {
+                        flat: !barWindow.isPills
+                        interactive: true
+                        active: ShellState.controlCenterOpen
+                        implicitWidth: 36
+                        implicitHeight: barWindow.subH
+                        cornerRadius: barWindow.subH / 2
+
+                        Text { anchors.centerIn: parent; text: "󰘮"; font.family: Theme.fontIcon; font.pixelSize: 16; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleControlCenter() }
                     }
                 }
-
-                GlassPill {
-                    interactive: true
-                    active: ShellState.controlCenterOpen
-                    implicitWidth: 36
-                    implicitHeight: 30
-                    cornerRadius: 15
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰘮"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 16
-                        color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: ShellState.toggleControlCenter()
-                    }
-                }
-            }
             }
         }
     }

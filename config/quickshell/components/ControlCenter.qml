@@ -13,18 +13,36 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool barTop:      ShellState.barPosition === "top"
+    readonly property bool barBottom:   ShellState.barPosition === "bottom"
+    readonly property bool barLeft:     ShellState.barPosition === "left"
+    readonly property bool barRight:    ShellState.barPosition === "right"
+    readonly property bool barVertical: barLeft || barRight
+    readonly property int  vertW:       Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
+    readonly property int  horizGap:    ShellState.barStyle === "pills" ? 10 : (ShellState.barHeight + (ShellState.barStyle === "attached" ? 8 : 16))
+    readonly property int  vertGap:     vertW + (ShellState.barStyle === "attached" ? 8 : 18)
+
     anchors {
-        top: true
-        right: true
+        top: barTop
+        bottom: barBottom || barVertical
+        left: barLeft
+        right: !barLeft
     }
 
     margins {
-        top: 10
-        right: 14
+        top: barTop ? horizGap : 0
+        bottom: barBottom ? horizGap : (barVertical ? 14 : 0)
+        left: barLeft ? vertGap : 0
+        right: barRight ? vertGap : (!barLeft ? 14 : 0)
     }
 
     readonly property real cardWidth: 404
-    readonly property real cardHeight: Math.max(410, contentCol.implicitHeight + 28)
+    readonly property real cardHeight: Math.max(220, contentCol.implicitHeight + 28)
+    readonly property int effectiveTab: {
+        if (ShellState.controlCenterTab === 1 && !ShellState.ccShowAlertsTab) return 0;
+        if (ShellState.controlCenterTab === 2 && !ShellState.ccShowClipTab) return 0;
+        return ShellState.controlCenterTab;
+    }
     implicitWidth: cardWidth + 20
     implicitHeight: cardHeight + 24
     color: "transparent"
@@ -61,24 +79,24 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: ccCard
-            anchors.top: parent.top
-            anchors.right: parent.right
+            x: panel.barLeft ? 0 : (parent.width - width)
+            y: panel.barTop ? 0 : (parent.height - height)
             expanded: panel.isExpanded
-            startWidth: ShellState.rightPillWidth
-            startHeight: 42
+            startWidth: panel.barVertical ? panel.vertW : ShellState.rightPillWidth
+            startHeight: panel.barVertical ? 52 : ShellState.barHeight
             targetWidth: panel.cardWidth
             targetHeight: panel.cardHeight
-            startRadius: 21
+            startRadius: Math.round((panel.barVertical ? panel.vertW : ShellState.barHeight) / 2)
             targetRadius: 26
 
             Item {
                 width: panel.cardWidth
                 height: panel.cardHeight
-                anchors.top: parent.top
-                anchors.right: parent.right
+                x: panel.barLeft ? 0 : (parent.width - width)
+                y: panel.barTop ? 0 : (parent.height - height)
                 opacity: ccCard.contentProgress
                 scale: 0.94 + 0.06 * ccCard.contentProgress
-                transformOrigin: Item.TopRight
+                transformOrigin: panel.barTop ? Item.TopRight : (panel.barLeft ? Item.BottomLeft : Item.BottomRight)
 
                 ColumnLayout {
                     id: contentCol
@@ -142,6 +160,7 @@ PanelWindow {
 
                                 // Tab 1: Alerts
                                 Rectangle {
+                                    visible: ShellState.ccShowAlertsTab
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     radius: 14
@@ -182,6 +201,7 @@ PanelWindow {
 
                                 // Tab 2: Clipboard
                                 Rectangle {
+                                    visible: ShellState.ccShowClipTab
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     radius: 14
@@ -269,11 +289,12 @@ PanelWindow {
                     // TAB 0: CONTROL PANEL
                     // ==========================================
                     ColumnLayout {
-                        visible: ShellState.controlCenterTab === 0
+                        visible: panel.effectiveTab === 0
                         Layout.fillWidth: true
                         spacing: 12
 
                         GridLayout {
+                            visible: ShellState.ccShowWifi || ShellState.ccShowBt || ShellState.ccShowGlass || ShellState.ccShowNight || ShellState.ccShowDnd || ShellState.ccShowTheme
                             Layout.fillWidth: true
                             columns: 2
                             rowSpacing: 8
@@ -281,6 +302,7 @@ PanelWindow {
 
                             // Quick Wi-Fi tile (LMB = toggle, RMB = Wi-Fi Settings)
                             GlassPill {
+                                visible: ShellState.ccShowWifi
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -323,6 +345,7 @@ PanelWindow {
 
                             // Quick Bluetooth tile (LMB = toggle, RMB = Bluetooth Settings)
                             GlassPill {
+                                visible: ShellState.ccShowBt
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -364,6 +387,7 @@ PanelWindow {
                             }
 
                             GlassPill {
+                                visible: ShellState.ccShowGlass
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -399,6 +423,7 @@ PanelWindow {
                             }
 
                             GlassPill {
+                                visible: ShellState.ccShowNight
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -434,6 +459,7 @@ PanelWindow {
                             }
 
                             GlassPill {
+                                visible: ShellState.ccShowDnd
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -469,6 +495,7 @@ PanelWindow {
                             }
 
                             GlassPill {
+                                visible: ShellState.ccShowTheme
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 cornerRadius: 16
@@ -506,11 +533,13 @@ PanelWindow {
 
                         // Audio sliders + expandable output (sink) and microphone (source) selectors
                         ColumnLayout {
+                            visible: ShellState.ccShowVolume || ShellState.ccShowMic || ShellState.ccShowMixerEq
                             Layout.fillWidth: true
                             spacing: 6
 
                             // Volume row + output selector toggle
                             RowLayout {
+                                visible: ShellState.ccShowVolume
                                 Layout.fillWidth: true
                                 spacing: 6
 
@@ -552,7 +581,7 @@ PanelWindow {
 
                             // Expandable audio outputs list (sinks)
                             ColumnLayout {
-                                visible: panel.sinkListOpen
+                                visible: ShellState.ccShowVolume && panel.sinkListOpen
                                 Layout.fillWidth: true
                                 spacing: 4
 
@@ -623,6 +652,7 @@ PanelWindow {
 
                             // Microphone row + input selector toggle
                             RowLayout {
+                                visible: ShellState.ccShowMic
                                 Layout.fillWidth: true
                                 spacing: 6
 
@@ -664,7 +694,7 @@ PanelWindow {
 
                             // Expandable audio inputs / microphones list (sources)
                             ColumnLayout {
-                                visible: panel.sourceListOpen
+                                visible: ShellState.ccShowMic && panel.sourceListOpen
                                 Layout.fillWidth: true
                                 spacing: 4
 
@@ -735,6 +765,7 @@ PanelWindow {
 
                             // Compact Per-App Mixer + Equalizer quick row
                             RowLayout {
+                                visible: ShellState.ccShowMixerEq
                                 Layout.fillWidth: true
                                 spacing: 6
 
@@ -813,13 +844,58 @@ PanelWindow {
 
                             // Expandable inline Per-App Volume Mixer
                             AppMixerList {
-                                visible: panel.mixerListOpen
+                                visible: ShellState.ccShowMixerEq && panel.mixerListOpen
                                 Layout.fillWidth: true
                                 showEmptyHint: true
                             }
                         }
 
+                        // Laptop Screen Brightness slider (hidden on Desktop PCs)
+                        GlassSlider {
+                            visible: PowerService.showBrightnessUi
+                            Layout.fillWidth: true
+                            icon: PowerService.brightnessIcon
+                            label: "Display"
+                            value: PowerService.brightness
+                            muted: false
+                            onMoved: v => PowerService.setBrightness(v)
+                        }
+
+                        // Laptop Power Profiles 3-way selector (hidden on Desktop PCs)
+                        RowLayout {
+                            visible: PowerService.showPowerProfilesUi
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { id: "power-saver", icon: "󰌪", label: I18n.t("ppSaver") },
+                                    { id: "balanced",    icon: "󰾅", label: I18n.t("ppBalanced") },
+                                    { id: "performance", icon: "󰓅", label: I18n.t("ppPerf") }
+                                ]
+
+                                GlassPill {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 32
+                                    cornerRadius: 14
+                                    interactive: true
+                                    active: PowerService.powerProfile === modelData.id
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 4
+                                        Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 13; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.primary }
+                                        Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                    }
+
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: PowerService.setPowerProfile(parent.modelData.id) }
+                                }
+                            }
+                        }
+
                         Text {
+                            visible: ShellState.ccShowPalette
                             text: I18n.t("paletteTitle")
                             font.family: Theme.fontUi
                             font.pixelSize: 12
@@ -828,6 +904,7 @@ PanelWindow {
                         }
 
                         RowLayout {
+                            visible: ShellState.ccShowPalette
                             Layout.fillWidth: true
                             spacing: 6
 
@@ -846,7 +923,7 @@ PanelWindow {
                                     implicitHeight: 30
                                     cornerRadius: 15
                                     interactive: true
-                                    active: ShellState.scheme === modelData.id
+                                    active: ShellState.colorPreset === "matugen" && ShellState.scheme === modelData.id
 
                                     Text {
                                         anchors.centerIn: parent
@@ -867,6 +944,7 @@ PanelWindow {
                         }
 
                         RowLayout {
+                            visible: ShellState.ccShowFooter
                             Layout.fillWidth: true
                             spacing: 6
 
@@ -961,7 +1039,7 @@ PanelWindow {
                     // TAB 1: NOTIFICATION CENTER
                     // ==========================================
                     ColumnLayout {
-                        visible: ShellState.controlCenterTab === 1
+                        visible: panel.effectiveTab === 1
                         Layout.fillWidth: true
                         spacing: 10
 
@@ -1152,7 +1230,7 @@ PanelWindow {
                     // TAB 2: CLIPBOARD + EMOJI + NERD FONT ICONS
                     // ==========================================
                     ColumnLayout {
-                        visible: ShellState.controlCenterTab === 2
+                        visible: panel.effectiveTab === 2
                         Layout.fillWidth: true
                         spacing: 10
 

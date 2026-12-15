@@ -83,31 +83,65 @@ ShellRoot {
             ShellState.lockScreen();
         }
 
+        function toggleCaptureHub(): void {
+            ShellState.toggleCaptureHub();
+        }
+
+        function toggleNotes(): void {
+            ShellState.toggleNotes();
+        }
+
+        function openWelcome(): void {
+            ShellState.openWelcome();
+        }
+
+        function stepBrightness(delta: int): void {
+            PowerService.stepBrightness(delta);
+        }
+
         function toggleLang(): void {
             ShellState.toggleLang();
         }
     }
 
-    // Desktop Layer Widgets (WlrLayer.Bottom — sits behind all windows)
+    // Desktop Layer Widgets (primary monitor only by default to save ~45MB GPU/RAM swapchain)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            active: ShellState.showDesktopWidgets
+            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar
+            readonly property bool onThisScreen: ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
+            active: ShellState.showDesktopWidgets && anyWidgetEnabled && onThisScreen
             sourceComponent: DesktopWidgets {
                 screen: modelData
             }
         }
     }
 
-    // Top bar on every monitor
+    // Horizontal panel bar on every monitor (Top / Bottom)
     Variants {
         model: Quickshell.screens
 
-        Bar {
+        Loader {
             required property var modelData
-            screen: modelData
+            active: ShellState.barPosition !== "left" && ShellState.barPosition !== "right"
+            sourceComponent: Bar {
+                screen: modelData
+            }
+        }
+    }
+
+    // Vertical side bar on every monitor (Left / Right)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.barPosition === "left" || ShellState.barPosition === "right"
+            sourceComponent: VerticalBar {
+                screen: modelData
+            }
         }
     }
 
@@ -264,21 +298,64 @@ ShellRoot {
         }
     }
 
-    // Floating OSD capsule (volume / microphone)
+    // Floating OSD capsule (volume / microphone / laptop brightness)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            active: AudioService.osdVisible && (AudioService.osdScreen === "" || AudioService.osdScreen === modelData.name)
+            readonly property string osdTargetScreen: PowerService.osdVisible ? PowerService.osdScreen : AudioService.osdScreen
+            active: (AudioService.osdVisible || PowerService.osdVisible) && (osdTargetScreen === "" || osdTargetScreen === modelData.name)
             sourceComponent: OsdPopup {
                 screen: modelData
             }
         }
     }
 
-    // Native Liquid Glass Session Lockscreen (WlSessionLock + PAM)
-    LockScreen {}
+    // macOS Cmd+Shift+5 style Capture, Recording & Color Picker Studio HUD
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.captureHubOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: CaptureHub {
+                screen: modelData
+            }
+        }
+    }
+
+    // Quick Glass Scratchpad / Notes (SUPER + G)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.notesOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: QuickNotes {
+                screen: modelData
+            }
+        }
+    }
+
+    // Interactive First-Run Welcome & Style Wizard
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.welcomeOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: WelcomeWizard {
+                screen: modelData
+            }
+        }
+    }
+
+    // Native Liquid Glass Session Lockscreen (lazy-loaded: 0 MB RAM while unlocked)
+    Loader {
+        active: ShellState.lockScreenOpen
+        sourceComponent: LockScreen {}
+    }
 
     // Floating notification toasts (hidden while Control Center is open)
     Variants {

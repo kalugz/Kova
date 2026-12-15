@@ -21,7 +21,9 @@ PanelWindow {
     property bool entered: false
     property bool copied: false
 
-    property string osName: "Arch Linux"
+    property string osName: ShellState.distroName
+    property string distroIcon: ShellState.distroIcon
+    property string distroLogoUrl: ""
     property string hostStr: ""
     property string hyprVer: "Hyprland"
     property string kernelVer: ""
@@ -65,10 +67,17 @@ PanelWindow {
             "def sh(c):\n" +
             "    try: return subprocess.check_output(c, shell=True, text=True, stderr=subprocess.DEVNULL).strip()\n" +
             "    except: return ''\n" +
-            "os_name = 'Arch Linux'\n" +
+            "os_name = 'Linux'\n" +
+            "os_id = ''\n" +
+            "os_like = ''\n" +
+            "os_logo = ''\n" +
             "if os.path.exists('/etc/os-release'):\n" +
             "    for l in open('/etc/os-release'):\n" +
+            "        l = l.strip()\n" +
             "        if l.startswith('PRETTY_NAME='): os_name = l.split('=',1)[1].strip().strip('\"')\n" +
+            "        elif l.startswith('ID='): os_id = l.split('=',1)[1].strip().strip('\"')\n" +
+            "        elif l.startswith('ID_LIKE='): os_like = l.split('=',1)[1].strip().strip('\"')\n" +
+            "        elif l.startswith('LOGO='): os_logo = l.split('=',1)[1].strip().strip('\"')\n" +
             "cpu = sh(\"awk -F: '/model name/{gsub(/^ +/,\\\"\\\",$2); print $2; exit}' /proc/cpuinfo\")\n" +
             "cpu = re.sub(r'\\s+\\d+-Core Processor$', '', cpu).strip()\n" +
             "gpu_raw = sh(\"lspci | grep -iE 'vga|3d|display' | head -n 1\")\n" +
@@ -79,21 +88,24 @@ PanelWindow {
             "hv = sh(\"Hyprland --version | head -n 1 | awk '{print $1, $2}'\") or 'Hyprland'\n" +
             "up = sh('uptime -p').replace('up ', '')\n" +
             "host = f\"{os.getenv('USER','user')}@{sh('uname -n')}\"\n" +
-            "print(json.dumps({'os':os_name,'host':host,'hypr':hv + ' (Lua)','kernel':kern,'cpu':cpu,'gpu':gpu,'ram':ram,'uptime':up}))\n"
+            "print(json.dumps({'os':os_name,'id':os_id,'like':os_like,'logo':os_logo,'host':host,'hypr':hv + ' (Lua)','kernel':kern,'cpu':cpu,'gpu':gpu,'ram':ram,'uptime':up}))\n"
         ]
         stdout: SplitParser {
             splitMarker: ""
             onRead: data => {
                 try {
                     const d = JSON.parse(data.trim());
-                    aboutWin.osName    = d.os     || "Arch Linux";
-                    aboutWin.hostStr   = d.host   || "";
-                    aboutWin.hyprVer   = d.hypr   || "Hyprland";
-                    aboutWin.kernelVer = d.kernel || "";
-                    aboutWin.cpuModel  = d.cpu    || "";
-                    aboutWin.gpuModel  = d.gpu    || "";
-                    aboutWin.ramTotal  = d.ram    || "";
-                    aboutWin.uptimeStr = d.uptime || "";
+                    aboutWin.osName     = d.os     || ShellState.distroName;
+                    aboutWin.distroIcon = ShellState.resolveDistroIcon(d.id || ShellState.distroId, d.like || ShellState.distroIdLike);
+                    const logoKey = d.logo || ShellState.distroLogoName;
+                    aboutWin.distroLogoUrl = (aboutWin.distroIcon === "\uf31a" && logoKey) ? Quickshell.iconPath(logoKey, true) : "";
+                    aboutWin.hostStr    = d.host   || "";
+                    aboutWin.hyprVer    = d.hypr   || "Hyprland";
+                    aboutWin.kernelVer  = d.kernel || "";
+                    aboutWin.cpuModel   = d.cpu    || "";
+                    aboutWin.gpuModel   = d.gpu    || "";
+                    aboutWin.ramTotal   = d.ram    || "";
+                    aboutWin.uptimeStr  = d.uptime || "";
                 } catch (e) {}
             }
         }
@@ -113,8 +125,8 @@ PanelWindow {
             opacity: aboutWin.entered ? 1.0 : 0.0
             scale: aboutWin.entered ? 1.0 : 0.92
 
-            Behavior on opacity { NumberAnimation { duration: 180 } }
-            Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(260); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
 
             ColumnLayout {
                 id: mainCol
@@ -159,7 +171,7 @@ PanelWindow {
                     }
                 }
 
-                // Hero: Arch logo in a glass squircle + distro name + Vitrum badge
+                // Hero: Dynamic distro logo (Arch, CachyOS, EndeavourOS, Fedora, NixOS, etc.) + distro name + Vitrum badge
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 16
@@ -175,12 +187,27 @@ PanelWindow {
                         border.width: 1.5
                         border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75)
 
+                        Image {
+                            id: distroImg
+                            anchors.centerIn: parent
+                            width: 44
+                            height: 44
+                            source: aboutWin.distroLogoUrl
+                            sourceSize.width: 44
+                            sourceSize.height: 44
+                            cache: false
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectFit
+                            visible: aboutWin.distroLogoUrl.length > 0 && status === Image.Ready
+                        }
+
                         Text {
                             anchors.centerIn: parent
-                            text: "󰣇"
+                            text: aboutWin.distroIcon
                             font.family: Theme.fontIcon
                             font.pixelSize: 38
                             color: Theme.primary
+                            visible: !distroImg.visible
                         }
                     }
 

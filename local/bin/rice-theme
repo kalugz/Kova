@@ -5,23 +5,27 @@ STATE_FILE="$HOME/.config/quickshell/state.json"
 WALLPAPER=""
 MODE=""
 SCHEME=""
+FORCE_MATUGEN=0
 
 # Read current state from state.json as defaults
 if [[ -f "$STATE_FILE" ]]; then
     DEFAULT_WALL="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('wallpaper', ''))" 2>/dev/null || true)"
     DEFAULT_MODE="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('mode', 'dark'))" 2>/dev/null || echo dark)"
     DEFAULT_SCHEME="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('scheme', 'scheme-tonal-spot'))" 2>/dev/null || echo scheme-tonal-spot)"
+    COLOR_PRESET="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('colorPreset', 'matugen'))" 2>/dev/null || echo matugen)"
 else
     DEFAULT_WALL="/usr/share/hypr/wall0.png"
     DEFAULT_MODE="dark"
     DEFAULT_SCHEME="scheme-tonal-spot"
+    COLOR_PRESET="matugen"
 fi
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --wallpaper|-w) WALLPAPER="$2"; shift 2 ;;
-        --mode|-m)      MODE="$2"; shift 2 ;;
-        --scheme|-s)    SCHEME="$2"; shift 2 ;;
+        --wallpaper|-w)  WALLPAPER="$2"; shift 2 ;;
+        --mode|-m)       MODE="$2"; FORCE_MATUGEN=1; shift 2 ;;
+        --scheme|-s)     SCHEME="$2"; FORCE_MATUGEN=1; shift 2 ;;
+        --force-matugen) FORCE_MATUGEN=1; shift ;;
         *)
             if [[ -z "$WALLPAPER" && -f "$1" ]]; then
                 WALLPAPER="$1"
@@ -40,7 +44,7 @@ if [[ ! -f "$WALLPAPER" ]]; then
     exit 1
 fi
 
-# 1. Set wallpaper with smooth transition (awww)
+# 1. Set wallpaper with smooth transition (awww, or swww fallback on distros shipping swww)
 if command -v awww >/dev/null 2>&1; then
     awww query >/dev/null 2>&1 || (awww-daemon >/dev/null 2>&1 & sleep 0.3)
     awww img "$WALLPAPER" \
@@ -48,35 +52,46 @@ if command -v awww >/dev/null 2>&1; then
         --transition-pos 0.5,0.5 \
         --transition-fps 60 \
         --transition-duration 0.85
+elif command -v swww >/dev/null 2>&1; then
+    swww query >/dev/null 2>&1 || (swww-daemon >/dev/null 2>&1 & sleep 0.3)
+    swww img "$WALLPAPER" \
+        --transition-type grow \
+        --transition-pos 0.5,0.5 \
+        --transition-fps 60 \
+        --transition-duration 0.85
 fi
 
-# 2. Generate system-wide Material You palette (Matugen v4)
-if command -v matugen >/dev/null 2>&1; then
-    matugen image "$WALLPAPER" \
-        --mode "$MODE" \
-        --type "$SCHEME" \
-        --source-color-index 0
-else
-    echo "Warning: matugen is not installed. Install with: sudo pacman -S matugen" >&2
-fi
+# 2. Generate system-wide Material You palette (Matugen v4) unless a static preset is locked
+if [[ "$FORCE_MATUGEN" == "1" || "$COLOR_PRESET" == "matugen" ]]; then
+    if command -v matugen >/dev/null 2>&1; then
+        matugen image "$WALLPAPER" \
+            --mode "$MODE" \
+            --type "$SCHEME" \
+            --source-color-index 0
+    else
+        echo "Warning: matugen is not installed. Install with: sudo pacman -S matugen" >&2
+    fi
 
-# 3. Sync Dark/Light mode for GTK/portals and live-reload Neovim
-if command -v gsettings >/dev/null 2>&1; then
-    gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
-    gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
+    # 3. Sync Dark/Light mode for GTK/portals and live-reload Neovim
+    if command -v gsettings >/dev/null 2>&1; then
+        gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
+        gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
+    fi
+    pkill -SIGUSR1 nvim 2>/dev/null || true
 fi
-pkill -SIGUSR1 nvim 2>/dev/null || true
 
 # 4. Persist current state to state.json (keeps CLI invocations in sync)
 if [[ -f "$STATE_FILE" ]]; then
-    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" <<'PY'
+    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" <<'PY'
 import json, sys
-path, wall, mode, scheme = sys.argv[1:5]
+path, wall, mode, scheme, forced = sys.argv[1:6]
 with open(path, "r") as f:
     data = json.load(f)
 data["wallpaper"] = wall
 data["mode"] = mode
 data["scheme"] = scheme
+if forced == "1":
+    data["colorPreset"] = "matugen"
 with open(path, "w") as f:
     json.dump(data, f, indent=2)
 PY

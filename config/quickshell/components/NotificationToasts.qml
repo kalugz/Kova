@@ -18,9 +18,10 @@ PanelWindow {
         right: true
     }
 
+    readonly property int vertW: Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
     margins {
-        top: 62
-        right: 14
+        top: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 12 : 20)) : 14
+        right: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" ? 10 : 20)) : 14
     }
 
     implicitWidth: 380
@@ -82,9 +83,9 @@ PanelWindow {
                     opacity: toastItem.entered ? 1.0 : 0.0
                     scale: toastItem.entered ? 1.0 : 0.94
 
-                    Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                    Behavior on x { NumberAnimation { duration: ShellState.animMs(270); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+                    Behavior on opacity { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
 
                     border.color: toastItem.modelData.isCritical
                         ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)

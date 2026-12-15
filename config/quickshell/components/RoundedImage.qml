@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// Image with crisp rounded corners (MultiEffect mask — prevents square corner bleed)
+// Image with crisp rounded corners (stable sourceSize prevents aborting HTTP art fetches during morph animations)
 Item {
     id: root
 
@@ -11,6 +11,7 @@ Item {
     property real imageOpacity: 1.0
     property int sourceWidth: 0
     property int sourceHeight: 0
+    property bool cacheImage: true
     readonly property int status: img.status
 
     Image {
@@ -19,8 +20,9 @@ Item {
         source: root.source
         fillMode: root.fillMode
         asynchronous: true
-        sourceSize.width: root.sourceWidth > 0 ? root.sourceWidth : width * 2
-        sourceSize.height: root.sourceHeight > 0 ? root.sourceHeight : height * 2
+        cache: root.cacheImage
+        sourceSize.width: root.sourceWidth > 0 ? root.sourceWidth : 256
+        sourceSize.height: root.sourceHeight > 0 ? root.sourceHeight : 256
         visible: false
     }
 
@@ -28,6 +30,7 @@ Item {
         id: maskRect
         anchors.fill: parent
         radius: root.radius
+        color: "#ffffff"
         visible: false
         layer.enabled: true
         layer.smooth: true

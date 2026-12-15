@@ -1,5 +1,5 @@
 # ============================================================
-# Zsh — Arch Linux + Hyprland + Material You + Liquid Glass
+# Zsh — Vitrum (Hyprland Lua + Material You + Liquid Glass)
 # ============================================================
 
 # Local scripts (e.g., rice-theme)
@@ -37,18 +37,40 @@ zle -N down-line-or-beginning-search
 bindkey '^[[A' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
 
-# Zsh plugins (from Arch extra repo)
-[[ -f /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] && \
-    source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+# Zsh plugins (multi-distro paths: Arch, CachyOS, Fedora, Debian/Ubuntu, openSUSE, Void)
+for _zplug in \
+    /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/local/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+    if [[ -f "$_zplug" ]]; then
+        source "$_zplug"
+        break
+    fi
+done
 
-[[ -f /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] && \
-    source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+for _zplug in \
+    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/local/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
+    if [[ -f "$_zplug" ]]; then
+        source "$_zplug"
+        break
+    fi
+done
+unset _zplug
 
 # Zoxide (smart cd -> use: z <folder>)
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
 
-# FZF (Ctrl+R history, Ctrl+T files)
-command -v fzf >/dev/null 2>&1 && source <(fzf --zsh)
+# FZF (Ctrl+R history, Ctrl+T files — supports both fzf >=0.48 and older Debian/Ubuntu)
+if command -v fzf >/dev/null 2>&1; then
+    if fzf --zsh >/dev/null 2>&1; then
+        source <(fzf --zsh)
+    else
+        [[ -f /usr/share/doc/fzf/examples/key-bindings.zsh ]] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+        [[ -f /usr/share/doc/fzf/examples/completion.zsh ]] && source /usr/share/doc/fzf/examples/completion.zsh
+    fi
+fi
 
 # Starship prompt (or clean fallback if starship is not installed yet)
 if command -v starship >/dev/null 2>&1; then
@@ -74,7 +96,7 @@ alias theme='rice-theme'
 alias reload-hypr='hyprctl reload'
 alias c='clear'
 
-# Auto-run fastfetch (compact Arch logo) on interactive terminal startup
+# Auto-run fastfetch (auto-detected compact distro logo) on interactive terminal startup
 if [[ -o interactive ]] && command -v fastfetch >/dev/null 2>&1; then
     fastfetch
 fi

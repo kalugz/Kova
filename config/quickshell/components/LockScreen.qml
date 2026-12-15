@@ -91,13 +91,16 @@ Scope {
             id: lockSurface
             color: Theme.surface
 
-            // Full-screen blurred wallpaper background
+            // Full-screen blurred wallpaper background (bounded sourceSize for low RAM)
             Image {
                 id: bgWall
                 anchors.fill: parent
                 source: ShellState.currentWallpaper ? ("file://" + ShellState.currentWallpaper) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                cache: false
+                sourceSize.width: 1280
+                sourceSize.height: 720
                 visible: false
             }
 

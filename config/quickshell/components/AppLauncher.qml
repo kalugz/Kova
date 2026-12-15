@@ -23,6 +23,9 @@ PanelWindow {
     property int selectedIndex: 0
     property var fileResults: []
     property bool searchingFiles: false
+    property bool entered: false
+
+    Component.onCompleted: Qt.callLater(() => { entered = true; })
 
     readonly property bool isCalcMode:   query.trim().startsWith("=")
     readonly property bool isCmdMode:    query.trim().startsWith(">")
@@ -75,9 +78,15 @@ PanelWindow {
         { id: "settings",  icon: "󰒓", title: "Open Vitrum Settings",               desc: "Configure glass, dock, audio, wifi",   k: "settings config preferences" },
         { id: "overview",  icon: "󰖲", title: "Open Workspace Overview",            desc: "Mission Control window switcher",      k: "overview windows mission control" },
         { id: "focus",     icon: "󱎫", title: "Open Focus / Pomodoro & Todo",       desc: "Start timer or manage tasks",          k: "focus pomodoro timer todo" },
+        { id: "capture",   icon: "󰄀", title: "Open Capture & Color Studio",        desc: "Screenshot, record & HEX picker HUD",  k: "capture screenshot record color picker" },
+        { id: "notes",     icon: "󰠮", title: "Open Quick Scratchpad / Notes",      desc: "Glass auto-saved quick notes",         k: "notes scratchpad memo text" },
+        { id: "welcome",   icon: "󱁿", title: "Launch Vitrum Welcome Wizard",       desc: "Interactive glass style setup tour",   k: "welcome wizard onboarding tour setup" },
+        { id: "sysupd",    icon: "󰏔", title: "Upgrade System Packages",            desc: "Run distro package upgrade in Kitty",  k: "upgrade pacman dnf zypper apt packages" },
         { id: "about",     icon: "󰣇", title: "About This System",                  desc: "Show distro & hardware specs",         k: "about system specs info" },
         { id: "reload",    icon: "󰑐", title: "Reload Hyprland Config",             desc: "Run hyprctl reload",                   k: "reload hyprland refresh" },
         { id: "sync",      icon: "󰓦", title: "Sync Configs to ~/Vitrum",           desc: "Run sync-from-system.sh",              k: "sync dotfiles git vitrum" },
+        { id: "update",    icon: "󰚰", title: "Update Vitrum Shell",                desc: "Pull latest Vitrum safely from GitHub", k: "update upgrade git pull vitrum" },
+        { id: "restart",   icon: "󰜉", title: "Restart Quickshell (Free RAM)",      desc: "Clean restart with low-RAM tuning",    k: "restart ram memory reload shell" },
         { id: "lock",      icon: "󰌾", title: "Lock Screen",                        desc: "Launch lockscreen",                    k: "lock hyprlock session" }
     ]
 
@@ -206,9 +215,15 @@ PanelWindow {
             case "settings":  ShellState.toggleSettings(0); break;
             case "overview":  ShellState.toggleOverview(); break;
             case "focus":     ShellState.openFocusPopup(); break;
+            case "capture":   ShellState.toggleCaptureHub(); break;
+            case "notes":     ShellState.toggleNotes(); break;
+            case "welcome":   ShellState.openWelcome(); break;
+            case "sysupd":    UpdateService.launchUpgrade(); break;
             case "about":     ShellState.toggleAbout(); break;
             case "reload":    Quickshell.execDetached(["hyprctl", "reload"]); break;
             case "sync":      Quickshell.execDetached(["bash", "-lc", "$HOME/Vitrum/sync-from-system.sh && notify-send -a 'Vitrum' 'Synced to ~/Vitrum' 'Ready to commit & push!'"]); break;
+            case "update":    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/vitrum-update"]); break;
+            case "restart":   ShellState.restartShellClean(); break;
             case "lock":      ShellState.lockScreen(); break;
         }
     }
@@ -278,6 +293,10 @@ PanelWindow {
     GlassPill {
         anchors.fill: parent
         cornerRadius: 26
+        opacity: launcher.entered ? 1.0 : 0.0
+        scale: launcher.entered ? 1.0 : 0.94
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
 
         ColumnLayout {
             anchors.fill: parent

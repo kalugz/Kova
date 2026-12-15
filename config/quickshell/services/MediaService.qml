@@ -41,7 +41,39 @@ QtObject {
     readonly property string title: activePlayer ? (activePlayer.trackTitle || I18n.t("unknownTrack")) : ""
     readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
     readonly property string album: activePlayer ? (activePlayer.trackAlbum || "") : ""
-    readonly property string artUrl: activePlayer ? (activePlayer.trackArtUrl || "") : ""
+    readonly property string rawArtUrl: activePlayer ? (activePlayer.trackArtUrl || "") : ""
+    property string cachedArtUrl: ""
+    readonly property string artUrl: {
+        if (!rawArtUrl || rawArtUrl.length === 0) return "";
+        if (rawArtUrl.startsWith("http://") || rawArtUrl.startsWith("https://")) return cachedArtUrl;
+        return rawArtUrl;
+    }
+
+    function syncArt() {
+        if (!rawArtUrl || rawArtUrl.length === 0) {
+            cachedArtUrl = "";
+            artFetchProc.running = false;
+            return;
+        }
+        if (rawArtUrl.startsWith("http://") || rawArtUrl.startsWith("https://")) {
+            artFetchProc.running = false;
+            artFetchProc.command = [
+                "bash", "-lc",
+                "mkdir -p /tmp/vitrum-art; " +
+                "h=$(printf '%s' \"$1\" | sha1sum | awk '{print $1}'); " +
+                "f=\"/tmp/vitrum-art/$h.img\"; " +
+                "if [ ! -s \"$f\" ]; then curl -fsSL --max-time 6 -o \"$f.tmp\" \"$1\" && mv -f \"$f.tmp\" \"$f\"; fi; " +
+                "[ -s \"$f\" ] && printf 'file://%s' \"$f\"",
+                "--", rawArtUrl
+            ];
+            artFetchProc.running = true;
+        } else {
+            cachedArtUrl = rawArtUrl;
+        }
+    }
+
+    onRawArtUrlChanged: syncArt()
+    Component.onCompleted: syncArt()
     readonly property string playerName: activePlayer ? (activePlayer.identity || activePlayer.dbusName || "Media") : ""
     readonly property real length: activePlayer ? (activePlayer.length || 0) : 0
     readonly property bool canGoNext: activePlayer ? (activePlayer.canGoNext ?? true) : false
@@ -217,6 +249,20 @@ QtObject {
         }
         onRunningChanged: {
             if (!running) root.lyricsLoading = false;
+        }
+    }
+
+    // Fetch remote album art via curl to avoid Qt 6.12.1 QHttp2Connection crashes
+    property Process artFetchProc: Process {
+        id: artFetchProc
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                const path = data.trim();
+                if (path.startsWith("file://")) {
+                    root.cachedArtUrl = path;
+                }
+            }
         }
     }
 

@@ -13,14 +13,27 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool barTop:      ShellState.barPosition === "top"
+    readonly property bool barBottom:   ShellState.barPosition === "bottom"
+    readonly property bool barLeft:     ShellState.barPosition === "left"
+    readonly property bool barRight:    ShellState.barPosition === "right"
+    readonly property bool barVertical: barLeft || barRight
+    readonly property int  vertW:       Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
+    readonly property int  horizGap:    ShellState.barStyle === "pills" ? 10 : (ShellState.barHeight + (ShellState.barStyle === "attached" ? 8 : 16))
+    readonly property int  vertGap:     vertW + (ShellState.barStyle === "attached" ? 8 : 18)
+
     anchors {
-        top: true
-        right: true
+        top: barTop
+        bottom: barBottom || barVertical
+        left: barLeft
+        right: !barLeft
     }
 
     margins {
-        top: 10
-        right: 14
+        top: barTop ? horizGap : 0
+        bottom: barBottom ? horizGap : (barVertical ? 14 : 0)
+        left: barLeft ? vertGap : 0
+        right: barRight ? vertGap : (!barLeft ? 14 : 0)
     }
 
     property bool isExpanded: false
@@ -48,24 +61,24 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: audioCard
-            anchors.top: parent.top
-            anchors.right: parent.right
+            x: audioWin.barLeft ? 0 : (parent.width - width)
+            y: audioWin.barTop ? 0 : (parent.height - height)
             expanded: audioWin.isExpanded
-            startWidth: ShellState.rightPillWidth
-            startHeight: 42
+            startWidth: audioWin.barVertical ? audioWin.vertW : ShellState.rightPillWidth
+            startHeight: audioWin.barVertical ? 52 : ShellState.barHeight
             targetWidth: audioWin.cardWidth
             targetHeight: audioWin.cardHeight
-            startRadius: 21
+            startRadius: Math.round((audioWin.barVertical ? audioWin.vertW : ShellState.barHeight) / 2)
             targetRadius: 26
 
             Item {
                 width: audioWin.cardWidth
                 height: audioWin.cardHeight
-                anchors.top: parent.top
-                anchors.right: parent.right
+                x: audioWin.barLeft ? 0 : (parent.width - width)
+                y: audioWin.barTop ? 0 : (parent.height - height)
                 opacity: audioCard.contentProgress
                 scale: 0.94 + 0.06 * audioCard.contentProgress
-                transformOrigin: Item.TopRight
+                transformOrigin: audioWin.barTop ? Item.TopRight : (audioWin.barLeft ? Item.BottomLeft : Item.BottomRight)
 
                 ColumnLayout {
                     id: contentCol

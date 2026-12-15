@@ -26,6 +26,11 @@ local function get_num(key, default)
     return tonumber(val) or default
 end
 
+local function get_str(key, default)
+    local val = state:match('"' .. key .. '"%s*:%s*"([^"]+)"')
+    return val or default
+end
+
 local liquid_glass   = get_bool("liquidGlass", false)
 local refraction     = get_num("refraction", 12)
 local bulb           = get_num("bulb", 26)
@@ -35,6 +40,11 @@ local gaps_in        = get_num("gapsIn", 6)
 local gaps_out       = get_num("gapsOut", 12)
 local active_opacity = get_num("activeOpacity", 0.94)
 local inactive_op    = math.max(0.65, active_opacity - 0.06)
+local anim_speed     = get_str("animSpeed", "normal")
+local anim_mult      = (anim_speed == "fast") and 0.70 or ((anim_speed == "relaxed") and 1.38 or 1.0)
+local spring_stiff   = (anim_speed == "fast") and 340 or ((anim_speed == "relaxed") and 195 or 275)
+local spring_damp    = (anim_speed == "fast") and 27  or ((anim_speed == "relaxed") and 21  or 25)
+local function aspd(v) return math.max(0.8, math.floor(v * anim_mult * 10 + 0.5) / 10) end
 
 hl.config({
     general = {
@@ -122,24 +132,28 @@ hl.config({
     },
 })
 
--- Curves and springs
-hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.23, 1 },    { 0.32, 1 }    } })
+-- Curves and springs (scaled dynamically by Vitrum animSpeed setting)
+hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.22, 1 },    { 0.36, 1 }    } })
+hl.curve("easeOutExpo",    { type = "bezier", points = { { 0.16, 1 },    { 0.30, 1 }    } })
 hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 }    } })
 hl.curve("linear",         { type = "bezier", points = { { 0, 0 },       { 1, 1 }       } })
 hl.curve("almostLinear",   { type = "bezier", points = { { 0.5, 0.5 },   { 0.75, 1 }    } })
 hl.curve("quick",          { type = "bezier", points = { { 0.15, 0 },    { 0.1, 1 }     } })
-hl.curve("fluidSpring",    { type = "spring", mass = 1, stiffness = 240, damping = 24 })
+hl.curve("fluidSpring",    { type = "spring", mass = 1, stiffness = spring_stiff,       damping = spring_damp })
+hl.curve("snappySpring",   { type = "spring", mass = 1, stiffness = spring_stiff + 55,  damping = spring_damp + 2 })
 
-hl.animation({ leaf = "global",        enabled = true, speed = 10,   bezier = "default" })
-hl.animation({ leaf = "border",        enabled = true, speed = 5.4,  bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",       enabled = true, speed = 4.8,  spring = "fluidSpring" })
-hl.animation({ leaf = "windowsIn",     enabled = true, speed = 4.2,  spring = "fluidSpring", style = "popin 88%" })
-hl.animation({ leaf = "windowsOut",    enabled = true, speed = 1.8,  bezier = "easeOutQuint", style = "popin 88%" })
-hl.animation({ leaf = "fadeIn",        enabled = true, speed = 1.8,  bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut",       enabled = true, speed = 1.5,  bezier = "almostLinear" })
-hl.animation({ leaf = "fade",          enabled = true, speed = 3.0,  bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true, speed = 3.8,  bezier = "easeOutQuint" })
-hl.animation({ leaf = "layersIn",      enabled = true, speed = 3.6,  spring = "fluidSpring", style = "popin 92%" })
-hl.animation({ leaf = "layersOut",     enabled = true, speed = 2.0,  bezier = "easeOutQuint", style = "fade" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 3.2,  spring = "fluidSpring", style = "slide" })
-hl.animation({ leaf = "zoomFactor",    enabled = true, speed = 7,    bezier = "quick" })
+hl.animation({ leaf = "global",        enabled = true, speed = aspd(9.0), bezier = "easeOutQuint" })
+hl.animation({ leaf = "border",        enabled = true, speed = aspd(4.6), bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows",       enabled = true, speed = aspd(4.4), spring = "fluidSpring" })
+hl.animation({ leaf = "windowsIn",     enabled = true, speed = aspd(3.8), spring = "snappySpring", style = "popin 90%" })
+hl.animation({ leaf = "windowsOut",    enabled = true, speed = aspd(2.0), bezier = "easeOutExpo",  style = "popin 90%" })
+hl.animation({ leaf = "windowsMove",   enabled = true, speed = aspd(4.0), spring = "fluidSpring" })
+hl.animation({ leaf = "fadeIn",        enabled = true, speed = aspd(1.8), bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut",       enabled = true, speed = aspd(1.5), bezier = "almostLinear" })
+hl.animation({ leaf = "fade",          enabled = true, speed = aspd(2.8), bezier = "quick" })
+hl.animation({ leaf = "layers",        enabled = true, speed = aspd(3.4), bezier = "easeOutExpo" })
+hl.animation({ leaf = "layersIn",      enabled = true, speed = aspd(3.2), spring = "snappySpring", style = "popin 92%" })
+hl.animation({ leaf = "layersOut",     enabled = true, speed = aspd(1.8), bezier = "easeOutExpo",  style = "fade" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = aspd(3.0), spring = "snappySpring", style = "slide" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = aspd(3.2), spring = "fluidSpring", style = "slidevert" })
+hl.animation({ leaf = "zoomFactor",    enabled = true, speed = aspd(6.0), bezier = "quick" })

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Vitrum Capture & Color Studio backend (region, active window, full screen, 3s delay, hyprpicker)
+set -euo pipefail
+
+MODE="${1:-region}"
+ACTION="${2:-annotate}" # annotate | copy
+SHOT_DIR="$HOME/Pictures/Screenshots"
+STATE_FILE="$HOME/.config/quickshell/state.json"
+mkdir -p "$SHOT_DIR"
+OUT_FILE="$SHOT_DIR/vitrum-$(date +%Y%m%d-%H%M%S).png"
+
+# Give CaptureHub a moment to vanish before capturing
+sleep 0.22
+
+finish_shot() {
+    local src="$1"
+    if [[ ! -s "$src" ]]; then
+        exit 0
+    fi
+    if [[ "$ACTION" == "annotate" ]] && command -v satty >/dev/null 2>&1; then
+        satty --filename "$src" --copy-command wl-copy --output-filename "$OUT_FILE"
+    else
+        cp "$src" "$OUT_FILE"
+        wl-copy < "$OUT_FILE"
+        command -v notify-send >/dev/null 2>&1 && \
+            notify-send -a "Vitrum" "Screenshot Copied" "Saved to ~/Pictures/Screenshots/$(basename "$OUT_FILE")" || true
+    fi
+}
+
+TMP_PNG="$(mktemp /tmp/vitrum-shot-XXXXXX.png)"
+trap 'rm -f "$TMP_PNG"' EXIT
+
+case "$MODE" in
+    region)
+        GEOM="$(slurp 2>/dev/null || true)"
+        [[ -z "$GEOM" ]] && exit 0
+        grim -g "$GEOM" "$TMP_PNG"
+        finish_shot "$TMP_PNG"
+        ;;
+    window)
+        GEOM="$(hyprctl -j activewindow 2>/dev/null | python3 -c "import json,sys; w=json.load(sys.stdin); print(f\"{w['at'][0]},{w['at'][1]} {w['size'][0]}x{w['size'][1]}\") if w.get('size') else print('')" 2>/dev/null || true)"
+        if [[ -n "$GEOM" ]]; then
+            grim -g "$GEOM" "$TMP_PNG"
+        else
+            grim "$TMP_PNG"
+        fi
+        finish_shot "$TMP_PNG"
+        ;;
+    full)
+        grim "$TMP_PNG"
+        finish_shot "$TMP_PNG"
+        ;;
+    delay)
+        command -v notify-send >/dev/null 2>&1 && \
+            notify-send -a "Vitrum" -t 2500 "Screenshot in 3s..." "Get ready!" || true
+        sleep 3
+        grim "$TMP_PNG"
+        finish_shot "$TMP_PNG"
+        ;;
+    pick)
+        HEX="$(hyprpicker -a 2>/dev/null | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]' || true)"
+        if [[ "$HEX" =~ ^#[0-9A-F]{6}$ ]]; then
+            printf '%s' "$HEX" | wl-copy
+            if [[ -f "$STATE_FILE" ]]; then
+                python3 - "$STATE_FILE" "$HEX" <<'PY'
+import json, sys
+path, hx = sys.argv[1:3]
+with open(path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+cur = [c for c in (data.get("recentColorsCsv") or "").split(",") if c]
+nxt = [hx] + [c for c in cur if c != hx]
+data["recentColorsCsv"] = ",".join(nxt[:6])
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+PY
+            fi
+            command -v notify-send >/dev/null 2>&1 && \
+                notify-send -a "Vitrum" "Color Picked" "Copied $HEX to clipboard" || true
+        fi
+        ;;
+esac

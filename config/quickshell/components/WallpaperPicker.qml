@@ -510,8 +510,9 @@ PanelWindow {
                                 anchors.margins: cardWrap.isCurrent ? 3 : 2
                                 radius: 19
                                 source: "file://" + cardWrap.modelData
-                                sourceWidth: 680
-                                sourceHeight: 408
+                                sourceWidth: 360
+                                sourceHeight: 216
+                                cacheImage: false
                             }
 
                             Rectangle {
@@ -642,8 +643,9 @@ PanelWindow {
                                         anchors.margins: 2
                                         radius: 16
                                         source: whCell.modelData.thumb
-                                        sourceWidth: 520
-                                        sourceHeight: 320
+                                        sourceWidth: 300
+                                        sourceHeight: 185
+                                        cacheImage: false
                                     }
 
                                     // Resolution badge
