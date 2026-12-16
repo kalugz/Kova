@@ -102,6 +102,32 @@ ShellRoot {
         function toggleLang(): void {
             ShellState.toggleLang();
         }
+
+        function altTabNext(): void {
+            ShellState.altTabNext();
+        }
+
+        function altTabPrev(): void {
+            ShellState.altTabPrev();
+        }
+
+        function altTabConfirm(): void {
+            ShellState.altTabConfirm();
+        }
+
+        function toggleSysMon(): void {
+            ShellState.toggleSysMon();
+        }
+    }
+
+    // Invisible Desktop Click Catcher (WlrLayer.Bottom, behind Desktop Widgets: RMB = Desktop Context Menu)
+    Variants {
+        model: Quickshell.screens
+
+        DesktopClickCatcher {
+            required property var modelData
+            screen: modelData
+        }
     }
 
     // Desktop Layer Widgets (primary monitor only by default to save ~45MB GPU/RAM swapchain)
@@ -351,10 +377,48 @@ ShellRoot {
         }
     }
 
-    // Native Liquid Glass Session Lockscreen (lazy-loaded: 0 MB RAM while unlocked)
-    Loader {
-        active: ShellState.lockScreenOpen
-        sourceComponent: LockScreen {}
+    // Native Liquid Glass Session Lockscreen (MUST stay mounted — never wrap WlSessionLock in a Loader
+    // bound to lockScreenOpen, or destroying WlSessionLock during unlock triggers Hyprland's dead-lockscreen!)
+    // WlSessionLock only instantiates WlSessionLockSurface while locked=true (0 VRAM idle).
+    LockScreen {}
+
+    // Desktop Right-Click Liquid Glass Context Menu (lazy-loaded: 0% idle GPU when closed)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.desktopMenuOpen && (ShellState.desktopMenuScreen === "" || ShellState.desktopMenuScreen === modelData.name)
+            sourceComponent: DesktopContextMenu {
+                screen: modelData
+            }
+        }
+    }
+
+    // Instant Liquid Glass Alt+Tab MRU Window Switcher
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.altTabOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: AltTabSwitcher {
+                screen: modelData
+            }
+        }
+    }
+
+    // Connected Surface System & GPU Task Monitor Popup (clicks from Bar CPU/RAM/Temp pill)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.sysMonVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            sourceComponent: SystemMonitorPopup {
+                screen: modelData
+            }
+        }
     }
 
     // Floating notification toasts (hidden while Control Center is open)

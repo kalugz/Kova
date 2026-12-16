@@ -119,7 +119,7 @@ done
 # Install updated helper scripts
 if [[ -d "$REPO_DIR/local/bin" ]]; then
     cp -a "$REPO_DIR/local/bin/"* "$HOME/.local/bin/"
-    chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,vitrum-update} 2>/dev/null || true
+    chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,vitrum-update} 2>/dev/null || true
 fi
 
 # 6. Restore preserved user state (deep-merging state.json so new default keys are kept!)

@@ -36,6 +36,7 @@ Item {
     readonly property size srcSize: Qt.size(clampedW, clampedH)
     property bool bakedOnce: false
     readonly property bool ready: enabled && bakedOnce && wallImg.status === Image.Ready
+    readonly property string screenWallpaper: ShellState.wallpaperForScreen(bd.screen ? bd.screen.name : "")
 
     // Resolve Hyprland monitor global origin & active workspace
     readonly property var hyprMon: {
@@ -142,6 +143,9 @@ Item {
         function onCurrentWallpaperChanged() {
             bd.scheduleBake();
         }
+        function onMonitorWallpapersJsonChanged() {
+            bd.scheduleBake();
+        }
     }
 
     // Debounced FBO bake (single GPU pass per update, never 240Hz!)
@@ -185,7 +189,7 @@ Item {
             y: -bd.clampedY
             width: bd.screenW
             height: bd.screenH
-            source: ShellState.currentWallpaper ? ("file://" + ShellState.currentWallpaper) : ""
+            source: bd.screenWallpaper ? ("file://" + bd.screenWallpaper) : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true

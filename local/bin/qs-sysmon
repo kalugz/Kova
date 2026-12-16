@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+import glob
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+
+
+def read_int(path, default=0):
+    try:
+        return int(open(path).read().strip())
+    except Exception:
+        return default
+
+
+def get_cpu_temp():
+    for nf in glob.glob("/sys/class/hwmon/hwmon*/name"):
+        try:
+            name = open(nf).read().strip()
+            if name in ("k10temp", "coretemp", "zenpower", "thinkpad", "acpitz"):
+                val = read_int(nf[:-4] + "temp1_input", 0)
+                if val > 0:
+                    return val // 1000
+        except Exception:
+            pass
+    return 0
+
+
+def get_mem():
+    mem = {}
+    try:
+        for line in open("/proc/meminfo"):
+            if ":" in line:
+                k, v = line.split(":", 1)
+                if k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+                    mem[k] = int(v.strip().split()[0])
+    except Exception:
+        pass
+    mt = max(1, mem.get("MemTotal", 1))
+    mu = max(0, mt - mem.get("MemAvailable", 0))
+    st = mem.get("SwapTotal", 0)
+    su = max(0, st - mem.get("SwapFree", 0))
+    return (
+        round(mu / 1048576.0, 1),
+        round(mt / 1048576.0, 1),
+        round(mu * 100.0 / mt),
+        round(su / 1048576.0, 1),
+        round(st / 1048576.0, 1),
+    )
+
+
+def get_gpu():
+    # 1. AMD / DRM sysfs (amdgpu / radeonsi)
+    for card in sorted(glob.glob("/sys/class/drm/card[0-9]/device")):
+        busy_path = os.path.join(card, "gpu_busy_percent")
+        vram_used_p = os.path.join(card, "mem_info_vram_used")
+        vram_tot_p = os.path.join(card, "mem_info_vram_total")
+        if os.path.exists(busy_path) or os.path.exists(vram_tot_p):
+            busy = read_int(busy_path, 0)
+            vused = read_int(vram_used_p, 0) // (1024 * 1024)
+            vtot = read_int(vram_tot_p, 0) // (1024 * 1024)
+            temp = 0
+            for tf in glob.glob(os.path.join(card, "hwmon/hwmon*/temp1_input")):
+                temp = read_int(tf, 0) // 1000
+                if temp > 0:
+                    break
+            return {
+                "available": True,
+                "pct": max(0, min(100, busy)),
+                "temp": temp,
+                "vramUsedMb": vused,
+                "vramTotalMb": vtot,
+                "vramPct": round(vused * 100.0 / max(1, vtot)) if vtot > 0 else 0,
+            }
+
+    # 2. NVIDIA fallback via nvidia-smi
+    if shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total",
+                    "--format=csv,noheader,nounits",
+                ],
+                text=True,
+                timeout=2,
+            ).strip()
+            if out:
+                parts = [int(x.strip()) for x in out.splitlines()[0].split(",")]
+                if len(parts) >= 4:
+                    return {
+                        "available": True,
+                        "pct": parts[0],
+                        "temp": parts[1],
+                        "vramUsedMb": parts[2],
+                        "vramTotalMb": parts[3],
+                        "vramPct": round(parts[2] * 100.0 / max(1, parts[3])),
+                    }
+        except Exception:
+            pass
+
+    return {"available": False, "pct": 0, "temp": 0, "vramUsedMb": 0, "vramTotalMb": 0, "vramPct": 0}
+
+
+def get_uptime():
+    try:
+        secs = int(float(open("/proc/uptime").read().split()[0]))
+        d, rem = divmod(secs, 86400)
+        h, rem = divmod(rem, 3600)
+        m = rem // 60
+        if d > 0:
+            return f"{d}d {h}h {m}m"
+        if h > 0:
+            return f"{h}h {m}m"
+        return f"{m}m"
+    except Exception:
+        return ""
+
+
+def get_procs(sort_by="cpu", limit=8):
+    key = "-%mem" if sort_by == "ram" else "-%cpu"
+    procs = []
+    try:
+        out = subprocess.check_output(
+            ["ps", "-eo", "pid=,comm=,%cpu=,rss=", f"--sort={key}"],
+            text=True,
+            timeout=2,
+        )
+        for line in out.splitlines():
+            parts = line.strip().split(None, 3)
+            if len(parts) < 4:
+                continue
+            pid_s, name, cpu_s, rss_s = parts
+            if name in ("ps", "qs-sysmon"):
+                continue
+            try:
+                pid = int(pid_s)
+                cpu = round(float(cpu_s), 1)
+                mem_mb = round(int(rss_s) / 1024.0)
+            except Exception:
+                continue
+            procs.append({"pid": pid, "name": name, "cpu": cpu, "memMb": mem_mb})
+            if len(procs) >= limit:
+                break
+    except Exception:
+        pass
+    return procs
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] in ("kill", "kill9"):
+        try:
+            pid = int(sys.argv[2])
+            sig = signal.SIGKILL if sys.argv[1] == "kill9" else signal.SIGTERM
+            os.kill(pid, sig)
+        except Exception:
+            pass
+        return
+
+    sort_by = sys.argv[1] if len(sys.argv) >= 2 else "cpu"
+    ram_u, ram_t, ram_p, swap_u, swap_t = get_mem()
+    gpu = get_gpu()
+    du = shutil.disk_usage("/")
+    disk_u = round(du.used / (1024 ** 3))
+    disk_t = max(1, round(du.total / (1024 ** 3)))
+    disk_p = round(du.used * 100.0 / max(1, du.total))
+    try:
+        load1 = open("/proc/loadavg").read().split()[0]
+    except Exception:
+        load1 = "0.00"
+
+    payload = {
+        "cpuTemp": get_cpu_temp(),
+        "load1": load1,
+        "ramUsedGb": f"{ram_u:.1f}",
+        "ramTotalGb": f"{ram_t:.1f}",
+        "ramPct": ram_p,
+        "swapUsedGb": f"{swap_u:.1f}",
+        "swapTotalGb": f"{swap_t:.1f}",
+        "gpuAvail": gpu["available"],
+        "gpuPct": gpu["pct"],
+        "gpuTemp": gpu["temp"],
+        "vramUsedMb": gpu["vramUsedMb"],
+        "vramTotalMb": gpu["vramTotalMb"],
+        "vramPct": gpu["vramPct"],
+        "diskUsedGb": str(disk_u),
+        "diskTotalGb": str(disk_t),
+        "diskPct": disk_p,
+        "uptime": get_uptime(),
+        "procs": get_procs(sort_by, 8),
+    }
+    print(json.dumps(payload, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

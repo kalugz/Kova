@@ -56,6 +56,7 @@ PanelWindow {
                 { keys: ["SUPER", "O"],            desc: I18n.t("kbPomodoro") },
                 { keys: ["SUPER", "Esc"],          desc: I18n.t("kbPower") },
                 { keys: ["SUPER", "Tab"],          desc: I18n.t("kbOverview") },
+                { keys: ["ALT", "Tab"],            desc: I18n.t("kbAltTab") },
                 { keys: ["SUPER", ","],            desc: I18n.t("kbSettings") },
                 { keys: ["SUPER", "Shift", "W"],   desc: I18n.t("kbWelcome") },
                 { keys: ["SUPER", "I"],            desc: I18n.t("kbAbout") },

@@ -50,8 +50,8 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
 * **Real-Time Snell's Law Liquid Glass Engine (Qt6 GLSL) + Native Hyprland 0.57+ Lua:** Pre-compiled custom optical refraction shaders (`vitrum_refract.frag.qsb` + `vitrum_glass.frag.qsb`) sampling live cropped wallpaper & active-workspace window backdrops across 100% of surfaces through a 3D convex squircle bezel (IOR 1.50) — featuring 4 one-click glass presets (**Crystal Clear / Vitrum / Obsidian / Frosted Ice**), tunable RGB dispersion, vibrancy, **Adaptive Corner Light Rim**, interactive **Caustic Click Ripples**, **Liquid Droplet slider knobs**, VisionOS cursor glints, and live mode switching (`SUPER + F2`) + **Game Mode** (`SUPER + F1`).
 * **Dynamic Island (`SUPER + A`):** Media controls with synced word-by-word karaoke lyrics (LRCLIB), live `cava` visualizer, Calendar + Weather, and a Pomodoro/Todo focus tab.
-* **Mission Control (`SUPER + Tab`):** Workspace overview and window switcher with live `ScreencopyView` previews, search, and one-click closing.
-* **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Slanted 3D local wallpaper picker plus a built-in Wallhaven browser with one-click `awww` + `matugen` apply.
+* **Mission Control (`SUPER + Tab`) & Instant `Alt + Tab` Switcher:** Full workspace overview plus a fast MRU Liquid Glass `Alt + Tab` window switcher (hold `Alt`, tap `Tab`, release to jump) with live `ScreencopyView` thumbnails.
+* **3D Wallpaper Carousel, Live Search, Favorites, Per-Monitor & Wallhaven (`SUPER + W`):** Instant local filename search, Favorites pinning, 3D Carousel ↔ 4-column Grid toggle, **per-monitor wallpaper targeting** (synced into each monitor's refraction backdrop!), and paginated Wallhaven Online browser.
 * **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Tweak panels, dock, glass refraction, animations, Wi-Fi/BT, PipeWire mixer, and a **10-band Equalizer** without touching config files.
 * **Matugen v4 + 9 Built-in Themes:** Auto-recolor Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox from your wallpaper, or pick a static theme (Catppuccin, Tokyo Night, Gruvbox, Nord, etc.).
 * **4-Position Connected App Launcher & Native Lockscreen:** Raycast-style fuzzy launcher (`SUPER + R`, with calc/web/file/shell/actions modes) that attaches seamlessly to the **Left edge, Right edge, Bottom Dock edge, or Center**, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`) with media controls.
@@ -64,7 +64,7 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 * **Smart Intellihide Dock:** Stays visible on empty workspaces, auto-hides behind windows, slides up on hover with magnification, and supports GUI pin/reorder.
 * **5 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, and Mini Calendar with 8px magnetic snapping and click-through empty space.
 * **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step first-run onboarding to pick language, Desktop PC vs Laptop profile, blur style, panel layout, theme, and weather city.
-* **Built-in System Overlays:** Native Notification Daemon + history (`SUPER + Shift + N`), PipeWire/Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`), and Searchable Keybinds Cheat Sheet (`SUPER + /`).
+* **Built-in System Overlays & Desktop Context Menu:** Right-click empty desktop for a Liquid Glass **Desktop Context Menu**, click the Bar's CPU/RAM/Temp pill for a **System & GPU Task Monitor** (live CPU sparkline, AMD/NVIDIA GPU & VRAM bars, Disk, sortable Top Processes with Kill), plus Native Notification Daemon (`SUPER + Shift + N`), PipeWire/Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`), and Searchable Keybinds Cheat Sheet (`SUPER + /`).
 
 </details>
 

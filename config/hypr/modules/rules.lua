@@ -63,7 +63,7 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|notes|welcome)$" },
+    match   = { namespace = "^quickshell-glass-(launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|notes|welcome|alttab|sysmon|desktop-menu)$" },
     no_anim = true,
 })
 

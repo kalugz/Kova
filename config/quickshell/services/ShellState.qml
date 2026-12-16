@@ -25,6 +25,15 @@ QtObject {
     property bool captureHubOpen: false
     property bool notesOpen: false
     property bool welcomeOpen: false
+    property bool altTabOpen: false
+    property int altTabSelected: 0
+    property int altTabTick: 0
+    property bool sysMonOpen: false
+    property bool sysMonVisible: false
+    property bool desktopMenuOpen: false
+    property string desktopMenuScreen: ""
+    property real desktopMenuX: 0
+    property real desktopMenuY: 0
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
     property bool audioPopupOpen: false
@@ -188,6 +197,47 @@ QtObject {
     property alias ccShowBrightness: stateAdapter.ccShowBrightness
     property alias ccShowPowerProfiles: stateAdapter.ccShowPowerProfiles
     property alias recentColorsCsv: stateAdapter.recentColorsCsv
+    property alias favoriteWallpapersJson: stateAdapter.favoriteWallpapersJson
+    property alias monitorWallpapersJson: stateAdapter.monitorWallpapersJson
+
+    readonly property var monitorWallpapers: {
+        try {
+            const obj = JSON.parse(monitorWallpapersJson || "{}");
+            return (obj && typeof obj === "object") ? obj : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function wallpaperForScreen(screenName) {
+        if (screenName && monitorWallpapers && monitorWallpapers[screenName]) {
+            return monitorWallpapers[screenName];
+        }
+        return currentWallpaper;
+    }
+
+    readonly property var favoriteWallpapers: {
+        try {
+            const arr = JSON.parse(favoriteWallpapersJson || "[]");
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function isFavoriteWallpaper(path) {
+        return favoriteWallpapers.indexOf(path) >= 0;
+    }
+
+    function toggleFavoriteWallpaper(path) {
+        if (!path) return;
+        const list = favoriteWallpapers.slice();
+        const idx = list.indexOf(path);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.unshift(path);
+        favoriteWallpapersJson = JSON.stringify(list);
+        stateFile.writeAdapter();
+    }
 
     readonly property var recentColors: {
         const raw = (recentColorsCsv || "").split(",").filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
@@ -394,6 +444,65 @@ QtObject {
         captureHubOpen = false;
         notesOpen = false;
         welcomeOpen = false;
+        altTabOpen = false;
+        desktopMenuOpen = false;
+    }
+
+    function closeSysMonSmooth() {
+        if (!sysMonVisible) return;
+        sysMonOpen = false;
+        sysMonCloseTimer.restart();
+    }
+
+    function toggleSysMon() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeModals();
+        if (!sysMonOpen) {
+            sysMonCloseTimer.stop();
+            sysMonVisible = true;
+            sysMonOpen = true;
+        } else {
+            closeSysMonSmooth();
+        }
+    }
+
+    function openDesktopMenu(screenName, mx, my) {
+        closeAll();
+        desktopMenuScreen = screenName || "";
+        desktopMenuX = mx;
+        desktopMenuY = my;
+        desktopMenuOpen = true;
+    }
+
+    function closeDesktopMenu() {
+        desktopMenuOpen = false;
+    }
+
+    function altTabStep(delta) {
+        if (!altTabOpen) {
+            activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            closeControlCenterSmooth();
+            closeMediaSmooth();
+            closeAudioSmooth();
+            closeSysMonSmooth();
+            closeModals();
+            altTabSelected = delta >= 0 ? 1 : -1;
+            altTabOpen = true;
+        } else {
+            altTabSelected = altTabSelected + delta;
+        }
+        altTabTick += 1;
+    }
+
+    function altTabNext() { altTabStep(1); }
+    function altTabPrev() { altTabStep(-1); }
+
+    signal altTabCommitRequested()
+    function altTabConfirm() {
+        if (altTabOpen) altTabCommitRequested();
     }
 
     function toggleControlCenter() { openControlCenterTab(0); }
@@ -647,6 +756,7 @@ QtObject {
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         gcTimer.restart();
     }
 
@@ -859,13 +969,28 @@ QtObject {
         }
     }
 
-    function applyWallpaper(path) {
-        currentWallpaper = path;
-        stateFile.writeAdapter();
-        Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/rice-theme",
-            "--wallpaper", path
-        ]);
+    function applyWallpaper(path, targetOutput) {
+        if (!path || path.length === 0) return;
+        const out = String(targetOutput || "").trim();
+        if (out.length > 0) {
+            const mw = Object.assign({}, monitorWallpapers);
+            mw[out] = path;
+            monitorWallpapersJson = JSON.stringify(mw);
+            stateFile.writeAdapter();
+            Quickshell.execDetached([
+                Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                "--wallpaper", path,
+                "--output", out
+            ]);
+        } else {
+            currentWallpaper = path;
+            monitorWallpapersJson = "{}";
+            stateFile.writeAdapter();
+            Quickshell.execDetached([
+                Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                "--wallpaper", path
+            ]);
+        }
     }
 
     function setColorPreset(presetId) {
@@ -983,6 +1108,14 @@ QtObject {
         }
     }
 
+    property Timer sysMonCloseTimer: Timer {
+        interval: root.animMs(220)
+        repeat: false
+        onTriggered: {
+            if (!root.sysMonOpen) root.sysMonVisible = false;
+        }
+    }
+
     // Reclaim QML JS/pixmap heap shortly after closing heavy popups
     property Timer gcTimer: Timer {
         interval: 400
@@ -1082,6 +1215,8 @@ QtObject {
             property bool ccShowBrightness: true
             property bool ccShowPowerProfiles: true
             property string recentColorsCsv: ""
+            property string favoriteWallpapersJson: "[]"
+            property string monitorWallpapersJson: "{}"
 
             property string dockMode: "auto"
             property string dockAppsJson: ""

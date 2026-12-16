@@ -264,7 +264,7 @@ PanelWindow {
                 }
             }
 
-            // Compact vertical System stats: CPU · RAM (click launches btop)
+            // Compact vertical System stats: CPU · RAM (LMB = System & GPU Monitor popup, RMB = btop)
             GlassPill {
                 visible: ShellState.showBarStats
                 flat: !vbar.isPills
@@ -276,6 +276,7 @@ PanelWindow {
                 implicitHeight: statsCol.implicitHeight + (vbar.isPills ? 16 : 8)
                 cornerRadius: vbar.pillRad
                 interactive: true
+                active: ShellState.sysMonOpen
 
                 ColumnLayout {
                     id: statsCol
@@ -299,8 +300,12 @@ PanelWindow {
 
                 MouseArea {
                     anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: SystemStatsService.openBtop()
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) SystemStatsService.openBtop();
+                        else ShellState.toggleSysMon();
+                    }
                 }
             }
         }

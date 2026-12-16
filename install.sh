@@ -283,7 +283,7 @@ done
 cp -a "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
 cp -a "$REPO_DIR/zshrc" "$HOME/.zshrc"
 cp -a "$REPO_DIR/local/bin/"* "$HOME/.local/bin/"
-chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,vitrum-update}
+chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,vitrum-update}
 
 # Save chosen deviceType (desktop/laptop) & arm First-Run Welcome Wizard
 if [[ -f "$HOME/.config/quickshell/state.json" ]] && command -v python3 >/dev/null 2>&1; then
