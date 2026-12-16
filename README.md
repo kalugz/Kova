@@ -89,7 +89,7 @@ Vitrum auto-detects your distribution from `/etc/os-release` — adapting the in
 | **Arch Linux** | ✅ Tested | Automatic (`pacman`, official `extra` repo) |
 | **CachyOS** | ✅ Tested | Automatic (`pacman`, CachyOS repos + native CachyOS logo) |
 | **EndeavourOS / Garuda / Manjaro / Artix** | Supported | Automatic (`pacman` + `paru`/`yay` fallback) |
-| **Fedora / Nobara / Ultramarine** | Supported | Automatic (`dnf` + COPR `solopasha/hyprland` & `errornointernet/quickshell`) |
+| **Fedora / Nobara / Ultramarine** | ❌Not Supported (for now)|
 | **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
 | **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages via `apt` + readiness check for Hyprland 0.57+ / Quickshell / Matugen |
 | **Void Linux** | Supported | Base packages via `xbps-install` + readiness check |
