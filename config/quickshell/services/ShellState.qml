@@ -162,6 +162,7 @@ QtObject {
     property alias colorPreset: stateAdapter.colorPreset
     property alias currentWallpaper: stateAdapter.wallpaper
     property alias liquidGlass: stateAdapter.liquidGlass
+    property alias glassMode: stateAdapter.glassMode // "frosted" | "prism" | "optical"
     property alias nightLight: stateAdapter.nightLight
     property alias nightLightTemp: stateAdapter.nightLightTemp
     property alias lang: stateAdapter.lang
@@ -169,6 +170,12 @@ QtObject {
     property alias refraction: stateAdapter.refraction
     property alias bulb: stateAdapter.bulb
     property alias blurSize: stateAdapter.blurSize
+    property alias glassTint: stateAdapter.glassTint
+    property alias glassDispersion: stateAdapter.glassDispersion
+    property alias glassRim: stateAdapter.glassRim
+    property alias glassVibrancy: stateAdapter.glassVibrancy
+    property alias glassCornerRim: stateAdapter.glassCornerRim
+    property alias launcherPosition: stateAdapter.launcherPosition // "center" | "bottom" | "left" | "right"
     property alias rounding: stateAdapter.rounding
     property alias gapsOut: stateAdapter.gapsOut
     property alias gapsIn: stateAdapter.gapsIn
@@ -647,10 +654,13 @@ QtObject {
     function applyHyprAppearance() {
         stateFile.writeAdapter();
         if (gameMode) return;
-        const variant = liquidGlass ? 8 : 0;
-        const passes = 2;
-        const vib = liquidGlass ? 0.25 : 0.30;
+        const isOptical = (glassMode === "optical");
+        const variant = isOptical ? 8 : 0;
+        const passes = 3;
+        const vib = (glassMode === "frosted") ? 0.24 : 0.30;
         const inactOp = Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
+        const acrRef = Math.min(8, Math.max(1, Math.round(refraction * 0.45)));
+        const acrBulb = Math.min(16, Math.max(4, Math.round(bulb * 0.55)));
         const lua =
             "hl.config({" +
             "general={gaps_in=" + Math.round(gapsIn) + ",gaps_out=" + Math.round(gapsOut) + "}," +
@@ -664,7 +674,10 @@ QtObject {
                     "size=" + Math.round(blurSize) + "," +
                     "passes=" + passes + "," +
                     "vibrancy=" + vib + "," +
-                    "acrylic={refraction=" + Math.round(refraction) + ",bulb=" + Math.round(bulb) + "}" +
+                    "vibrancy_darkness=0.12," +
+                    "contrast=1.04," +
+                    "noise=0.014," +
+                    "acrylic={refraction=" + acrRef + ",bulb=" + acrBulb + ",clarity=0.28,aberration=0.015}" +
                 "}" +
             "}" +
             "})";
@@ -698,10 +711,69 @@ QtObject {
         applyHyprAppearance();
     }
 
-    function toggleLiquidGlass() {
-        liquidGlass = !liquidGlass;
-        blurSize = liquidGlass ? 4 : 5;
+    function setGlassMode(newMode) {
+        glassMode = newMode;
+        liquidGlass = (newMode !== "frosted");
         applyHyprAppearance();
+    }
+
+    function setGlassProp(prop, val) {
+        stateAdapter[prop] = val;
+        stateFile.writeAdapter();
+    }
+
+    function applyGlassPreset(presetId) {
+        if (presetId === "crystal") {
+            glassMode = "prism";
+            liquidGlass = true;
+            refraction = 16;
+            bulb = 24;
+            blurSize = 4;
+            glassTint = 0.14;
+            glassDispersion = 0.85;
+            glassRim = 1.08;
+            glassVibrancy = 1.35;
+            glassCornerRim = true;
+        } else if (presetId === "obsidian") {
+            glassMode = "prism";
+            liquidGlass = true;
+            refraction = 12;
+            bulb = 20;
+            blurSize = 8;
+            glassTint = 0.44;
+            glassDispersion = 0.30;
+            glassRim = 0.68;
+            glassVibrancy = 1.12;
+            glassCornerRim = false;
+        } else if (presetId === "ice") {
+            glassMode = "frosted";
+            liquidGlass = false;
+            refraction = 6;
+            bulb = 14;
+            blurSize = 9;
+            glassTint = 0.34;
+            glassDispersion = 0.20;
+            glassRim = 0.78;
+            glassVibrancy = 1.10;
+            glassCornerRim = false;
+        } else {
+            // "signature" (Vitrum balanced default)
+            glassMode = "prism";
+            liquidGlass = true;
+            refraction = 14;
+            bulb = 22;
+            blurSize = 5;
+            glassTint = 0.22;
+            glassDispersion = 0.55;
+            glassRim = 0.90;
+            glassVibrancy = 1.26;
+            glassCornerRim = false;
+        }
+        applyHyprAppearance();
+    }
+
+    function toggleLiquidGlass() {
+        setGlassMode(glassMode === "frosted" ? "prism" : "frosted");
     }
 
     function toggleGameMode() {
@@ -983,14 +1055,21 @@ QtObject {
             property string scheme: "scheme-tonal-spot"
             property string colorPreset: "matugen"
             property string wallpaper: "/usr/share/hypr/wall0.png"
-            property bool liquidGlass: false
+            property bool liquidGlass: true
+            property string glassMode: "prism"
             property bool nightLight: false
             property int nightLightTemp: 4200
             property string lang: "en"
 
-            property int refraction: 12
-            property int bulb: 26
-            property int blurSize: 6
+            property int refraction: 14
+            property int bulb: 22
+            property int blurSize: 5
+            property real glassTint: 0.22
+            property real glassDispersion: 0.55
+            property real glassRim: 0.90
+            property real glassVibrancy: 1.26
+            property bool glassCornerRim: false
+            property string launcherPosition: "center"
             property int rounding: 18
             property int gapsOut: 12
             property int gapsIn: 6

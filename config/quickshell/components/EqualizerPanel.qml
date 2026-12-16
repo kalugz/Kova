@@ -298,17 +298,46 @@ ColumnLayout {
                             opacity: ShellState.eqEnabled ? 0.92 : 0.42
                         }
 
-                        // Crisp circular thumb
-                        Rectangle {
+                        // Precision crystal fader thumb (clean circle at rest, real GLSL glass lens while dragging!)
+                        Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: trackArea.thumbCenterY - height / 2
-                            width: bandDrag.pressed ? 16 : (bandDrag.containsMouse ? 14 : 12)
+                            width: bandDrag.pressed ? 18 : (bandDrag.containsMouse ? 14 : 12)
                             height: width
-                            radius: width / 2
-                            color: ShellState.eqEnabled ? Theme.fgSurface : Theme.fgSurfaceVariant
-                            border.width: 2
-                            border.color: bandCol.index < 5 ? Theme.primary : Theme.tertiary
-                            Behavior on width { NumberAnimation { duration: 110 } }
+                            Behavior on width { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                opacity: bandDrag.pressed ? 0.0 : 1.0
+                                color: ShellState.eqEnabled ? "#ffffff" : Theme.fgSurfaceVariant
+                                border.width: 2
+                                border.color: bandCol.index < 5 ? Theme.primary : Theme.tertiary
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+                            }
+
+                            ShaderEffect {
+                                anchors.fill: parent
+                                visible: opacity > 0.01 && width > 2
+                                opacity: bandDrag.pressed ? 1.0 : 0.0
+                                Behavior on opacity { NumberAnimation { duration: 110 } }
+
+                                property color uFillColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.30)
+                                property color uAccentColor: Qt.rgba(bandCol.index < 5 ? Theme.primary.r : Theme.tertiary.r, bandCol.index < 5 ? Theme.primary.g : Theme.tertiary.g, bandCol.index < 5 ? Theme.primary.b : Theme.tertiary.b, 0.55)
+                                property color uTertiaryColor: Theme.tertiary
+                                property vector4d uRadii: Qt.vector4d(width / 2, width / 2, width / 2, width / 2)
+                                property vector2d uSize: Qt.vector2d(width, height)
+                                property vector2d uMouse: Qt.vector2d(width * 0.3, height * 0.3)
+                                property vector2d uRipplePos: Qt.vector2d(width * 0.5, height * 0.5)
+                                property real uLiquid: 1.0
+                                property real uRim: 1.45
+                                property real uHover: 0.5
+                                property real uRippleProgress: 0.0
+                                property real uIsDark: Theme.isDark ? 1.0 : 0.0
+                                property real uFlat: 0.0
+
+                                fragmentShader: Qt.resolvedUrl("../shaders/vitrum_glass.frag.qsb")
+                            }
                         }
 
                         MouseArea {

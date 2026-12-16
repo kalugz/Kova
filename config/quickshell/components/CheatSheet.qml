@@ -17,6 +17,21 @@ PanelWindow {
     implicitHeight: 560
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - sheetWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - sheetWin.height) / 2)
+
+    VitrumBackdrop {
+        id: sheetBackdrop
+        screen: sheetWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 500
+        regionX: sheetWin.winScreenX - 44
+        regionY: sheetWin.winScreenY - 44
+        regionW: sheetWin.width + 88
+        regionH: sheetWin.height + 88
+    }
+
     property string query: ""
     property bool entered: false
 
@@ -106,6 +121,12 @@ PanelWindow {
     }
 
     GlassPill {
+        backdrop: sheetBackdrop
+        screenX: sheetWin.winScreenX + x
+        screenY: sheetWin.winScreenY + y
+        dropShadow: true
+        shadowPad: 10
+        refractTintAlpha: Theme.isDark ? 0.32 : 0.38
         anchors.centerIn: parent
         width: 796
         height: 540

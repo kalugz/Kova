@@ -17,8 +17,9 @@ PanelWindow {
         bottom: true
     }
 
+    readonly property int capMarginBottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 28) : 26
     margins {
-        bottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 28) : 26
+        bottom: capMarginBottom
     }
 
     property bool entered: false
@@ -28,6 +29,21 @@ PanelWindow {
     implicitWidth: 660
     implicitHeight: mainCol.implicitHeight + 44
     color: "transparent"
+
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - capWin.width) / 2)
+    readonly property real winScreenY: (screen ? screen.height : 1080) - capMarginBottom - capWin.height
+
+    VitrumBackdrop {
+        id: capBackdrop
+        screen: capWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 400
+        regionX: capWin.winScreenX - 44
+        regionY: capWin.winScreenY - 44
+        regionW: capWin.width + 88
+        regionH: capWin.height + 88
+    }
 
     Component.onCompleted: Qt.callLater(() => { entered = true; })
 
@@ -55,6 +71,11 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.closeAll()
 
         GlassPill {
+            backdrop: capBackdrop
+            screenX: capWin.winScreenX + x
+            screenY: capWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: capWin.entered ? 6 : -18

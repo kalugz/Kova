@@ -21,16 +21,16 @@ GlassPill {
     y: isDragging ? liveY : Math.round((68 + normY * availH) / 8) * 8
     z: isDragging ? 50 : 1
     scale: isDragging ? 1.03 : 1.0
-    color: Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, Theme.isDark ? 0.54 : 0.66)
-
-    border.width: (isDragging || ShellState.desktopEditMode) ? 1.5 : 1
-    border.color: isDragging
-        ? Theme.primary
-        : (ShellState.desktopEditMode
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.72)
-            : (ShellState.liquidGlass
-                ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.28 : 0.65)
-                : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.38)))
+    screenX: card.x
+    screenY: card.y
+    dropShadow: true
+    shadowPad: 12
+    refractTintAlpha: Theme.isDark ? 0.18 : 0.24
+    customFill: ShellState.glassMode === "prism"
+        ? "transparent"
+        : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, Theme.isDark ? 0.50 : 0.62)
+    interactive: true
+    active: isDragging || ShellState.desktopEditMode
 
     Behavior on x { enabled: !card.isDragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     Behavior on y { enabled: !card.isDragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }

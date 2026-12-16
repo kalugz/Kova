@@ -18,6 +18,21 @@ PanelWindow {
     implicitHeight: 416
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - notesWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - notesWin.height) / 2)
+
+    VitrumBackdrop {
+        id: notesBackdrop
+        screen: notesWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 420
+        regionX: notesWin.winScreenX - 44
+        regionY: notesWin.winScreenY - 44
+        regionW: notesWin.width + 88
+        regionH: notesWin.height + 88
+    }
+
     property bool entered: false
     property bool copied: false
     property bool dirty: false
@@ -75,6 +90,11 @@ PanelWindow {
         }
 
         GlassPill {
+            backdrop: notesBackdrop
+            screenX: notesWin.winScreenX + x
+            screenY: notesWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
             anchors.centerIn: parent
             width: 516
             height: 392

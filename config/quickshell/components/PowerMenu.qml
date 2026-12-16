@@ -17,6 +17,21 @@ PanelWindow {
     implicitHeight: 204
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - powerWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - powerWin.height) / 2)
+
+    VitrumBackdrop {
+        id: powerBackdrop
+        screen: powerWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 500
+        regionX: powerWin.winScreenX - 44
+        regionY: powerWin.winScreenY - 44
+        regionW: powerWin.width + 88
+        regionH: powerWin.height + 88
+    }
+
     property int selectedIndex: 0
     property bool entered: false
 
@@ -76,6 +91,12 @@ PanelWindow {
         }
 
         GlassPill {
+            backdrop: powerBackdrop
+            screenX: powerWin.winScreenX + x
+            screenY: powerWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
+            refractTintAlpha: Theme.isDark ? 0.26 : 0.34
             anchors.centerIn: parent
             width: 596
             height: 184

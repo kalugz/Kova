@@ -48,13 +48,13 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
 ## Highlights
 
-* **Native Hyprland 0.57+ Lua Config:** Modular `hyprland.lua` setup with one-key **Game Mode** (`SUPER + F1`) and live **Liquid Glass (`acrylic`) ↔ Frosted Blur (`kawase`)** switching (`SUPER + F2`).
+* **Real-Time Snell's Law Liquid Glass Engine (Qt6 GLSL) + Native Hyprland 0.57+ Lua:** Pre-compiled custom optical refraction shaders (`vitrum_refract.frag.qsb` + `vitrum_glass.frag.qsb`) sampling live cropped wallpaper & active-workspace window backdrops across 100% of surfaces through a 3D convex squircle bezel (IOR 1.50) — featuring 4 one-click glass presets (**Crystal Clear / Vitrum / Obsidian / Frosted Ice**), tunable RGB dispersion, vibrancy, **Adaptive Corner Light Rim**, interactive **Caustic Click Ripples**, **Liquid Droplet slider knobs**, VisionOS cursor glints, and live mode switching (`SUPER + F2`) + **Game Mode** (`SUPER + F1`).
 * **Dynamic Island (`SUPER + A`):** Media controls with synced word-by-word karaoke lyrics (LRCLIB), live `cava` visualizer, Calendar + Weather, and a Pomodoro/Todo focus tab.
 * **Mission Control (`SUPER + Tab`):** Workspace overview and window switcher with live `ScreencopyView` previews, search, and one-click closing.
 * **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Slanted 3D local wallpaper picker plus a built-in Wallhaven browser with one-click `awww` + `matugen` apply.
 * **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Tweak panels, dock, glass refraction, animations, Wi-Fi/BT, PipeWire mixer, and a **10-band Equalizer** without touching config files.
 * **Matugen v4 + 9 Built-in Themes:** Auto-recolor Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox from your wallpaper, or pick a static theme (Catppuccin, Tokyo Night, Gruvbox, Nord, etc.).
-* **Raycast-Style Launcher & Native Lockscreen:** Fuzzy app launcher (`SUPER + R`) with calc/web/file/shell modes, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`) with media controls.
+* **4-Position Connected App Launcher & Native Lockscreen:** Raycast-style fuzzy launcher (`SUPER + R`, with calc/web/file/shell/actions modes) that attaches seamlessly to the **Left edge, Right edge, Bottom Dock edge, or Center**, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`) with media controls.
 * **Lean Footprint (~200 MB PSS idle):** Lazy-loaded popups/lockscreen, `vfr` + `direct_scanout`, and tuned memory/GPU defaults.
 
 <details>

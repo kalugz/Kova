@@ -93,6 +93,29 @@ PanelWindow {
     implicitHeight: 462
     color: "transparent"
 
+    readonly property real winScreenX: barLeft
+        ? vertGap
+        : (barRight
+            ? ((screen ? screen.width : 1920) - vertGap - popup.width)
+            : Math.round(((screen ? screen.width : 1920) - popup.width) / 2))
+    readonly property real winScreenY: barTop
+        ? horizGap
+        : (barBottom
+            ? ((screen ? screen.height : 1080) - horizGap - popup.height)
+            : Math.round(((screen ? screen.height : 1080) - popup.height) / 2))
+
+    VitrumBackdrop {
+        id: islandBackdrop
+        screen: popup.screen
+        active: popup.isExpanded || ShellState.mediaPopupVisible
+        captureWindows: true
+        refreshMs: 360
+        regionX: popup.winScreenX - 44
+        regionY: popup.winScreenY - 44
+        regionW: popup.width + 88
+        regionH: popup.height + 88
+    }
+
     property bool isExpanded: false
     Component.onCompleted: Qt.callLater(() => { isExpanded = ShellState.mediaPopupOpen; })
 
@@ -119,6 +142,9 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: island
+            backdrop: islandBackdrop
+            screenX: popup.winScreenX + x
+            screenY: popup.winScreenY + y
             x: popup.barLeft ? 0 : (popup.barRight ? (parent.width - width) : Math.round((parent.width - width) / 2))
             y: popup.barTop ? 0 : (popup.barBottom ? (parent.height - height) : Math.round((parent.height - height) / 2))
             expanded: popup.isExpanded

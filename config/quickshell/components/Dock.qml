@@ -22,10 +22,28 @@ PanelWindow {
         bottom: true
     }
 
+    readonly property int dockMarginBottom: ShellState.barPosition === "bottom"
+        ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 4 : 14))
+        : 0
+
     margins {
-        bottom: ShellState.barPosition === "bottom"
-            ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 4 : 14))
-            : 0
+        bottom: dockMarginBottom
+    }
+
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - dockWin.width) / 2)
+    readonly property real winScreenY: (screen ? screen.height : 1080) - dockMarginBottom - dockWin.height
+
+    // Cropped bottom-edge live backdrop (Wallpaper + overlapping active-workspace windows ONLY while dock is shown)
+    VitrumBackdrop {
+        id: dockBackdrop
+        screen: dockWin.screen
+        active: dockWin.dockShown
+        captureWindows: true
+        refreshMs: 360
+        regionX: 0
+        regionY: Math.max(0, (dockWin.screen ? dockWin.screen.height : 1080) - dockWin.dockMarginBottom - dockWin.iconBox - 130)
+        regionW: dockWin.screen ? dockWin.screen.width : 1920
+        regionH: dockWin.iconBox + 130
     }
 
     property bool hoverRevealed: false
@@ -135,6 +153,11 @@ PanelWindow {
     // Floating tooltip above hovered dock icon
     GlassPill {
         visible: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
+        backdrop: dockBackdrop
+        screenX: dockWin.winScreenX + x
+        screenY: dockWin.winScreenY + y
+        dropShadow: true
+        shadowPad: 8
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: dockPill.top
         anchors.bottomMargin: 8
@@ -156,6 +179,12 @@ PanelWindow {
     // Main Liquid Glass Dock capsule
     GlassPill {
         id: dockPill
+        backdrop: dockBackdrop
+        screenX: dockWin.winScreenX + x
+        screenY: dockWin.winScreenY + y
+        dropShadow: true
+        shadowPad: 12
+        refractTintAlpha: Theme.isDark ? 0.20 : 0.28
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: dockWin.dockShown ? 12 : -(dockWin.iconBox + 34)

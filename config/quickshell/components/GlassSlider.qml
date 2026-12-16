@@ -20,6 +20,8 @@ Rectangle {
     implicitHeight: 40
     radius: 20
     clip: true
+    scale: dragArea.pressed ? 1.014 : 1.0
+    Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
 
     color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, isLiquid ? 0.38 : 0.65)
     border.width: 1
@@ -67,6 +69,7 @@ Rectangle {
         id: dragArea
         anchors.fill: parent
         anchors.leftMargin: 38
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
 
         function updateFromX(mx) {

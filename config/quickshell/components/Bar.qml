@@ -37,6 +37,31 @@ PanelWindow {
     implicitHeight: barH
     color: "transparent"
 
+    readonly property real winScreenX: isAttached ? 0 : 14
+    readonly property real winScreenY: isBottom
+        ? ((screen ? screen.height : 1080) - barH - (isAttached ? 0 : 10))
+        : (isAttached ? 0 : 10)
+
+    // Cropped edge-strip wallpaper backdrop for true Snell refraction on all Bar pills (0% idle GPU!)
+    VitrumBackdrop {
+        id: barBackdrop
+        screen: barWindow.screen
+        active: true
+        captureWindows: false
+        regionX: 0
+        regionY: barWindow.isBottom
+            ? Math.max(0, (barWindow.screen ? barWindow.screen.height : 1080) - barWindow.barH - 60)
+            : 0
+        regionW: barWindow.screen ? barWindow.screen.width : 1920
+        regionH: barWindow.barH + 60
+    }
+
+    Item {
+        id: barCoordRoot
+        anchors.fill: parent
+        visible: false
+    }
+
     readonly property bool isThisScreenActive: ShellState.activeScreen === "" || (screen && ShellState.activeScreen === screen.name)
     readonly property bool hideCenterForIsland: isPills && !wsCenter && ShellState.mediaPopupVisible && isThisScreenActive
     readonly property bool hideRightForControl: isPills && (ShellState.controlCenterVisible || ShellState.audioPopupVisible) && isThisScreenActive
@@ -50,8 +75,11 @@ PanelWindow {
     GlassPill {
         anchors.fill: parent
         visible: !barWindow.isPills
+        backdrop: barBackdrop
+        screenX: barWindow.winScreenX
+        screenY: barWindow.winScreenY
         cornerRadius: barWindow.isAttached ? 0 : barWindow.pillRad
-        border.width: barWindow.isAttached ? 0 : 1
+        borderless: barWindow.isAttached
 
         // Crisp edge hairline in Attached mode
         Rectangle {
@@ -84,6 +112,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowLauncher
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: barWindow.barH
                 cornerRadius: barWindow.pillRad
@@ -133,6 +165,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowWorkspaces && !barWindow.wsCenter
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: wsRowLeft.implicitWidth + (barWindow.isPills ? 18 : 10)
                 cornerRadius: barWindow.pillRad
@@ -193,6 +229,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowCenter && barWindow.wsCenter
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: leftIslandRow.implicitWidth + 18
                 cornerRadius: barWindow.pillRad
@@ -245,6 +285,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.showBarStats
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: statsRow.implicitWidth + (barWindow.isPills ? 20 : 12)
                 cornerRadius: barWindow.pillRad
@@ -291,6 +335,10 @@ PanelWindow {
         GlassPill {
             visible: ShellState.barShowWorkspaces && barWindow.wsCenter
             flat: !barWindow.isPills
+            backdrop: barBackdrop
+            coordRoot: barCoordRoot
+            rootScreenX: barWindow.winScreenX
+            rootScreenY: barWindow.winScreenY
             anchors.centerIn: parent
             height: parent.height
             implicitWidth: wsRowCenter.implicitWidth + (barWindow.isPills ? 20 : 12)
@@ -354,6 +402,10 @@ PanelWindow {
             id: dynamicIsland
             visible: ShellState.barShowCenter && !barWindow.wsCenter && !barWindow.hideCenterForIsland
             flat: !barWindow.isPills
+            backdrop: barBackdrop
+            coordRoot: barCoordRoot
+            rootScreenX: barWindow.winScreenX
+            rootScreenY: barWindow.winScreenY
             anchors.centerIn: parent
             height: parent.height
             implicitWidth: Math.min(centerRow.implicitWidth + 24, MediaService.hasPlayer ? 640 : 420)
@@ -566,14 +618,16 @@ PanelWindow {
             GlassPill {
                 visible: FocusService.activeOnBar
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: focusRow.implicitWidth + (barWindow.isPills ? 20 : 12)
                 cornerRadius: barWindow.pillRad
                 interactive: true
                 active: FocusService.running
-                border.color: FocusService.phase === "focus"
-                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.78)
-                    : Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.78)
+                accentColor: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
 
                 RowLayout {
                     id: focusRow
@@ -598,11 +652,16 @@ PanelWindow {
             GlassPill {
                 visible: RecorderService.isRecording
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: recRow.implicitWidth + 20
                 cornerRadius: barWindow.pillRad
                 interactive: true
-                border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
+                active: true
+                accentColor: Theme.errorColor
 
                 RowLayout {
                     id: recRow
@@ -634,6 +693,10 @@ PanelWindow {
             GlassPill {
                 visible: UpdateService.visibleOnBar
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: updRow.implicitWidth + (barWindow.isPills ? 18 : 10)
                 cornerRadius: barWindow.pillRad
@@ -662,6 +725,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowTray && SystemTray.items.values.length > 0
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: trayRow.implicitWidth + (barWindow.isPills ? 16 : 8)
                 cornerRadius: barWindow.pillRad
@@ -716,6 +783,10 @@ PanelWindow {
             GlassPill {
                 id: rightPill
                 flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
                 Layout.fillHeight: true
                 implicitWidth: rightRow.implicitWidth + (barWindow.isPills ? 16 : 6)
                 width: implicitWidth

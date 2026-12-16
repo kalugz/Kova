@@ -15,9 +15,40 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 600
-    implicitHeight: 492
+    readonly property string pos: ShellState.launcherPosition || "center"
+    readonly property bool isCenter: pos === "center"
+    readonly property bool isBottom: pos === "bottom"
+    readonly property bool isLeft:   pos === "left"
+    readonly property bool isRight:  pos === "right"
+    readonly property bool isSide:   isLeft || isRight
+
+    anchors {
+        left: isLeft
+        right: isRight
+        top: isSide
+        bottom: isSide || isBottom
+    }
+
+    implicitWidth: isSide ? 456 : (isBottom ? 684 : 624)
+    implicitHeight: isSide ? (screen ? screen.height : 1080) : (isBottom ? 508 : 516)
     color: "transparent"
+
+    readonly property real screenW: screen ? screen.width : 1920
+    readonly property real screenH: screen ? screen.height : 1080
+    readonly property real winScreenX: isLeft ? 0 : (isRight ? (screenW - launcher.width) : Math.round((screenW - launcher.width) / 2))
+    readonly property real winScreenY: isSide ? 0 : (isBottom ? (screenH - launcher.height) : Math.round((screenH - launcher.height) / 2))
+
+    VitrumBackdrop {
+        id: launcherBackdrop
+        screen: launcher.screen
+        active: true
+        captureWindows: true
+        refreshMs: 420
+        regionX: Math.max(0, launcher.winScreenX - 44)
+        regionY: Math.max(0, launcher.winScreenY - 44)
+        regionW: launcher.width + 88
+        regionH: launcher.height + 88
+    }
 
     property string query: ""
     property int selectedIndex: 0
@@ -291,16 +322,52 @@ PanelWindow {
     }
 
     GlassPill {
-        anchors.fill: parent
-        cornerRadius: 26
-        opacity: launcher.entered ? 1.0 : 0.0
-        scale: launcher.entered ? 1.0 : 0.94
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutCubic } }
+        id: launcherCard
+        backdrop: launcherBackdrop
+        screenX: launcher.winScreenX + x
+        screenY: launcher.winScreenY + y
+        dropShadow: true
+        shadowPad: 12
+        refractTintAlpha: Theme.isDark ? 0.28 : 0.34
+
+        width: launcher.isSide ? (parent.width - 16) : (parent.width - 24)
+        height: launcher.isSide ? parent.height : (launcher.isBottom ? (parent.height - 14) : (parent.height - 24))
+        x: launcher.isLeft
+            ? (launcher.entered ? 0 : -width)
+            : (launcher.isRight ? (launcher.entered ? 16 : parent.width) : 12)
+        y: launcher.isSide
+            ? 0
+            : (launcher.isBottom ? (launcher.entered ? 14 : parent.height) : 12)
+
+        cornerRadius: 28
+        cornerRadii: launcher.isLeft
+            ? Qt.vector4d(0, 28, 28, 0)
+            : (launcher.isRight
+                ? Qt.vector4d(28, 0, 0, 28)
+                : (launcher.isBottom
+                    ? Qt.vector4d(28, 28, 0, 0)
+                    : Qt.vector4d(26, 26, 26, 26)))
+        edgeAttach: launcher.isLeft
+            ? Qt.vector4d(1, 0, 1, 1)
+            : (launcher.isRight
+                ? Qt.vector4d(0, 1, 1, 1)
+                : (launcher.isBottom
+                    ? Qt.vector4d(0, 0, 0, 1)
+                    : Qt.vector4d(0, 0, 0, 0)))
+
+        opacity: launcher.entered ? 1.0 : (launcher.isCenter ? 0.0 : 0.92)
+        scale: launcher.isCenter ? (launcher.entered ? 1.0 : 0.94) : 1.0
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(320); easing.type: Easing.OutExpo } }
+        Behavior on y { NumberAnimation { duration: ShellState.animMs(320); easing.type: Easing.OutExpo } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 18
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            anchors.topMargin: (launcher.isSide && ShellState.barPosition === "top") ? (ShellState.barHeight + 22) : 18
+            anchors.bottomMargin: (launcher.isSide && ShellState.barPosition === "bottom") ? (ShellState.barHeight + 22) : (launcher.isBottom ? 22 : 18)
             spacing: 12
 
             // Search bar
@@ -724,15 +791,53 @@ PanelWindow {
                 Layout.fillHeight: true
             }
 
-            // Footer with keyboard hints
+            // Footer with keyboard hints & quick edge-position switcher
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 14
+                spacing: 10
 
-                Text { text: I18n.t("navHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
-                Text { text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                Text { text: I18n.t("navHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                Text { visible: !launcher.isSide; text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
                 Item { Layout.fillWidth: true }
-                Text { text: I18n.t("closeHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+
+                // Quick 4-position switcher (Left | Bottom | Center | Right)
+                RowLayout {
+                    spacing: 4
+                    Repeater {
+                        model: [
+                            { id: "left",   icon: "󰞓" },
+                            { id: "bottom", icon: "󰞑" },
+                            { id: "center", icon: "󰆟" },
+                            { id: "right",  icon: "󰞔" }
+                        ]
+                        GlassPill {
+                            required property var modelData
+                            implicitWidth: 26; implicitHeight: 24; cornerRadius: 12
+                            interactive: true
+                            active: ShellState.launcherPosition === modelData.id
+                            Text {
+                                anchors.centerIn: parent
+                                text: parent.modelData.icon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 12
+                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (ShellState.launcherPosition === parent.modelData.id) return;
+                                    ShellState.setGlassProp("launcherPosition", parent.modelData.id);
+                                    // Re-anchor Wayland layer cleanly to the new monitor edge
+                                    ShellState.launcherOpen = false;
+                                    Qt.callLater(() => { ShellState.launcherOpen = true; });
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text { text: I18n.t("closeHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
             }
         }
     }

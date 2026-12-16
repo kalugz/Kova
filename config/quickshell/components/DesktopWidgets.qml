@@ -140,12 +140,21 @@ PanelWindow {
         id: deskCanvas
         anchors.fill: parent
 
+        // Shared full-screen wallpaper backdrop for true 240Hz Snell refraction on all 5 desktop widgets (0% idle GPU!)
+        VitrumBackdrop {
+            id: deskBackdrop
+            screen: deskWin.screen
+            active: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.desktopEditMode
+            captureWindows: false
+        }
+
         // ======================================================
         // 1. HERO CLOCK WIDGET
         // ======================================================
         DraggableCard {
             id: clockCard
             canvasItem: deskCanvas
+            backdrop: deskBackdrop
             visible: ShellState.wClock
             widgetKey: "wClock"
             normX: ShellState.wClockX
@@ -247,6 +256,7 @@ PanelWindow {
         DraggableCard {
             id: weatherCard
             canvasItem: deskCanvas
+            backdrop: deskBackdrop
             visible: ShellState.wWeather
             widgetKey: "wWeather"
             normX: ShellState.wWeatherX
@@ -357,6 +367,7 @@ PanelWindow {
         DraggableCard {
             id: statsCard
             canvasItem: deskCanvas
+            backdrop: deskBackdrop
             visible: ShellState.wStats
             widgetKey: "wStats"
             normX: ShellState.wStatsX
@@ -492,6 +503,7 @@ PanelWindow {
         DraggableCard {
             id: mediaCard
             canvasItem: deskCanvas
+            backdrop: deskBackdrop
             visible: ShellState.wMedia && (MediaService.hasPlayer || ShellState.desktopEditMode)
             widgetKey: "wMedia"
             normX: ShellState.wMediaX
@@ -630,6 +642,7 @@ PanelWindow {
         DraggableCard {
             id: calCard
             canvasItem: deskCanvas
+            backdrop: deskBackdrop
             visible: ShellState.wCalendar
             widgetKey: "wCalendar"
             normX: ShellState.wCalendarX
@@ -744,6 +757,10 @@ PanelWindow {
         GlassPill {
             id: editBar
             visible: ShellState.desktopEditMode
+            backdrop: deskBackdrop
+            screenX: x
+            screenY: y
+            dropShadow: true
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 88
@@ -751,7 +768,7 @@ PanelWindow {
             height: 40
             cornerRadius: 20
             z: 80
-            border.color: Theme.primary
+            active: true
 
             RowLayout {
                 id: editRow

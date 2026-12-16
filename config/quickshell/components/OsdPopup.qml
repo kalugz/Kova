@@ -17,13 +17,29 @@ PanelWindow {
         bottom: true
     }
 
+    readonly property int osdMarginBottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 56) : 48
     margins {
-        bottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 56) : 48
+        bottom: osdMarginBottom
     }
 
     implicitWidth: 288
     implicitHeight: 74
     color: "transparent"
+
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - osd.width) / 2)
+    readonly property real winScreenY: (screen ? screen.height : 1080) - osdMarginBottom - osd.height
+
+    VitrumBackdrop {
+        id: osdBackdrop
+        screen: osd.screen
+        active: osd.shown || AudioService.osdVisible || PowerService.osdVisible
+        captureWindows: true
+        refreshMs: 400
+        regionX: osd.winScreenX - 40
+        regionY: osd.winScreenY - 40
+        regionW: osd.width + 80
+        regionH: osd.height + 80
+    }
 
     readonly property bool isBright: PowerService.osdOpen || (PowerService.osdVisible && !AudioService.osdOpen)
     readonly property bool isMic: !isBright && AudioService.osdKind === "mic"
@@ -50,6 +66,11 @@ PanelWindow {
 
     GlassPill {
         id: pill
+        backdrop: osdBackdrop
+        screenX: osd.winScreenX + x
+        screenY: osd.winScreenY + y
+        dropShadow: true
+        shadowPad: 8
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: shown ? 10 : -8

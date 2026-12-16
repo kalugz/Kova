@@ -19,6 +19,21 @@ PanelWindow {
     implicitHeight: 620
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - overWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - overWin.height) / 2)
+
+    // Wallpaper-only cropped backdrop (avoids duplicating active ScreencopyView streams already in Mission Control grid!)
+    VitrumBackdrop {
+        id: overBackdrop
+        screen: overWin.screen
+        active: true
+        captureWindows: false
+        regionX: Math.max(0, overWin.winScreenX - 44)
+        regionY: Math.max(0, overWin.winScreenY - 44)
+        regionW: overWin.width + 88
+        regionH: overWin.height + 88
+    }
+
     property string query: ""
     property int filterWs: 0 // 0 = All workspaces
     property int selectedIndex: 0
@@ -146,6 +161,12 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.closeAll()
 
         GlassPill {
+            backdrop: overBackdrop
+            screenX: overWin.winScreenX + x
+            screenY: overWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 12
+            refractTintAlpha: Theme.isDark ? 0.30 : 0.36
             anchors.centerIn: parent
             width: 1036
             height: 596

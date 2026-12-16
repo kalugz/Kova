@@ -19,14 +19,37 @@ PanelWindow {
     }
 
     readonly property int vertW: Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
+    readonly property int toastMarginTop: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 12 : 20)) : 14
+    readonly property int toastMarginRight: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" ? 10 : 20)) : 14
     margins {
-        top: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 12 : 20)) : 14
-        right: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" ? 10 : 20)) : 14
+        top: toastMarginTop
+        right: toastMarginRight
     }
 
     implicitWidth: 380
     implicitHeight: Math.min(680, toastCol.implicitHeight + 16)
     color: "transparent"
+
+    readonly property real winScreenX: (screen ? screen.width : 1920) - toastMarginRight - toastWin.width
+    readonly property real winScreenY: toastMarginTop
+
+    VitrumBackdrop {
+        id: toastBackdrop
+        screen: toastWin.screen
+        active: NotificationService.popups.length > 0
+        captureWindows: true
+        refreshMs: 420
+        regionX: toastWin.winScreenX - 40
+        regionY: toastWin.winScreenY - 40
+        regionW: toastWin.width + 80
+        regionH: Math.max(220, toastWin.height + 80)
+    }
+
+    Item {
+        id: toastCoordRoot
+        anchors.fill: parent
+        visible: false
+    }
 
     ColumnLayout {
         id: toastCol
@@ -68,16 +91,19 @@ PanelWindow {
 
                 GlassPill {
                     id: card
+                    backdrop: toastBackdrop
+                    coordRoot: toastCoordRoot
+                    rootScreenX: toastWin.winScreenX
+                    rootScreenY: toastWin.winScreenY
+                    dropShadow: true
+                    shadowPad: 8
                     anchors.fill: parent
                     cornerRadius: 22
-                    active: false
-
-                    color: toastItem.modelData.isCritical
+                    active: toastItem.modelData.isCritical
+                    accentColor: toastItem.modelData.isCritical ? Theme.errorColor : Theme.primary
+                    customFill: toastItem.modelData.isCritical
                         ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, ShellState.liquidGlass ? 0.24 : 0.28)
-                        : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b,
-                            ShellState.liquidGlass
-                                ? (Theme.isDark ? 0.22 : 0.30)
-                                : (Theme.isDark ? 0.26 : 0.36))
+                        : "transparent"
 
                     x: toastItem.entered ? 0 : 44
                     opacity: toastItem.entered ? 1.0 : 0.0
@@ -86,12 +112,6 @@ PanelWindow {
                     Behavior on x { NumberAnimation { duration: ShellState.animMs(270); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
                     Behavior on opacity { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
                     Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
-
-                    border.color: toastItem.modelData.isCritical
-                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
-                        : (ShellState.liquidGlass
-                            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.30 : 0.75)
-                            : Theme.glassBorder)
 
                     HoverHandler {
                         id: cardHover

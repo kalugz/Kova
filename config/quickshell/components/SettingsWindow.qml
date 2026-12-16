@@ -17,6 +17,21 @@ PanelWindow {
     implicitHeight: 628
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - win.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - win.height) / 2)
+
+    VitrumBackdrop {
+        id: settingsBackdrop
+        screen: win.screen
+        active: true
+        captureWindows: true
+        refreshMs: 450
+        regionX: win.winScreenX - 44
+        regionY: win.winScreenY - 44
+        regionW: win.width + 88
+        regionH: win.height + 88
+    }
+
     property bool entered: false
     property string wifiPasswordSsid: ""
     property int barSubTab: 0 // 0 = Top Bar, 1 = Dock & Apps, 2 = Control Center
@@ -80,6 +95,12 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.closeAll()
 
         GlassPill {
+            backdrop: settingsBackdrop
+            screenX: win.winScreenX + x
+            screenY: win.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
+            refractTintAlpha: Theme.isDark ? 0.34 : 0.40
             anchors.centerIn: parent
             width: 900
             height: 604
@@ -273,55 +294,81 @@ PanelWindow {
 
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 10
+                                    spacing: 8
 
-                                    GlassPill {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 48
-                                        cornerRadius: 16
-                                        interactive: true
-                                        active: ShellState.liquidGlass
+                                    Repeater {
+                                        model: [
+                                            { id: "frosted", icon: "󰂵", label: I18n.t("glassSilk") },
+                                            { id: "prism",   icon: "󰖨", label: I18n.t("glassPrism") },
+                                            { id: "optical", icon: "󰈈", label: I18n.t("glassOptical") }
+                                        ]
 
-                                        RowLayout {
-                                            anchors.centerIn: parent
-                                            spacing: 8
-                                            Text { text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 18; color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                            Text { text: I18n.t("liquidGlass") + " (Acrylic)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 48
+                                            cornerRadius: 16
+                                            interactive: true
+                                            active: ShellState.glassMode === modelData.id
+
+                                            RowLayout {
+                                                anchors.centerIn: parent
+                                                spacing: 7
+                                                Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 17; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.primary }
+                                                Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassMode(parent.modelData.id) }
                                         }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
                                     }
+                                }
 
-                                    GlassPill {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 48
-                                        cornerRadius: 16
-                                        interactive: true
-                                        active: !ShellState.liquidGlass
+                                // One-Click Liquid Glass Presets
+                                Text { text: I18n.t("setGlassPresets"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
 
-                                        RowLayout {
-                                            anchors.centerIn: parent
-                                            spacing: 8
-                                            Text { text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 18; color: !ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                            Text { text: I18n.t("frostedBlur") + " (Kawase)"; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold; color: !ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { id: "crystal",   icon: "󰖨", label: I18n.t("presetCrystal") },
+                                            { id: "signature", icon: "󰂵", label: I18n.t("presetSignature") },
+                                            { id: "obsidian",  icon: "󰖔", label: I18n.t("presetObsidian") },
+                                            { id: "ice",       icon: "󰜗", label: I18n.t("presetIce") }
+                                        ]
+
+                                        GlassPill {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 38
+                                            cornerRadius: 14
+                                            interactive: true
+
+                                            RowLayout {
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                                                Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                                            }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.applyGlassPreset(parent.modelData.id) }
                                         }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
                                     }
                                 }
 
                                 SettingSlider {
                                     Layout.fillWidth: true
-                                    visible: ShellState.liquidGlass
+                                    visible: ShellState.glassMode !== "frosted"
                                     label: I18n.t("setRefraction")
-                                    from: 0; to: 40; step: 1; suffix: " px"
+                                    from: 0; to: 26; step: 1; suffix: " px"
                                     value: ShellState.refraction
                                     onChangedValue: v => ShellState.setAppearanceNumber("refraction", v)
                                 }
 
                                 SettingSlider {
                                     Layout.fillWidth: true
-                                    visible: ShellState.liquidGlass
+                                    visible: ShellState.glassMode !== "frosted"
                                     label: I18n.t("setBulb")
-                                    from: 6; to: 80; step: 2; suffix: " px"
+                                    from: 6; to: 36; step: 1; suffix: " px"
                                     value: ShellState.bulb
                                     onChangedValue: v => ShellState.setAppearanceNumber("bulb", v)
                                 }
@@ -332,6 +379,82 @@ PanelWindow {
                                     from: 1; to: 14; step: 1
                                     value: ShellState.blurSize
                                     onChangedValue: v => ShellState.setAppearanceNumber("blurSize", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setGlassTint")
+                                    from: 0.08; to: 0.60; step: 0.02; isPercent: true
+                                    value: ShellState.glassTint
+                                    onChangedValue: v => ShellState.setGlassProp("glassTint", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    visible: ShellState.glassMode === "prism"
+                                    label: I18n.t("setGlassDispersion")
+                                    from: 0.0; to: 1.0; step: 0.05; isPercent: true
+                                    value: ShellState.glassDispersion
+                                    onChangedValue: v => ShellState.setGlassProp("glassDispersion", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    label: I18n.t("setGlassRim")
+                                    from: 0.0; to: 1.5; step: 0.05; isPercent: true
+                                    value: ShellState.glassRim
+                                    onChangedValue: v => ShellState.setGlassProp("glassRim", v)
+                                }
+
+                                SettingSlider {
+                                    Layout.fillWidth: true
+                                    visible: ShellState.glassMode === "prism"
+                                    label: I18n.t("setGlassVibrancy")
+                                    from: 0.85; to: 1.60; step: 0.05; isPercent: true
+                                    value: ShellState.glassVibrancy
+                                    onChangedValue: v => ShellState.setGlassProp("glassVibrancy", v)
+                                }
+
+                                // Adaptive Corner Light Rim toggle (macOS Tahoe diagonal corner luminescence)
+                                GlassPill {
+                                    visible: ShellState.glassMode === "prism"
+                                    Layout.fillWidth: true
+                                    implicitHeight: 50
+                                    cornerRadius: 16
+                                    interactive: true
+                                    active: ShellState.glassCornerRim
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 14
+                                        spacing: 10
+
+                                        Text { text: "󰃟"; font.family: Theme.fontIcon; font.pixelSize: 17; color: ShellState.glassCornerRim ? Theme.fgPrimaryContainer : Theme.primary }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Text { text: I18n.t("setGlassCornerRim"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: ShellState.glassCornerRim ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            Text { text: I18n.t("setGlassCornerRimHint"); font.family: Theme.fontUi; font.pixelSize: 10; color: ShellState.glassCornerRim ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.82 }
+                                        }
+                                        Rectangle {
+                                            implicitWidth: 38; implicitHeight: 22; radius: 11
+                                            color: ShellState.glassCornerRim ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.28)
+                                            Rectangle {
+                                                width: 16; height: 16; radius: 8
+                                                y: 3
+                                                x: ShellState.glassCornerRim ? 19 : 3
+                                                color: "#ffffff"
+                                                Behavior on x { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutBack } }
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setGlassProp("glassCornerRim", !ShellState.glassCornerRim)
+                                    }
                                 }
 
                                 SettingSlider {
@@ -411,10 +534,16 @@ PanelWindow {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            ShellState.liquidGlass = false;
-                                            ShellState.refraction = 12;
-                                            ShellState.bulb = 26;
-                                            ShellState.blurSize = 6;
+                                            ShellState.glassMode = "prism";
+                                            ShellState.liquidGlass = true;
+                                            ShellState.refraction = 14;
+                                            ShellState.bulb = 22;
+                                            ShellState.blurSize = 5;
+                                            ShellState.glassTint = 0.22;
+                                            ShellState.glassDispersion = 0.55;
+                                            ShellState.glassRim = 0.90;
+                                            ShellState.glassVibrancy = 1.26;
+                                            ShellState.glassCornerRim = false;
                                             ShellState.rounding = 18;
                                             ShellState.gapsOut = 12;
                                             ShellState.gapsIn = 6;
@@ -899,6 +1028,40 @@ PanelWindow {
                                                     Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
                                                 }
                                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("barPosition", parent.modelData.id) }
+                                            }
+                                        }
+                                    }
+
+                                    // App Launcher Connected Position: Center | Bottom (Dock) | Left Edge | Right Edge
+                                    Text { text: I18n.t("setLauncherPos"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: [
+                                                { id: "center", icon: "󰆟", label: I18n.t("launcherCenter") },
+                                                { id: "bottom", icon: "󰞑", label: I18n.t("launcherBottom") },
+                                                { id: "left",   icon: "󰞓", label: I18n.t("launcherLeft") },
+                                                { id: "right",  icon: "󰞔", label: I18n.t("launcherRight") }
+                                            ]
+
+                                            GlassPill {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                implicitHeight: 42
+                                                cornerRadius: 15
+                                                interactive: true
+                                                active: ShellState.launcherPosition === modelData.id
+
+                                                RowLayout {
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 15; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                                    Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                                }
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassProp("launcherPosition", parent.modelData.id) }
                                             }
                                         }
                                     }

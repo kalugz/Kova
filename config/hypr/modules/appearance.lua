@@ -31,10 +31,12 @@ local function get_str(key, default)
     return val or default
 end
 
-local liquid_glass   = get_bool("liquidGlass", false)
-local refraction     = get_num("refraction", 12)
-local bulb           = get_num("bulb", 26)
-local blur_size      = get_num("blurSize", liquid_glass and 4 or 5)
+local liquid_glass   = get_bool("liquidGlass", true)
+local glass_mode     = get_str("glassMode", liquid_glass and "prism" or "frosted")
+local is_optical     = (glass_mode == "optical")
+local refraction     = get_num("refraction", 14)
+local bulb           = get_num("bulb", 22)
+local blur_size      = get_num("blurSize", 5)
 local rounding       = get_num("rounding", 18)
 local gaps_in        = get_num("gapsIn", 6)
 local gaps_out       = get_num("gapsOut", 12)
@@ -79,23 +81,24 @@ hl.config({
         blur = {
             enabled            = true,
             size               = blur_size,
-            passes             = 2,
-            vibrancy           = liquid_glass and 0.25 or 0.30,
-            vibrancy_darkness  = 0.15,
-            contrast           = 1.06,
+            passes             = 3,
+            vibrancy           = (glass_mode == "frosted") and 0.24 or 0.30,
+            vibrancy_darkness  = 0.12,
+            contrast           = 1.04,
             brightness         = 1.0,
-            noise              = 0.01,
+            noise              = 0.014,
             new_optimizations  = true,
             popups             = true,
             popups_ignorealpha = 0.1,
 
-            -- Variant 8 = native Acrylic Liquid Glass, 0 = classic Kawase Frosted Blur
-            variant = liquid_glass and 8 or 0,
+            -- Variant 0 = silky 3-pass Kawase (paired with Vitrum's custom Snell Refraction GLSL shader),
+            -- Variant 8 = optional refined low-bulb Acrylic optical lens (when glassMode == "optical")
+            variant = is_optical and 8 or 0,
             acrylic = {
-                refraction = refraction,
-                bulb       = bulb,
-                clarity    = 0.88,
-                aberration = 0.03,
+                refraction = math.min(8, math.max(1, math.floor(refraction * 0.45 + 0.5))),
+                bulb       = math.min(16, math.max(4, math.floor(bulb * 0.55 + 0.5))),
+                clarity    = 0.28,
+                aberration = 0.015,
                 tint       = colors.acrylic_tint,
             },
         },

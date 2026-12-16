@@ -18,6 +18,21 @@ PanelWindow {
     implicitHeight: 500
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - aboutWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - aboutWin.height) / 2)
+
+    VitrumBackdrop {
+        id: aboutBackdrop
+        screen: aboutWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 500
+        regionX: aboutWin.winScreenX - 44
+        regionY: aboutWin.winScreenY - 44
+        regionW: aboutWin.width + 88
+        regionH: aboutWin.height + 88
+    }
+
     property bool entered: false
     property bool copied: false
 
@@ -117,6 +132,12 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.closeAll()
 
         GlassPill {
+            backdrop: aboutBackdrop
+            screenX: aboutWin.winScreenX + x
+            screenY: aboutWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
+            refractTintAlpha: Theme.isDark ? 0.28 : 0.36
             anchors.centerIn: parent
             width: 468
             height: mainCol.implicitHeight + 40

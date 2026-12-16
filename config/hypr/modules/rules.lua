@@ -44,13 +44,13 @@ hl.window_rule({
     center = true,
 })
 
--- Enable Liquid Glass / Frosted blur on all Quickshell surfaces
+-- Enable Liquid Glass / Frosted blur on all Quickshell surfaces (ignore_alpha=0.30 keeps soft optical drop shadows crisp)
 hl.layer_rule({
     name         = "quickshell-liquid-glass",
     match        = { namespace = "^quickshell-glass.*$" },
     blur         = true,
     blur_popups  = true,
-    ignore_alpha = 0.05,
+    ignore_alpha = 0.30,
 })
 
 -- Top bar uses xray so lens refraction samples only the wallpaper and never adjacent windows
@@ -63,7 +63,7 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|notes|welcome)$" },
+    match   = { namespace = "^quickshell-glass-(launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|notes|welcome)$" },
     no_anim = true,
 })
 

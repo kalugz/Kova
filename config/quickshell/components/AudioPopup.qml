@@ -45,6 +45,25 @@ PanelWindow {
     implicitHeight: cardHeight + 24
     color: "transparent"
 
+    readonly property real winScreenX: barLeft
+        ? vertGap
+        : ((screen ? screen.width : 1920) - (barRight ? vertGap : 14) - audioWin.width)
+    readonly property real winScreenY: barTop
+        ? horizGap
+        : ((screen ? screen.height : 1080) - (barBottom ? horizGap : 14) - audioWin.height)
+
+    VitrumBackdrop {
+        id: audioBackdrop
+        screen: audioWin.screen
+        active: audioWin.isExpanded || ShellState.audioPopupVisible
+        captureWindows: true
+        refreshMs: 360
+        regionX: audioWin.winScreenX - 44
+        regionY: audioWin.winScreenY - 44
+        regionW: audioWin.width + 88
+        regionH: audioWin.height + 88
+    }
+
     Component.onCompleted: Qt.callLater(() => { isExpanded = ShellState.audioPopupOpen; })
 
     Connections {
@@ -61,6 +80,9 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: audioCard
+            backdrop: audioBackdrop
+            screenX: audioWin.winScreenX + x
+            screenY: audioWin.winScreenY + y
             x: audioWin.barLeft ? 0 : (parent.width - width)
             y: audioWin.barTop ? 0 : (parent.height - height)
             expanded: audioWin.isExpanded

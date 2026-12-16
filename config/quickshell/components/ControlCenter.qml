@@ -47,6 +47,25 @@ PanelWindow {
     implicitHeight: cardHeight + 24
     color: "transparent"
 
+    readonly property real winScreenX: barLeft
+        ? vertGap
+        : ((screen ? screen.width : 1920) - (barRight ? vertGap : 14) - panel.width)
+    readonly property real winScreenY: barTop
+        ? horizGap
+        : ((screen ? screen.height : 1080) - (barBottom ? horizGap : 14) - panel.height)
+
+    VitrumBackdrop {
+        id: ccBackdrop
+        screen: panel.screen
+        active: panel.isExpanded || ShellState.controlCenterVisible
+        captureWindows: true
+        refreshMs: 360
+        regionX: panel.winScreenX - 44
+        regionY: panel.winScreenY - 44
+        regionW: panel.width + 88
+        regionH: panel.height + 88
+    }
+
     property bool isExpanded: false
     property string clipQuery: ""
     property bool sinkListOpen: false
@@ -79,6 +98,9 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: ccCard
+            backdrop: ccBackdrop
+            screenX: panel.winScreenX + x
+            screenY: panel.winScreenY + y
             x: panel.barLeft ? 0 : (parent.width - width)
             y: panel.barTop ? 0 : (parent.height - height)
             expanded: panel.isExpanded
@@ -392,24 +414,26 @@ PanelWindow {
                                 implicitHeight: 50
                                 cornerRadius: 16
                                 interactive: true
-                                active: ShellState.liquidGlass
+                                active: ShellState.glassMode !== "frosted"
 
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.margins: 12
                                     spacing: 10
                                     Text {
-                                        text: "󰂵"
+                                        text: ShellState.glassMode === "frosted" ? "󰂵" : "󰖨"
                                         font.family: Theme.fontIcon
                                         font.pixelSize: 18
-                                        color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        color: ShellState.glassMode !== "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
                                     }
                                     Text {
-                                        text: ShellState.liquidGlass ? I18n.t("liquidGlass") : I18n.t("frostedBlur")
+                                        text: ShellState.glassMode === "optical"
+                                            ? I18n.t("glassOptical")
+                                            : (ShellState.glassMode === "prism" ? I18n.t("glassPrism") : I18n.t("glassSilk"))
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 13
+                                        font.pixelSize: 12
                                         font.weight: Font.Medium
-                                        color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        color: ShellState.glassMode !== "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurface
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                     }

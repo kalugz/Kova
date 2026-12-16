@@ -17,6 +17,21 @@ PanelWindow {
     implicitHeight: 628
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - wizWin.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - wizWin.height) / 2)
+
+    VitrumBackdrop {
+        id: wizBackdrop
+        screen: wizWin.screen
+        active: true
+        captureWindows: true
+        refreshMs: 500
+        regionX: wizWin.winScreenX - 44
+        regionY: wizWin.winScreenY - 44
+        regionW: wizWin.width + 88
+        regionH: wizWin.height + 88
+    }
+
     property bool entered: false
     property int step: 0 // 0 = System & Glass, 1 = Panel & Theme, 2 = Weather & Shortcuts
 
@@ -29,6 +44,12 @@ PanelWindow {
         Keys.onEscapePressed: ShellState.finishWelcome()
 
         GlassPill {
+            backdrop: wizBackdrop
+            screenX: wizWin.winScreenX + x
+            screenY: wizWin.winScreenY + y
+            dropShadow: true
+            shadowPad: 10
+            refractTintAlpha: Theme.isDark ? 0.30 : 0.38
             anchors.centerIn: parent
             width: 780
             height: 604
@@ -253,20 +274,19 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: 12
 
-                                // Frosted Blur Visual Card
+                                // Silk Frosted Visual Card
                                 GlassPill {
                                     Layout.fillWidth: true
                                     implicitHeight: 122
                                     cornerRadius: 20
                                     interactive: true
-                                    active: !ShellState.liquidGlass
+                                    active: ShellState.glassMode === "frosted"
 
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.margins: 14
                                         spacing: 14
 
-                                        // Mini Frosted Glass Preview Tile
                                         Rectangle {
                                             implicitWidth: 64; implicitHeight: 64; radius: 18
                                             gradient: Gradient {
@@ -282,18 +302,10 @@ PanelWindow {
                                             Layout.fillWidth: true
                                             spacing: 4
 
-                                            RowLayout {
-                                                spacing: 6
-                                                Text { text: I18n.t("frostedBlur"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: !ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                                Rectangle {
-                                                    implicitWidth: recTag.implicitWidth + 10; implicitHeight: 18; radius: 9
-                                                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
-                                                    Text { id: recTag; anchors.centerIn: parent; text: "Default"; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.primary }
-                                                }
-                                            }
+                                            Text { text: I18n.t("glassSilk"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: ShellState.glassMode === "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurface }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: "Soft Kawase blur with balanced contrast — comfortable for long coding sessions."
+                                                text: "Creamy 3-pass Kawase blur with subtle matte GLSL bevel — eye-friendly for long sessions."
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: 11
                                                 color: Theme.fgSurfaceVariant
@@ -302,23 +314,22 @@ PanelWindow {
                                         }
                                     }
 
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassMode("frosted") }
                                 }
 
-                                // Liquid Glass Visual Card
+                                // Vitrum Glass (Custom GLSL Shader) Visual Card
                                 GlassPill {
                                     Layout.fillWidth: true
                                     implicitHeight: 122
                                     cornerRadius: 20
                                     interactive: true
-                                    active: ShellState.liquidGlass
+                                    active: ShellState.glassMode !== "frosted"
 
                                     RowLayout {
                                         anchors.fill: parent
                                         anchors.margins: 14
                                         spacing: 14
 
-                                        // Mini Specular Liquid Glass Preview Tile
                                         Rectangle {
                                             implicitWidth: 64; implicitHeight: 64; radius: 18
                                             gradient: Gradient {
@@ -334,10 +345,18 @@ PanelWindow {
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             spacing: 4
-                                            Text { text: I18n.t("liquidGlass"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: ShellState.liquidGlass ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            RowLayout {
+                                                spacing: 6
+                                                Text { text: I18n.t("glassPrism"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: ShellState.glassMode !== "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                                Rectangle {
+                                                    implicitWidth: recTag.implicitWidth + 10; implicitHeight: 18; radius: 9
+                                                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
+                                                    Text { id: recTag; anchors.centerIn: parent; text: "GLSL"; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.primary }
+                                                }
+                                            }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: "Native Hyprland acrylic lens refraction with specular glass highlights."
+                                                text: "Custom GLSL Fresnel bevel, prismatic RGB rim & cursor-reactive specular glint over 3-pass blur."
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: 11
                                                 color: Theme.fgSurfaceVariant
@@ -346,7 +365,7 @@ PanelWindow {
                                         }
                                     }
 
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ShellState.liquidGlass) ShellState.toggleLiquidGlass(); } }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassMode("prism") }
                                 }
                             }
 

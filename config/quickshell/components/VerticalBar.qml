@@ -37,6 +37,31 @@ PanelWindow {
     implicitWidth: barW
     color: "transparent"
 
+    readonly property real winScreenX: isRight
+        ? ((screen ? screen.width : 1920) - barW - (isAttached ? 0 : 10))
+        : (isAttached ? 0 : 10)
+    readonly property real winScreenY: isAttached ? 0 : 12
+
+    // Cropped vertical-edge wallpaper backdrop for true Snell refraction on Side Bar pills (0% idle GPU!)
+    VitrumBackdrop {
+        id: vbarBackdrop
+        screen: vbar.screen
+        active: true
+        captureWindows: false
+        regionX: vbar.isRight
+            ? Math.max(0, (vbar.screen ? vbar.screen.width : 1920) - vbar.barW - 60)
+            : 0
+        regionY: 0
+        regionW: vbar.barW + 60
+        regionH: vbar.screen ? vbar.screen.height : 1080
+    }
+
+    Item {
+        id: vbarCoordRoot
+        anchors.fill: parent
+        visible: false
+    }
+
     SystemClock {
         id: clock
         precision: ShellState.showClockSeconds ? SystemClock.Seconds : SystemClock.Minutes
@@ -46,8 +71,11 @@ PanelWindow {
     GlassPill {
         anchors.fill: parent
         visible: !vbar.isPills
+        backdrop: vbarBackdrop
+        screenX: vbar.winScreenX
+        screenY: vbar.winScreenY
         cornerRadius: vbar.isAttached ? 0 : vbar.pillRad
-        border.width: vbar.isAttached ? 0 : 1
+        borderless: vbar.isAttached
 
         // Crisp inner edge hairline in Attached mode
         Rectangle {
@@ -80,6 +108,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowLauncher
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: vbar.barW
                 cornerRadius: vbar.pillRad
@@ -129,6 +161,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowWorkspaces && !vbar.wsCenter
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: wsColTop.implicitHeight + (vbar.isPills ? 16 : 8)
                 cornerRadius: vbar.pillRad
@@ -190,6 +226,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowCenter && vbar.wsCenter
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: topClockCol.implicitHeight + 16
                 cornerRadius: vbar.pillRad
@@ -228,6 +268,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.showBarStats
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: statsCol.implicitHeight + (vbar.isPills ? 16 : 8)
                 cornerRadius: vbar.pillRad
@@ -269,6 +313,10 @@ PanelWindow {
         GlassPill {
             visible: ShellState.barShowWorkspaces && vbar.wsCenter
             flat: !vbar.isPills
+            backdrop: vbarBackdrop
+            coordRoot: vbarCoordRoot
+            rootScreenX: vbar.winScreenX
+            rootScreenY: vbar.winScreenY
             anchors.centerIn: parent
             width: parent.width
             implicitHeight: wsColCenter.implicitHeight + (vbar.isPills ? 18 : 10)
@@ -333,6 +381,10 @@ PanelWindow {
             id: vIsland
             visible: ShellState.barShowCenter && !vbar.wsCenter
             flat: !vbar.isPills
+            backdrop: vbarBackdrop
+            coordRoot: vbarCoordRoot
+            rootScreenX: vbar.winScreenX
+            rootScreenY: vbar.winScreenY
             anchors.centerIn: parent
             width: parent.width
             implicitHeight: Math.max(66, centerCol.implicitHeight + 20)
@@ -488,14 +540,16 @@ PanelWindow {
             GlassPill {
                 visible: FocusService.activeOnBar
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: vFocusCol.implicitHeight + 14
                 cornerRadius: vbar.pillRad
                 interactive: true
                 active: FocusService.running
-                border.color: FocusService.phase === "focus"
-                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.78)
-                    : Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.78)
+                accentColor: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
 
                 ColumnLayout {
                     id: vFocusCol
@@ -520,11 +574,16 @@ PanelWindow {
             GlassPill {
                 visible: RecorderService.isRecording
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: vRecCol.implicitHeight + 14
                 cornerRadius: vbar.pillRad
                 interactive: true
-                border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
+                active: true
+                accentColor: Theme.errorColor
 
                 ColumnLayout {
                     id: vRecCol
@@ -551,6 +610,10 @@ PanelWindow {
             GlassPill {
                 visible: UpdateService.visibleOnBar
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: vUpdCol.implicitHeight + 12
                 cornerRadius: vbar.pillRad
@@ -579,6 +642,10 @@ PanelWindow {
             GlassPill {
                 visible: ShellState.barShowTray && SystemTray.items.values.length > 0
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: vTrayCol.implicitHeight + (vbar.isPills ? 14 : 6)
                 cornerRadius: vbar.pillRad
@@ -633,6 +700,10 @@ PanelWindow {
             // Main bottom controls capsule
             GlassPill {
                 flat: !vbar.isPills
+                backdrop: vbarBackdrop
+                coordRoot: vbarCoordRoot
+                rootScreenX: vbar.winScreenX
+                rootScreenY: vbar.winScreenY
                 Layout.fillWidth: true
                 implicitHeight: bottomCtrlCol.implicitHeight + (vbar.isPills ? 14 : 6)
                 cornerRadius: vbar.pillRad

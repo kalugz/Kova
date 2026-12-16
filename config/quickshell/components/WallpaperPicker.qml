@@ -18,6 +18,21 @@ PanelWindow {
     implicitHeight: activeTab === 0 ? 404 : 556
     color: "transparent"
 
+    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - picker.width) / 2)
+    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - picker.height) / 2)
+
+    VitrumBackdrop {
+        id: wallPickerBackdrop
+        screen: picker.screen
+        active: true
+        captureWindows: true
+        refreshMs: 500
+        regionX: Math.max(0, picker.winScreenX - 44)
+        regionY: Math.max(0, picker.winScreenY - 44)
+        regionW: picker.width + 88
+        regionH: picker.height + 88
+    }
+
     property bool entered: false
     property int activeTab: 0 // 0 = Local 3D, 1 = Wallhaven Online
     property string onlineQuery: ""
@@ -168,6 +183,12 @@ PanelWindow {
         }
 
         GlassPill {
+            backdrop: wallPickerBackdrop
+            screenX: picker.winScreenX + x
+            screenY: picker.winScreenY + y
+            dropShadow: true
+            shadowPad: 12
+            refractTintAlpha: Theme.isDark ? 0.28 : 0.36
             anchors.centerIn: parent
             width: 1152
             height: picker.activeTab === 0 ? 380 : 532
