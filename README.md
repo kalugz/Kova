@@ -81,7 +81,7 @@ https://github.com/user-attachments/assets/f155d662-f362-411c-b06c-55cc94222a2f
 | :--- | :---: | :--- |
 | **Arch Linux** | ✅ Tested | Automatic (`pacman`, official `extra`) |
 | **CachyOS** | ✅ Tested | Automatic (`pacman`, native distro logo) |
-| **EndeavourOS / Garuda / Manjaro / Artix** | Supported | Automatic (`pacman` + `paru`/`yay`) |
+| **EndeavourOS / Garuda / Manjaro / Artix** | ✅ Tested | Automatic (`pacman` + `paru`/`yay`) |
 | **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
 | **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages via `apt` + dependency audit |
 | **Void Linux** | Supported | Base packages via `xbps-install` + audit |
