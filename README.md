@@ -2,21 +2,21 @@
 
 # Vitrum
 
-**Material You & Native Liquid Glass desktop for Hyprland (Lua) + Quickshell + Matugen v4**
+**Material You & Native Liquid Glass desktop shell for Hyprland 0.57+ (Lua), Quickshell, and Matugen v4**
 
 ![Stars](https://img.shields.io/github/stars/kalugz/Vitrum?style=for-the-badge&color=f9e2af)
 ![Release](https://img.shields.io/github/v/release/kalugz/Vitrum?style=for-the-badge&color=f38ba8)
 ![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-89b4fa?style=for-the-badge)
 ![Quickshell](https://img.shields.io/badge/Quickshell-QtQuick%20%2F%20QML-a6e3a1?style=for-the-badge)
 ![Matugen](https://img.shields.io/badge/Matugen-v4%20Material%20You-cba6f7?style=for-the-badge)
-![Distros](https://img.shields.io/badge/Distros-Arch%20%7C%20CachyOS%20%7C%20Fedora%20%7C%20openSUSE%20%7C%20NixOS%2B-1793d1?style=for-the-badge)
+![Distros](https://img.shields.io/badge/Distros-Arch%20%7C%20CachyOS%20%7C%20openSUSE%20%7C%20Debian%20%7C%20NixOS%2B-1793d1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-94e2d5?style=for-the-badge)
 
 <br />
 
 https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
-<sub>If Vitrum looks good on your desktop, consider leaving a ⭐ so others can find it!</sub>
+<sub>If Vitrum looks good on your setup, consider leaving a ⭐ so others can find it.</sub>
 
 </div>
 
@@ -28,84 +28,100 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 | :---: | :---: |
 | ![Control Center Liquid Glass](screenshots/desktop7.png) | ![Control Center Frosted Blur](screenshots/desktop2.png) |
 
+| Mission Control Workspace Overview | 3D Wallpaper Carousel & Wallhaven |
+| :---: | :---: |
+| ![Workspace Overview](screenshots/desktop11.png) | ![3D Wallpaper Carousel](screenshots/desktop8.png) |
+
+<details>
+<summary><b>More Screenshots (Welcome Wizard, Settings, Dynamic Island, Launcher, Dock)</b></summary>
+
+<br />
+
 | Interactive Welcome Wizard | 10-Tab Vitrum Settings |
 | :---: | :---: |
 | ![Welcome Wizard](screenshots/desktop10.png) | ![Vitrum Settings](screenshots/desktop9.png) |
 
-| Dynamic Island — Calendar & Weather | Mission Control Workspace Overview |
+| Dynamic Island — Calendar & Weather | Raycast-Style Super-Launcher |
 | :---: | :---: |
-| ![Calendar & Weather](screenshots/desktop5.png) | ![Workspace Overview](screenshots/desktop11.png) |
-
-| 3D Wallpaper Carousel & Wallhaven | Raycast-Style Super-Launcher |
-| :---: | :---: |
-| ![3D Wallpaper Carousel](screenshots/desktop8.png) | ![Super-Launcher](screenshots/desktop3.png) |
+| ![Calendar & Weather](screenshots/desktop5.png) | ![Super-Launcher](screenshots/desktop3.png) |
 
 | Live Karaoke Bar & Glass Dock | Clean Desktop & Smart Dock |
 | :---: | :---: |
 | ![Live Karaoke Bar & Dock](screenshots/desktop4.png) | ![Clean Desktop](screenshots/desktop.png) |
 
+</details>
+
 ---
 
 ## Highlights
 
-* **Real-Time Snell's Law Liquid Glass Engine (Qt6 GLSL) + Native Hyprland 0.57+ Lua:** Pre-compiled custom optical refraction shaders (`vitrum_refract.frag.qsb` + `vitrum_glass.frag.qsb`) sampling live cropped wallpaper & active-workspace window backdrops across 100% of surfaces through a 3D convex squircle bezel (IOR 1.50) — featuring 4 one-click glass presets (**Crystal Clear / Vitrum / Obsidian / Frosted Ice**), tunable RGB dispersion, vibrancy, **Adaptive Corner Light Rim**, interactive **Caustic Click Ripples**, **Liquid Droplet slider knobs**, VisionOS cursor glints, and live mode switching (`SUPER + F2`) + **Game Mode** (`SUPER + F1`).
-* **Dynamic Island (`SUPER + A`):** Media controls with synced word-by-word karaoke lyrics (LRCLIB), live `cava` visualizer, Calendar + Weather, and a Pomodoro/Todo focus tab.
-* **Mission Control (`SUPER + Tab`) & Instant `Alt + Tab` Switcher:** Full workspace overview plus a fast MRU Liquid Glass `Alt + Tab` window switcher (hold `Alt`, tap `Tab`, release to jump) with live `ScreencopyView` thumbnails.
-* **3D Wallpaper Carousel, Live Search, Favorites, Per-Monitor & Wallhaven (`SUPER + W`):** Instant local filename search, Favorites pinning, 3D Carousel ↔ 4-column Grid toggle, **per-monitor wallpaper targeting** (synced into each monitor's refraction backdrop!), and paginated Wallhaven Online browser.
-* **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Tweak panels, dock, glass refraction, animations, Wi-Fi/BT, PipeWire mixer, and a **10-band Equalizer** without touching config files.
-* **Matugen v4 + 9 Built-in Themes:** Auto-recolor Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox from your wallpaper, or pick a static theme (Catppuccin, Tokyo Night, Gruvbox, Nord, etc.).
-* **4-Position Connected App Launcher & Native Lockscreen:** Raycast-style fuzzy launcher (`SUPER + R`, with calc/web/file/shell/actions modes) that attaches seamlessly to the **Left edge, Right edge, Bottom Dock edge, or Center**, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`) with media controls.
-* **Lean Footprint (~200 MB PSS idle):** Lazy-loaded popups/lockscreen, `vfr` + `direct_scanout`, and tuned memory/GPU defaults.
+* **Custom Qt6 GLSL Liquid Glass Engine:** Pre-compiled Snell's Law optical refraction shaders (`vitrum_refract.frag.qsb`, `vitrum_glass.frag.qsb`, IOR 1.50) sampling live wallpaper & workspace backdrops. Includes 4 presets (**Crystal Clear**, **Vitrum**, **Obsidian**, **Frosted Ice**), tunable RGB dispersion, live Liquid Glass ↔ Frosted Blur switching (`SUPER + F2`), and **Game Mode** (`SUPER + F1`).
+* **Native Hyprland 0.57+ Lua + Lean Footprint (~200–250 MB PSS):** Lazy-loaded popups and lockscreen, `vfr` + `direct_scanout`, and clean Lua config structure.
+* **Mission Control & Live `Alt + Tab`:** Workspace overview (`SUPER + Tab`) and a fast MRU window switcher with live `ScreencopyView` thumbnails.
+* **Dynamic Island (`SUPER + A`):** Click-activated (and fully removable) top island with synced karaoke lyrics (LRCLIB), `cava` visualizer, Calendar + Weather, and Pomodoro/Todo tabs.
+* **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Instant local search, favorites, 3D Carousel ↔ Grid toggle, per-monitor wallpaper targeting (synced with each monitor's refraction backdrop), and built-in Wallhaven browsing.
+* **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Configure panel/dock layout, glass refraction, Wi-Fi/Bluetooth, PipeWire mixer, and a **10-band PipeWire Equalizer** without hand-editing config files.
+* **Matugen v4 + 9 Built-in Themes:** Dynamic recoloring for Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox, plus static presets (Tokyo Night, Catppuccin, Gruvbox, Nord, etc.).
+* **Connected App Launcher & Native Lockscreen:** Raycast-style fuzzy launcher (`SUPER + R` with calc/web/file/shell modes) attachable to Left/Right/Bottom/Center edges, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`).
 
 <details>
-<summary><b>More Shell Modules (Panel, Dock, Widgets, Welcome Wizard)</b></summary>
+<summary><b>More Shell Modules (Panel, Dock, Widgets, Welcome Wizard, Utilities)</b></summary>
 
-* **4-Edge Panel:** Top, Bottom, Left, or Right (`Pills` / `Floating Bar` / `Attached Edge`), customizable size (34–48px), toggleable modules, and a discreet multi-distro **System Updates pill**.
-* **Smart Intellihide Dock:** Stays visible on empty workspaces, auto-hides behind windows, slides up on hover with magnification, and supports GUI pin/reorder.
-* **5 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, and Mini Calendar with 8px magnetic snapping and click-through empty space.
-* **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step first-run onboarding to pick language, Desktop PC vs Laptop profile, blur style, panel layout, theme, and weather city.
-* **Built-in System Overlays & Desktop Context Menu:** Right-click empty desktop for a Liquid Glass **Desktop Context Menu**, click the Bar's CPU/RAM/Temp pill for a **System & GPU Task Monitor** (live CPU sparkline, AMD/NVIDIA GPU & VRAM bars, Disk, sortable Top Processes with Kill), plus Native Notification Daemon (`SUPER + Shift + N`), PipeWire/Brightness OSD, Power Menu (`SUPER + Esc`), Auto-Distro About Popup (`SUPER + I`), and Searchable Keybinds Cheat Sheet (`SUPER + /`).
-
-</details>
-
-<details>
-<summary><b>Utilities, Profiles & Terminal Setup</b></summary>
-
-* **Capture & Color Studio HUD (`Print` / `SUPER + Shift + P`):** Region/Window/Full/3s screenshots (Satty or Copy), screen/region recording (`wf-recorder`), and `hyprpicker` with recent HEX swatches.
-* **Quick Glass Scratchpad (`SUPER + G`):** Auto-saving translucent notes drawer (`~/.config/quickshell/notes.txt`).
-* **Desktop PC & Laptop Profiles:** Laptops automatically get Battery HUD + low-battery alerts, brightness slider/OSD (`brightnessctl`), and Power Profiles; desktop PCs stay clean.
-* **Terminal & Shell:** Zsh (multi-distro plugin paths) + Starship pill prompt + Fastfetch (auto-detected distro logo) synced to your active color palette.
+* **4-Edge Panel:** Top, Bottom, Left, or Right (`Pills` / `Floating Bar` / `Attached Edge`), 34–48px height, toggleable modules, and a multi-distro System Updates pill.
+* **Smart Intellihide Dock:** Visible on empty workspaces, auto-hides behind windows, magnifies on hover, with GUI pin/reorder.
+* **5 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, and Mini Calendar with 8px magnetic snapping.
+* **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step onboarding for language, Desktop PC vs Laptop profile, blur style, panel layout, theme, and weather city.
+* **Built-in System Tools:** Right-click Glass Desktop Context Menu, live CPU/GPU/VRAM Task Monitor with process kill, Native Notification Daemon (`SUPER + Shift + N`), Capture & Color Studio HUD (`Print` / `SUPER + Shift + P` with Satty, `wf-recorder`, `hyprpicker`), auto-saving Glass Scratchpad (`SUPER + G`), and searchable Keybinds Cheat Sheet (`SUPER + /`).
+* **Desktop PC & Laptop Profiles:** Laptops automatically get Battery HUD, brightness OSD (`brightnessctl`), and Power Profiles; desktops stay clean.
+* **Terminal Setup:** Zsh (multi-distro plugin paths) + Starship + Fastfetch synced to your active color scheme.
 
 </details>
 
 ---
 
-## Supported Distributions & Quick Install
+## Supported Distributions & Installation
 
-Vitrum auto-detects your distribution from `/etc/os-release` — adapting the installer, shell plugin paths, Fastfetch logo, panel/dock icons, and **About This System** distro logo automatically.
+> [!IMPORTANT]
+> Vitrum requires **Hyprland 0.57+** (native Lua config support), **Quickshell**, and **Matugen v4**.
+
+Vitrum auto-detects your distro from `/etc/os-release` and adapts the installer, shell plugin paths, Fastfetch logo, panel icons, and About popup automatically.
 
 | Distro / Family | Status | Install Method |
 | :--- | :---: | :--- |
 | **Arch Linux** | ✅ Tested | Automatic (`pacman`, official `extra` repo) |
-| **CachyOS** | ✅ Tested | Automatic (`pacman`, CachyOS repos + native CachyOS logo) |
+| **CachyOS** | ✅ Tested | Automatic (`pacman`, CachyOS repos + native logo) |
 | **EndeavourOS / Garuda / Manjaro / Artix** | Supported | Automatic (`pacman` + `paru`/`yay` fallback) |
-| **Fedora / Nobara / Ultramarine** | ❌Not Supported (for now)|
 | **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
 | **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages via `apt` + readiness check for Hyprland 0.57+ / Quickshell / Matugen |
 | **Void Linux** | Supported | Base packages via `xbps-install` + readiness check |
 | **NixOS / Gentoo / Fedora Atomic** | Supported | Declarative packages + `./install.sh --configs-only` |
+| **Fedora / Nobara / Ultramarine** | ❌ Not supported yet | Planned |
+
+### Quick Install
 
 ```bash
-git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
+git clone [https://github.com/kalugz/Vitrum.git](https://github.com/kalugz/Vitrum.git) ~/Vitrum
 cd ~/Vitrum
 chmod +x install.sh
 ./install.sh
 ```
 
+Already installed Hyprland 0.57+, Quickshell, and Matugen manually (or on NixOS / Gentoo)? Pass `--configs-only` (and optionally `--desktop` or `--laptop`):
+
+```bash
+./install.sh --configs-only --laptop
+```
+
+To safely revert and restore your previous configs (once `uninstall.sh` is in your repo):
+
+```bash
+./uninstall.sh
+```
+
 <details>
 <summary><b>NixOS Quick Setup Snippet (<code>configuration.nix</code>)</b></summary>
 
-Add the core packages to your `configuration.nix` (or Home Manager), rebuild, and deploy Vitrum configs with `./install.sh --configs-only`:
+Add the core packages to your `configuration.nix` (or Home Manager), rebuild, and deploy configs with `./install.sh --configs-only`:
 
 ```nix
 programs.hyprland.enable = true; # Ensure Hyprland 0.57+ (Lua) from unstable or Hyprland flake
@@ -128,16 +144,10 @@ fonts.packages = with pkgs; [
 ];
 ```
 
-Then deploy configs without touching system packages:
-```bash
-git clone https://github.com/kalugz/Vitrum.git ~/Vitrum
-cd ~/Vitrum && chmod +x install.sh && ./install.sh --configs-only
-```
-
 </details>
 
 <details>
-<summary><b>Core Dependencies Overview (for manual installs / NixOS / Gentoo)</b></summary>
+<summary><b>Core Dependencies Overview (Manual / NixOS / Gentoo)</b></summary>
 
 * **Compositor & Shell:** `hyprland` (0.57+ with Lua support), `quickshell`, `matugen` (v4)
 * **Wallpapers & Visuals:** `awww` (or `swww`), `cava`, `qt6ct`, `adw-gtk-theme`, `nwg-displays`
@@ -147,11 +157,6 @@ cd ~/Vitrum && chmod +x install.sh && ./install.sh --configs-only
 
 </details>
 
-> Already installed Hyprland 0.57+, Quickshell & Matugen manually (or on NixOS / Fedora Atomic / Gentoo)? Pass `--configs-only`, and optionally `--desktop` or `--laptop`:
-> ```bash
-> ./install.sh --configs-only --laptop
-> ```
-
 ---
 
 ## Keybinds
@@ -159,40 +164,46 @@ cd ~/Vitrum && chmod +x install.sh && ./install.sh --configs-only
 | Shortcut | Action |
 | :--- | :--- |
 | `SUPER + R` / `D` | Super-Launcher (`=` calc, `>` cmd, `?` web, `~` files, `@` actions) |
-| `SUPER + Tab` | Workspace Overview & Live Window Switcher (Mission Control) |
-| `SUPER + Space` | Control Center (Wi-Fi/BT, audio mixer, EQ, themes, alerts, clip) |
+| `SUPER + Tab` | Mission Control Workspace Overview & Live Window Switcher |
+| `SUPER + Space` | Control Center (Wi-Fi/BT, PipeWire mixer, 10-band EQ, themes) |
 | `SUPER + A` | Dynamic Island (Media + Cava / Calendar + Weather / Focus) |
+| `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Browser |
+| `SUPER + ,` | Vitrum Settings (10-tab GUI) |
+| `SUPER + F1` / `F2` | Game Mode / Toggle Liquid Glass ↔ Frosted Blur |
+| `SUPER + /` | Searchable Keybinds Cheat Sheet |
+
+<details>
+<summary><b>All Shortcuts (15 more)</b></summary>
+
+| Shortcut | Action |
+| :--- | :--- |
 | `SUPER + O` | Focus / Pomodoro Timer & Quick Todo |
-| `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Online Browser |
-| `SUPER + ,` | Vitrum Settings (10-tab Glass, Theme, Widgets, Mixer, EQ, Wi-Fi/BT) |
 | `SUPER + Shift + N` | Notification Center (history + DND) |
 | `SUPER + Shift + V` | Clipboard Manager (text + image previews) |
-| `SUPER + .` | Emoji & Nerd Font Icon Picker (Clip tab) |
+| `SUPER + .` | Emoji & Nerd Font Icon Picker |
 | `SUPER + Escape` | Power Menu (`L` / `S` / `E` / `R` / `P`) |
 | `SUPER + I` | About This System (or right-click Distro logo) |
-| `SUPER + /` | Searchable Keybinds Cheat Sheet |
-| `SUPER + F1` / `F2` | Game Mode / Liquid Glass ↔ Frosted Blur |
 | `SUPER + Shift + T` | Toggle Dark ↔ Light mode |
-| `Print` / `SUPER + Shift + P` | Capture & Color Studio HUD (Region/Window/Full/3s, Record, HEX History) |
+| `Print` / `SUPER + Shift + P` | Capture & Color Studio HUD (Screenshot, Record, HEX History) |
 | `SUPER + Shift + S` | Instant Region Screenshot + Satty editor |
 | `SUPER + G` | Quick Glass Scratchpad / Notes (auto-saved) |
-| `SUPER + Shift + W` | Interactive Vitrum Welcome & Style Wizard |
+| `SUPER + Shift + W` | Interactive Welcome & Style Wizard |
 | `SUPER + Shift + R` / `Alt + R` | Record Screen / Region (`wf-recorder`) |
 | `SUPER + Shift + C` | Color Picker (`hyprpicker`) |
 | `SUPER + L` | Native Liquid Glass Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
 | `SUPER + Q` / `B` / `N` | Kitty / Firefox / Neovim |
 
+</details>
+
 ---
 
-## Customization & Tips
+## Customization & Updates
 
-* **Live GUI Settings:** Press `SUPER + ,` (or click the gear icon in Control Center / Dock) to customize Top Bar style/position/modules, Dock pinned apps & icon size, Control Center tiles/sections, built-in color themes, animation speed, Liquid Glass refraction, blur, rounding, gaps, desktop widgets, weather city, 10-band PipeWire EQ, Wi-Fi/Bluetooth, slideshow interval, and day/night schedules without touching config files.
-* **GPU Performance Tip:** Frosted Blur (`kawase`) is enabled by default for smooth performance and low GPU usage; press `SUPER + F2` anytime to switch live to native `acrylic` Liquid Glass refraction.
-* **Desktop Widgets:** Drag any desktop widget card directly with your mouse to reposition it (snaps to an 8px grid and persists to `state.json`), or toggle individual widgets in **Vitrum Settings → Desktop Widgets**.
-* **Wallpapers:** Drop local images (`.png`, `.jpg`, `.webp`) into `~/Pictures/Wallpapers`, or download straight from the built-in **Wallhaven** tab (`SUPER + W`).
-* **Pinned Dock apps:** Add, remove, or reorder any installed app directly in **Vitrum Settings → Bar & Dock → Dock & Apps** (or right-click any Dock icon).
-* **Safe Updates:** Run `vitrum-update` (or `vitrum-update --check`, or click **Update Vitrum Shell** in **Settings → System**) to pull updates from GitHub while automatically preserving your `state.json`, `todos.json`, active colors, and `monitors.lua`.
-* **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` is loaded automatically on start and reload.
+* **Live GUI Settings:** Press `SUPER + ,` to adjust bar/dock layout, glass refraction, blur, rounding, themes, desktop widgets, 10-band PipeWire EQ, Wi-Fi/BT, and day/night schedules.
+* **GPU Performance Tip:** Frosted Blur (`kawase`) is enabled by default for lower GPU usage; press `SUPER + F2` anytime to switch live to `acrylic` Liquid Glass refraction.
+* **Wallpapers:** Drop images into `~/Pictures/Wallpapers` or download directly from the built-in Wallhaven tab (`SUPER + W`).
+* **Safe Updates:** Run `vitrum-update` (or `vitrum-update --check`, or click **Update Vitrum Shell** in **Settings → System**) to pull updates while keeping your `state.json`, `todos.json`, active colors, and `monitors.lua`.
+* **Monitors:** Configure refresh rates and layout with `nwg-displays` — `~/.config/hypr/monitors.lua` loads automatically on start and reload.
 
 ---
 
