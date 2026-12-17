@@ -438,8 +438,9 @@ verify_runtime() {
     check_optional_bin "Screenshots"       "Capture Studio region/window/full shots" grim
     check_optional_bin "Region selector"   "Capture Studio region & recording selection" slurp
     check_optional_bin "Shot annotator"    "Capture Studio image annotation editor" satty
-    check_optional_bin "Screen recorder"   "Capture Studio screen/region video recording" wf-recorder
+    check_optional_bin "Screen recorder"   "Capture Studio screen/region video recording" wf-recorder wl-screenrec
     check_optional_bin "Color picker"      "Capture Studio HEX color picker" hyprpicker
+    check_optional_bin "Desktop brightness" "Display panel DDC/CI monitor brightness (optional)" ddcutil
     check_optional_bin "Clipboard daemon"  "Control Center clipboard history" cliphist
     check_optional_bin "Wayland clipboard" "wl-copy / wl-paste for copy actions" wl-copy
     check_optional_bin "Notifications CLI" "notify-send for system helper alerts" notify-send

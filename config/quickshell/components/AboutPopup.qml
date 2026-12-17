@@ -14,6 +14,19 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+
     implicitWidth: 492
     implicitHeight: 500
     color: "transparent"
@@ -137,7 +150,7 @@ PanelWindow {
             screenY: aboutWin.winScreenY + y
             dropShadow: true
             shadowPad: 10
-            refractTintAlpha: Theme.isDark ? 0.28 : 0.36
+            refractTintAlpha: Theme.isDark ? 0.17 : 0.24
             anchors.centerIn: parent
             width: 468
             height: mainCol.implicitHeight + 40
@@ -205,7 +218,7 @@ PanelWindow {
                             GradientStop { position: 0.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.75) }
                             GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.35) }
                         }
-                        border.width: 1.5
+                        border.width: 1
                         border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75)
 
                         Image {
@@ -281,9 +294,19 @@ PanelWindow {
                     Layout.fillWidth: true
                     implicitHeight: specCol.implicitHeight + 22
                     radius: 20
-                    color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.36)
+                    color: aboutWin.cardBg
                     border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.36)
+                    border.color: aboutWin.cardBorder
+
+                    Rectangle {
+                        visible: aboutWin.isLiquid
+                        anchors.fill: parent
+                        radius: 20
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.24) }
+                            GradientStop { position: 0.35; color: "transparent" }
+                        }
+                    }
 
                     ColumnLayout {
                         id: specCol
@@ -366,17 +389,20 @@ PanelWindow {
                     }
                 }
 
-                // Footer: copy specs + Esc hint
+                // Footer: copy specs + doctor report + Esc hint
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 8
 
-                    GlassPill {
-                        implicitWidth: copyRow.implicitWidth + 24
+                    Rectangle {
+                        implicitWidth: copyRow.implicitWidth + 22
                         implicitHeight: 34
-                        cornerRadius: 17
-                        interactive: true
-                        active: aboutWin.copied
+                        radius: 14
+                        color: aboutWin.copied
+                            ? Theme.primaryContainer
+                            : (cpSpecM.containsMouse ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, aboutWin.isLiquid ? 0.26 : 0.52) : aboutWin.cardBg)
+                        border.width: 1
+                        border.color: aboutWin.copied ? Theme.primary : aboutWin.cardBorder
 
                         RowLayout {
                             id: copyRow
@@ -398,9 +424,38 @@ PanelWindow {
                         }
 
                         MouseArea {
+                            id: cpSpecM
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: aboutWin.copySpecs()
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: docRow.implicitWidth + 20
+                        implicitHeight: 34
+                        radius: 14
+                        color: cpDocM.containsMouse
+                            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, aboutWin.isLiquid ? 0.26 : 0.52)
+                            : aboutWin.cardBg
+                        border.width: 1
+                        border.color: aboutWin.cardBorder
+
+                        RowLayout {
+                            id: docRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: "󰓙"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.tertiary }
+                            Text { text: "Doctor"; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.fgSurface }
+                        }
+
+                        MouseArea {
+                            id: cpDocM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/vitrum-ctl --doctor --copy && notify-send -a 'Vitrum' 'Diagnostics Copied' 'vitrum-ctl --doctor copied to clipboard!'"])
                         }
                     }
 

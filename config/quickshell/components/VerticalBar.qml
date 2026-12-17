@@ -42,17 +42,18 @@ PanelWindow {
         : (isAttached ? 0 : 10)
     readonly property real winScreenY: isAttached ? 0 : 12
 
-    // Cropped vertical-edge wallpaper backdrop for true Snell refraction on Side Bar pills (0% idle GPU!)
+    // Cropped vertical-edge live backdrop (0% idle GPU over wallpaper; streams live window refraction when overlapped!)
     VitrumBackdrop {
         id: vbarBackdrop
         screen: vbar.screen
         active: true
-        captureWindows: false
+        captureWindows: true
+        liveStreaming: true
         regionX: vbar.isRight
-            ? Math.max(0, (vbar.screen ? vbar.screen.width : 1920) - vbar.barW - 60)
+            ? Math.max(0, (vbar.screen ? vbar.screen.width : 1920) - vbar.barW - (vbar.isAttached ? 14 : 22))
             : 0
         regionY: 0
-        regionW: vbar.barW + 60
+        regionW: vbar.barW + (vbar.isAttached ? 14 : 22)
         regionH: vbar.screen ? vbar.screen.height : 1080
     }
 

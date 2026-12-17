@@ -13,8 +13,21 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 620
-    implicitHeight: 204
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+
+    implicitWidth: 640
+    implicitHeight: 218
     color: "transparent"
 
     readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - powerWin.width) / 2)
@@ -96,10 +109,10 @@ PanelWindow {
             screenY: powerWin.winScreenY + y
             dropShadow: true
             shadowPad: 10
-            refractTintAlpha: Theme.isDark ? 0.26 : 0.34
+            refractTintAlpha: Theme.isDark ? 0.16 : 0.22
             anchors.centerIn: parent
-            width: 596
-            height: 184
+            width: 616
+            height: 196
             cornerRadius: 28
 
             opacity: powerWin.entered ? 1.0 : 0.0
@@ -136,34 +149,55 @@ PanelWindow {
 
                             color: isSelected
                                 ? (isDanger
-                                    ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.28)
-                                    : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.58 : 0.72))
-                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.24)
+                                    ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, powerWin.isSolid ? 0.32 : 0.24)
+                                    : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, powerWin.isSolid ? 0.92 : (powerWin.isLiquid ? 0.48 : 0.72)))
+                                : powerWin.cardBg
 
-                            border.width: isSelected ? 1.5 : 1
+                            border.width: isSelected ? 2 : 1
                             border.color: isSelected
                                 ? (isDanger
                                     ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
                                     : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.80))
-                                : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
+                                : powerWin.cardBorder
 
                             scale: isSelected ? 1.04 : 1.0
                             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
                             Behavior on color { ColorAnimation { duration: 160 } }
                             Behavior on border.color { ColorAnimation { duration: 160 } }
 
+                            Rectangle {
+                                visible: powerWin.isLiquid
+                                anchors.fill: parent
+                                radius: 20
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, tile.isSelected ? (Theme.isDark ? 0.14 : 0.38) : (Theme.isDark ? 0.08 : 0.26)) }
+                                    GradientStop { position: 0.45; color: "transparent" }
+                                }
+                            }
+
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 8
+                                spacing: 7
 
-                                Text {
+                                Rectangle {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: tile.modelData.icon
-                                    font.family: Theme.fontIcon
-                                    font.pixelSize: 28
-                                    color: tile.isDanger
-                                        ? Theme.errorColor
-                                        : (tile.isSelected ? Theme.primary : Theme.fgSurface)
+                                    implicitWidth: 46; implicitHeight: 46; radius: 15
+                                    color: tile.isSelected
+                                        ? (tile.isDanger ? Theme.errorColor : Theme.primary)
+                                        : (tile.isDanger
+                                            ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.16)
+                                            : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.14))
+                                    Behavior on color { ColorAnimation { duration: 160 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: tile.modelData.icon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 22
+                                        color: tile.isSelected
+                                            ? Theme.fgPrimary
+                                            : (tile.isDanger ? Theme.errorColor : Theme.fgSurface)
+                                    }
                                 }
 
                                 Text {
@@ -177,13 +211,24 @@ PanelWindow {
                                         : (tile.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface)
                                 }
 
-                                Text {
+                                Rectangle {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: "[" + tile.modelData.key + "]"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    color: Theme.fgSurfaceVariant
-                                    opacity: tile.isSelected ? 0.95 : 0.55
+                                    implicitWidth: 22; implicitHeight: 18; radius: 6
+                                    color: tile.isSelected
+                                        ? Qt.rgba(tile.isDanger ? Theme.errorColor.r : Theme.primary.r, tile.isDanger ? Theme.errorColor.g : Theme.primary.g, tile.isDanger ? Theme.errorColor.b : Theme.primary.b, 0.24)
+                                        : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.45)
+                                    border.width: 1
+                                    border.color: tile.isSelected
+                                        ? Qt.rgba(tile.isDanger ? Theme.errorColor.r : Theme.primary.r, tile.isDanger ? Theme.errorColor.g : Theme.primary.g, tile.isDanger ? Theme.errorColor.b : Theme.primary.b, 0.50)
+                                        : powerWin.cardBorder
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: tile.modelData.key
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: tile.isSelected ? (tile.isDanger ? Theme.errorColor : Theme.primary) : Theme.fgSurfaceVariant
+                                    }
                                 }
                             }
 

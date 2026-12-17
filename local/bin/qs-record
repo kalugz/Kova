@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
-# Vitrum screen & region recorder (wf-recorder with automatic desktop audio capture)
+# Vitrum screen & region recorder (prefers wl-screenrec for hardware VA-API encoding, falls back to wf-recorder)
 set -euo pipefail
 
 OUT_DIR="$HOME/Videos/Recordings"
 mkdir -p "$OUT_DIR"
 
-if ! command -v wf-recorder >/dev/null 2>&1; then
-    notify-send -u critical -a "Recording" "Missing wf-recorder" "Install it with: sudo pacman -S wf-recorder"
+RECORDER=""
+if command -v wl-screenrec >/dev/null 2>&1; then
+    RECORDER="wl-screenrec"
+elif command -v wf-recorder >/dev/null 2>&1; then
+    RECORDER="wf-recorder"
+else
+    notify-send -u critical -a "Recording" "Missing recorder" "Install wf-recorder or wl-screenrec"
     exit 1
 fi
+
+is_recording() {
+    pgrep -x wf-recorder >/dev/null 2>&1 || pgrep -x wl-screenrec >/dev/null 2>&1
+}
 
 get_audio_monitor() {
     local sink=""
@@ -24,11 +33,11 @@ get_audio_monitor() {
 }
 
 stop_recording() {
-    if pgrep -x wf-recorder >/dev/null 2>&1; then
-        pkill -INT -x wf-recorder || true
-        # Wait cleanly for wf-recorder to finalize the MP4 container and audio stream
+    if is_recording; then
+        pkill -INT -x wl-screenrec 2>/dev/null || true
+        pkill -INT -x wf-recorder 2>/dev/null || true
         for _ in $(seq 1 20); do
-            pgrep -x wf-recorder >/dev/null 2>&1 || break
+            is_recording || break
             sleep 0.15
         done
         LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
@@ -38,16 +47,25 @@ stop_recording() {
         else
             notify-send -a "Recording" "Recording stopped"
         fi
+        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
     fi
 }
 
 AUDIO_FLAG=()
 if [[ "${2:-}" != "--no-audio" ]]; then
     AUDIO_MON="$(get_audio_monitor)"
-    if [[ -n "$AUDIO_MON" ]]; then
-        AUDIO_FLAG=("--audio=$AUDIO_MON")
+    if [[ "$RECORDER" == "wl-screenrec" ]]; then
+        if [[ -n "$AUDIO_MON" ]]; then
+            AUDIO_FLAG=("--audio" "--audio-device" "$AUDIO_MON")
+        else
+            AUDIO_FLAG=("--audio")
+        fi
     else
-        AUDIO_FLAG=("--audio")
+        if [[ -n "$AUDIO_MON" ]]; then
+            AUDIO_FLAG=("--audio=$AUDIO_MON")
+        else
+            AUDIO_FLAG=("--audio")
+        fi
     fi
 fi
 
@@ -56,24 +74,26 @@ case "${1:-toggle}" in
         stop_recording
         ;;
     start-screen)
-        if pgrep -x wf-recorder >/dev/null 2>&1; then
+        if is_recording; then
             stop_recording
             exit 0
         fi
         MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup wf-recorder -o "$MONITOR" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Recording" "Recording screen + audio ($MONITOR)" "Click the red pill on the bar to stop."
+        nohup "$RECORDER" -o "$MONITOR" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
+        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
+        notify-send -a "Recording" "Recording screen ($MONITOR via $RECORDER)" "Click the red pill on the bar or Dynamic Island to stop."
         ;;
     start-region)
-        if pgrep -x wf-recorder >/dev/null 2>&1; then
+        if is_recording; then
             stop_recording
             exit 0
         fi
         GEOM="$(slurp 2>/dev/null || true)"
         [[ -z "$GEOM" ]] && exit 0
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup wf-recorder -g "$GEOM" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
-        notify-send -a "Recording" "Recording region + audio" "Click the red pill on the bar to stop."
+        nohup "$RECORDER" -g "$GEOM" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
+        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
+        notify-send -a "Recording" "Recording region ($RECORDER)" "Click the red pill on the bar or Dynamic Island to stop."
         ;;
 esac

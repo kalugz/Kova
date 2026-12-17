@@ -35,6 +35,7 @@ LINKS=(
     "zshrc|$HOME/.zshrc"
     "local/bin/rice-theme|$BIN_DIR/rice-theme"
     "local/bin/qs-capture|$BIN_DIR/qs-capture"
+    "local/bin/qs-display|$BIN_DIR/qs-display"
     "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
     "local/bin/qs-eq|$BIN_DIR/qs-eq"
     "local/bin/qs-lyrics|$BIN_DIR/qs-lyrics"
@@ -44,6 +45,7 @@ LINKS=(
     "local/bin/qs-theme|$BIN_DIR/qs-theme"
     "local/bin/qs-updates|$BIN_DIR/qs-updates"
     "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
+    "local/bin/vitrum-ctl|$BIN_DIR/vitrum-ctl"
     "local/bin/vitrum-update|$BIN_DIR/vitrum-update"
 )
 

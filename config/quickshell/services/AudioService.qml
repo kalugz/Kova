@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Hyprland
 
@@ -43,7 +44,37 @@ Singleton {
         });
     }
 
-    readonly property string sinkName: nodeLabel(sink, I18n.t("outputFallback"))
+    // Track the real underlying hardware sink even while vitrum_eq_sink is active
+    property string eqTargetSinkName: ""
+    property var knownSinkNames: []
+    property bool hotplugInitialized: false
+
+    readonly property PwNode activeHardwareSink: {
+        const list = sinks;
+        if (sink && sink.name && sink.name !== "vitrum_eq_sink") return sink;
+        if (eqTargetSinkName.length > 0) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].name === eqTargetSinkName) return list[i];
+            }
+        }
+        return list.length > 0 ? list[0] : sink;
+    }
+
+    readonly property string activeHardwareSinkName: activeHardwareSink ? (activeHardwareSink.name || "") : ""
+
+    readonly property string hardwareSinkIcon: {
+        const n = activeHardwareSinkName.toLowerCase();
+        const l = nodeLabel(activeHardwareSink, "").toLowerCase();
+        if (n.includes("bluez") || l.includes("bluetooth") || l.includes("jbl") || l.includes("airpods") || l.includes("buds")) return "󰂯";
+        if (n.includes("usb") || l.includes("head") || l.includes("ear")) return "󰋋";
+        if (n.includes("hdmi") || n.includes("displayport")) return "󰍹";
+        return "󰓃";
+    }
+
+    readonly property string sinkName: {
+        const hw = nodeLabel(activeHardwareSink, I18n.t("outputFallback"));
+        return (ShellState.eqEnabled && sink && sink.name === "vitrum_eq_sink") ? (hw + " (EQ)") : hw;
+    }
     readonly property string sourceName: nodeLabel(source, I18n.t("micFallback"))
 
     function nodeLabel(node, fallback) {
@@ -86,11 +117,84 @@ Singleton {
         node.audio.muted = !node.audio.muted;
     }
 
+    function syncEqTargetDelayed() {
+        eqTargetQueryTimer.restart();
+    }
+
+    function pickBestFallbackSink(list) {
+        if (!list || list.length === 0) return null;
+        // Prefer Bluetooth/USB/Analog over HDMI when recovering from unplug
+        for (let i = 0; i < list.length; i++) {
+            const n = (list[i].name || "").toLowerCase();
+            if (n.includes("bluez") || n.includes("usb") || n.includes("analog")) return list[i];
+        }
+        return list[0];
+    }
+
+    function handleSinksTopologyChange() {
+        const list = sinks || [];
+        const curNames = list.map(n => n ? (n.name || "") : "").filter(s => s.length > 0);
+        if (!hotplugInitialized) {
+            knownSinkNames = curNames;
+            hotplugInitialized = true;
+            if (ShellState.eqEnabled && eqTargetSinkName.length === 0) {
+                eqTargetQueryTimer.restart();
+            }
+            return;
+        }
+
+        const prevSet = {};
+        for (let i = 0; i < knownSinkNames.length; i++) prevSet[knownSinkNames[i]] = true;
+        const added = curNames.filter(name => !prevSet[name]);
+        knownSinkNames = curNames;
+
+        if (!ShellState.eqEnabled) return;
+
+        // 1. Recovery: Active EQ target sink was unplugged/disconnected -> seamlessly retarget (ZERO silence!)
+        if (eqTargetSinkName.length > 0 && curNames.indexOf(eqTargetSinkName) < 0) {
+            const fb = pickBestFallbackSink(list);
+            if (fb && fb.name) {
+                eqTargetSinkName = fb.name;
+                const gains = ShellState.applySavedEqForDevice(fb.name, false) || ShellState.eqBands;
+                const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                Quickshell.execDetached([script, "retarget", fb.name].concat(gains.map(v => v.toFixed(1))));
+                Quickshell.execDetached([
+                    "notify-send", "-a", "Vitrum Audio",
+                    "EQ Output Switched",
+                    nodeLabel(fb, fb.name) + (ShellState.eqAutoProfile ? (" • " + ShellState.eqPreset) : "")
+                ]);
+            }
+            return;
+        }
+
+        // 2. Smart Auto-Attach: A newly connected Bluetooth/USB device that already has a saved EQ profile!
+        for (let j = 0; j < added.length; j++) {
+            const newName = added[j];
+            const lower = newName.toLowerCase();
+            if ((lower.includes("bluez") || lower.includes("usb")) && ShellState.eqAutoProfile) {
+                const prof = ShellState.getSavedEqForDevice(newName);
+                if (prof) {
+                    eqTargetSinkName = newName;
+                    const gains = ShellState.applySavedEqForDevice(newName, false) || prof.bands;
+                    const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                    Quickshell.execDetached([script, "retarget", newName].concat(gains.map(v => v.toFixed(1))));
+                    break;
+                }
+            }
+        }
+    }
+
     function setDefaultSink(node) {
         if (!node) return;
-        if (ShellState.eqEnabled && node.name && node.name !== "vitrum_eq_sink") {
-            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-eq", "retarget", node.name]);
-            return;
+        const targetName = node.name || "";
+        if (targetName && targetName !== "vitrum_eq_sink") {
+            eqTargetSinkName = targetName;
+            const loadedGains = ShellState.eqAutoProfile ? ShellState.applySavedEqForDevice(targetName, false) : null;
+            if (ShellState.eqEnabled) {
+                const gains = loadedGains || ShellState.eqBands;
+                Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-eq", "retarget", targetName].concat(gains.map(v => v.toFixed(1))));
+                return;
+            }
         }
         Pipewire.preferredDefaultAudioSink = node;
         if (node.id !== undefined) {
@@ -170,6 +274,52 @@ Singleton {
     onMutedChanged: triggerOsd("volume")
     onMicVolumeChanged: triggerOsd("mic")
     onMicMutedChanged: triggerOsd("mic")
+
+    onSinksChanged: hotplugDebounce.restart()
+    onSinkChanged: {
+        if (sink && sink.name && sink.name !== "vitrum_eq_sink") {
+            const changed = eqTargetSinkName !== sink.name;
+            eqTargetSinkName = sink.name;
+            if (changed && armed && ShellState.eqAutoProfile && !ShellState.eqEnabled) {
+                ShellState.applySavedEqForDevice(sink.name, true);
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (ShellState.eqEnabled) {
+            eqTargetQueryTimer.restart();
+        }
+    }
+
+    Timer {
+        id: hotplugDebounce
+        interval: 350
+        repeat: false
+        onTriggered: root.handleSinksTopologyChange()
+    }
+
+    Timer {
+        id: eqTargetQueryTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (!eqTargetProc.running) eqTargetProc.running = true;
+        }
+    }
+
+    Process {
+        id: eqTargetProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "target"]
+        stdout: SplitParser {
+            onRead: line => {
+                const name = line.trim();
+                if (name.length > 0 && name !== "vitrum_eq_sink") {
+                    root.eqTargetSinkName = name;
+                }
+            }
+        }
+    }
 
     // Actively track default PipeWire sink, source, and per-app audio streams
     PwObjectTracker {

@@ -8,7 +8,26 @@ import urllib.request
 
 WALL_DIR = os.path.expanduser("~/Pictures/Wallpapers")
 THUMB_CACHE = os.path.expanduser("~/.cache/vitrum-wallhaven")
+THUMB_CACHE_MAX = 60
 HEADERS = {"User-Agent": "VitrumShell/1.0 (Hyprland)"}
+
+
+def prune_thumb_cache():
+    try:
+        entries = []
+        for name in os.listdir(THUMB_CACHE):
+            p = os.path.join(THUMB_CACHE, name)
+            if os.path.isfile(p):
+                entries.append((os.path.getmtime(p), p))
+        if len(entries) > THUMB_CACHE_MAX:
+            entries.sort(key=lambda x: x[0])
+            for _, old_path in entries[: len(entries) - THUMB_CACHE_MAX]:
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 def fetch_thumb(wid, thumb_url):
@@ -17,7 +36,12 @@ def fetch_thumb(wid, thumb_url):
     os.makedirs(THUMB_CACHE, exist_ok=True)
     safe_id = "".join(c for c in wid if c.isalnum() or c in ("-", "_")) or "thumb"
     dest = os.path.join(THUMB_CACHE, f"{safe_id}.jpg")
-    if not os.path.exists(dest) or os.path.getsize(dest) == 0:
+    if os.path.exists(dest) and os.path.getsize(dest) > 0:
+        try:
+            os.utime(dest, None)
+        except OSError:
+            pass
+    else:
         try:
             req = urllib.request.Request(thumb_url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=8) as resp:
@@ -73,6 +97,7 @@ def cmd_search(query="", page=1):
             if local:
                 it["thumb"] = local
 
+    prune_thumb_cache()
     print(json.dumps({"error": "", "items": items}, ensure_ascii=False))
 
 

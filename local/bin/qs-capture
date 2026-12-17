@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vitrum Capture & Color Studio backend (region, active window, full screen, 3s delay, hyprpicker)
+# Vitrum Capture & Color Studio backend (region, active window, full screen, 3s delay, hyprpicker, preview actions)
 set -euo pipefail
 
 MODE="${1:-region}"
@@ -8,6 +8,47 @@ SHOT_DIR="$HOME/Pictures/Screenshots"
 STATE_FILE="$HOME/.config/quickshell/state.json"
 mkdir -p "$SHOT_DIR"
 OUT_FILE="$SHOT_DIR/vitrum-$(date +%Y%m%d-%H%M%S).png"
+
+# Preview toast direct file actions (no capture delay!)
+case "$MODE" in
+    copy-file)
+        TARGET="${2:-}"
+        if [[ -f "$TARGET" ]]; then
+            command -v wl-copy >/dev/null 2>&1 && wl-copy < "$TARGET" || true
+            command -v notify-send >/dev/null 2>&1 && \
+                notify-send -a "Vitrum" "Screenshot Copied" "$(basename "$TARGET")" || true
+        fi
+        exit 0
+        ;;
+    edit-file)
+        TARGET="${2:-}"
+        if [[ -f "$TARGET" ]] && command -v satty >/dev/null 2>&1; then
+            nohup satty --filename "$TARGET" --copy-command wl-copy --output-filename "$TARGET" >/dev/null 2>&1 &
+        fi
+        exit 0
+        ;;
+    delete-file)
+        TARGET="${2:-}"
+        if [[ -f "$TARGET" && "$TARGET" == "$SHOT_DIR/"* ]]; then
+            rm -f "$TARGET"
+            command -v notify-send >/dev/null 2>&1 && \
+                notify-send -a "Vitrum" "Screenshot Deleted" "$(basename "$TARGET")" || true
+        fi
+        exit 0
+        ;;
+esac
+
+# Safe binary guards
+if [[ "$MODE" != "pick" ]] && ! command -v grim >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && \
+        notify-send -u critical -a "Vitrum" "Missing grim" "Install grim for screenshots" || true
+    exit 1
+fi
+if [[ "$MODE" == "pick" ]] && ! command -v hyprpicker >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && \
+        notify-send -u critical -a "Vitrum" "Missing hyprpicker" "Install hyprpicker for color picking" || true
+    exit 1
+fi
 
 # Give CaptureHub a moment to vanish before capturing
 sleep 0.22
@@ -19,11 +60,18 @@ finish_shot() {
     fi
     if [[ "$ACTION" == "annotate" ]] && command -v satty >/dev/null 2>&1; then
         satty --filename "$src" --copy-command wl-copy --output-filename "$OUT_FILE"
+        if [[ -s "$OUT_FILE" ]]; then
+            command -v qs >/dev/null 2>&1 && qs ipc call shell showCapturePreview "$OUT_FILE" >/dev/null 2>&1 || true
+        fi
     else
         cp "$src" "$OUT_FILE"
-        wl-copy < "$OUT_FILE"
-        command -v notify-send >/dev/null 2>&1 && \
-            notify-send -a "Vitrum" "Screenshot Copied" "Saved to ~/Pictures/Screenshots/$(basename "$OUT_FILE")" || true
+        command -v wl-copy >/dev/null 2>&1 && wl-copy < "$OUT_FILE" || true
+        if command -v qs >/dev/null 2>&1; then
+            qs ipc call shell showCapturePreview "$OUT_FILE" >/dev/null 2>&1 || true
+        else
+            command -v notify-send >/dev/null 2>&1 && \
+                notify-send -a "Vitrum" "Screenshot Copied" "Saved to ~/Pictures/Screenshots/$(basename "$OUT_FILE")" || true
+        fi
     fi
 }
 
@@ -60,7 +108,7 @@ case "$MODE" in
     pick)
         HEX="$(hyprpicker -a 2>/dev/null | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]' || true)"
         if [[ "$HEX" =~ ^#[0-9A-F]{6}$ ]]; then
-            printf '%s' "$HEX" | wl-copy
+            command -v wl-copy >/dev/null 2>&1 && printf '%s' "$HEX" | wl-copy || true
             if [[ -f "$STATE_FILE" ]]; then
                 python3 - "$STATE_FILE" "$HEX" <<'PY'
 import json, sys

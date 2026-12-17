@@ -52,23 +52,8 @@ hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/qs-record start
 hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd("~/.local/bin/qs-record start-region"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("~/.local/bin/qs-capture pick"))
 
--- Game Mode toggle (disables blur, shadows, animations, rounding, and gaps)
-local game_mode = false
-hl.bind(mainMod .. " + F1", function()
-    game_mode = not game_mode
-    hl.config({
-        animations = { enabled = not game_mode },
-        decoration = {
-            blur     = { enabled = not game_mode },
-            shadow   = { enabled = not game_mode },
-            rounding = game_mode and 0 or 18,
-        },
-        general = {
-            gaps_in  = game_mode and 0 or 6,
-            gaps_out = game_mode and 0 or 12,
-        },
-    })
-end)
+-- Game Mode toggle (synced with Quickshell: sleeps cava & Liquid Glass shaders, restores exact user settings on exit)
+hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
 
 -- Toggle Liquid Glass (acrylic) <-> Frosted Blur (kawase) synced with Quickshell
 hl.bind(mainMod .. " + F2", hl.dsp.exec_cmd("qs ipc call shell toggleLiquidGlass"))

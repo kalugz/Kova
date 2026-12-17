@@ -33,6 +33,7 @@ end
 
 local liquid_glass   = get_bool("liquidGlass", true)
 local glass_mode     = get_str("glassMode", liquid_glass and "prism" or "frosted")
+local is_solid       = (glass_mode == "solid")
 local is_optical     = (glass_mode == "optical")
 local refraction     = get_num("refraction", 14)
 local bulb           = get_num("bulb", 22)
@@ -68,8 +69,8 @@ hl.config({
         rounding       = rounding,
         rounding_power = 2.6,
 
-        active_opacity   = active_opacity,
-        inactive_opacity = inactive_op,
+        active_opacity   = is_solid and 1.0 or active_opacity,
+        inactive_opacity = is_solid and 1.0 or inactive_op,
 
         shadow = {
             enabled      = true,
@@ -79,7 +80,7 @@ hl.config({
         },
 
         blur = {
-            enabled            = true,
+            enabled            = not is_solid,
             size               = blur_size,
             passes             = 3,
             vibrancy           = (glass_mode == "frosted") and 0.24 or 0.30,

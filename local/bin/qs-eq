@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
+"""Vitrum 10-Band PipeWire Equalizer backend.
+Supports hotplug-safe sink resolution, per-device retargeting, and JSON preset import/export.
+"""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,6 +19,7 @@ PID_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq.pid")
 PREV_SINK_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq-prev-sink")
 CONF_PATH = os.path.join(RUNTIME_DIR, "vitrum-eq-chain.conf")
 STATE_FILE = os.path.expanduser("~/.config/quickshell/state.json")
+EXPORT_DIR = os.path.expanduser("~/.local/share/vitrum")
 
 BANDS = [
     ("eq_band_1",  "bq_lowshelf",  32.0,    0.71),
@@ -30,9 +35,20 @@ BANDS = [
 ]
 
 
-def run(cmd, timeout=5):
+def has_pipewire_tools():
+    return all(shutil.which(b) for b in ("pipewire", "pw-dump", "pw-cli", "wpctl"))
+
+
+def run(cmd, timeout=5, input_text=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV)
+        return subprocess.run(
+            cmd,
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=ENV,
+        )
     except Exception:
         class R:
             returncode = 1
@@ -51,8 +67,28 @@ def dump_nodes():
         return []
 
 
-def find_node_by_name(node_name):
-    for obj in dump_nodes():
+def list_hardware_sinks(nodes=None):
+    if nodes is None:
+        nodes = dump_nodes()
+    sinks = []
+    for obj in nodes:
+        props = obj.get("info", {}).get("props", {})
+        if props.get("media.class") != "Audio/Sink":
+            continue
+        name = props.get("node.name", "")
+        if not name or name == "vitrum_eq_sink":
+            continue
+        prio = int(props.get("priority.session", 0) or 0)
+        desc = props.get("node.description") or props.get("node.nick") or name
+        sinks.append({"id": obj.get("id"), "name": name, "desc": desc, "prio": prio})
+    sinks.sort(key=lambda s: s["prio"], reverse=True)
+    return sinks
+
+
+def find_node_by_name(node_name, nodes=None):
+    if nodes is None:
+        nodes = dump_nodes()
+    for obj in nodes:
         props = obj.get("info", {}).get("props", {})
         if props.get("node.name") == node_name:
             return obj.get("id")
@@ -75,6 +111,32 @@ def get_default_sink_info():
         elif "node.name =" in s:
             node_name = s.split("=", 1)[1].strip().strip('"')
     return node_id, node_name
+
+
+def resolve_hardware_sink(preferred_name=""):
+    """Return a LIVE hardware sink node.name, falling back cleanly if the saved/preferred sink was unplugged."""
+    nodes = dump_nodes()
+    hw_sinks = list_hardware_sinks(nodes)
+    live_names = {s["name"] for s in hw_sinks}
+
+    if preferred_name and preferred_name in live_names:
+        return preferred_name
+
+    _, default_name = get_default_sink_info()
+    if default_name and default_name != "vitrum_eq_sink" and default_name in live_names:
+        return default_name
+
+    if os.path.exists(PREV_SINK_FILE):
+        try:
+            saved = open(PREV_SINK_FILE).read().strip()
+            if saved and saved in live_names:
+                return saved
+        except OSError:
+            pass
+
+    if hw_sinks:
+        return hw_sinks[0]["name"]
+    return ""
 
 
 def is_eq_running():
@@ -158,8 +220,8 @@ def parse_gains(args):
     gains = []
     for a in args[:10]:
         try:
-            gains.append(max(-12.0, min(12.0, float(a))))
-        except ValueError:
+            gains.append(max(-12.0, min(12.0, round(float(a) * 2.0) / 2.0)))
+        except (ValueError, TypeError):
             gains.append(0.0)
     while len(gains) < 10:
         gains.append(0.0)
@@ -168,17 +230,25 @@ def parse_gains(args):
 
 def load_saved_state():
     try:
-        data = json.load(open(STATE_FILE))
+        data = json.load(open(STATE_FILE, encoding="utf-8"))
         enabled = bool(data.get("eqEnabled", False))
+        preset = str(data.get("eqPreset", "Flat") or "Flat")
         csv_val = data.get("eqBandsCsv", "")
         if isinstance(csv_val, str) and csv_val.strip():
             gains = parse_gains([x.strip() for x in csv_val.split(",")])
         else:
             raw = data.get("eqBands", [0] * 10)
             gains = parse_gains(raw if isinstance(raw, list) else [])
-        return enabled, gains
+        auto_prof = bool(data.get("eqAutoProfile", True))
+        try:
+            dev_profiles = json.loads(data.get("eqDeviceProfilesJson", "{}") or "{}")
+            if not isinstance(dev_profiles, dict):
+                dev_profiles = {}
+        except Exception:
+            dev_profiles = {}
+        return enabled, gains, preset, auto_prof, dev_profiles
     except Exception:
-        return False, [0.0] * 10
+        return False, [0.0] * 10, "Flat", True, {}
 
 
 def apply_gains_live(gains):
@@ -194,28 +264,43 @@ def apply_gains_live(gains):
     return r.returncode == 0
 
 
-def cmd_on(gains):
+def stop_eq_process():
     pid = is_eq_running()
-    if pid and find_node_by_name("vitrum_eq_sink") is not None:
-        apply_gains_live(gains)
-        return
-
-    # Stop stale process if any
     if pid:
         try:
             os.kill(pid, signal.SIGTERM)
-            time.sleep(0.15)
+            for _ in range(12):
+                time.sleep(0.04)
+                try:
+                    os.kill(pid, 0)
+                except OSError:
+                    break
         except Exception:
             pass
+    try:
+        os.remove(PID_FILE)
+    except OSError:
+        pass
 
-    prev_id, prev_name = get_default_sink_info()
-    target_name = ""
-    if prev_name and prev_name != "vitrum_eq_sink":
-        target_name = prev_name
+
+def cmd_on(gains, preferred_sink=""):
+    if not has_pipewire_tools():
+        return
+
+    target_name = resolve_hardware_sink(preferred_sink)
+    if target_name:
         with open(PREV_SINK_FILE, "w") as f:
-            f.write(prev_name)
-    elif os.path.exists(PREV_SINK_FILE):
-        target_name = open(PREV_SINK_FILE).read().strip()
+            f.write(target_name)
+
+    pid = is_eq_running()
+    if pid and find_node_by_name("vitrum_eq_sink") is not None and not preferred_sink:
+        apply_gains_live(gains)
+        if target_name:
+            print(target_name)
+        return
+
+    if pid:
+        stop_eq_process()
 
     write_chain_conf(gains, target_name)
     proc = subprocess.Popen(
@@ -229,55 +314,161 @@ def cmd_on(gains):
     with open(PID_FILE, "w") as f:
         f.write(str(proc.pid))
 
-    # Wait briefly for vitrum_eq_sink to register in PipeWire, then make it default
     eq_id = None
-    for _ in range(25):
+    for _ in range(30):
         eq_id = find_node_by_name("vitrum_eq_sink")
         if eq_id is not None:
             break
-        time.sleep(0.08)
+        time.sleep(0.07)
 
     if eq_id is not None:
         run(["wpctl", "set-default", str(eq_id)])
         apply_gains_live(gains)
 
+    if target_name:
+        print(target_name)
+
 
 def cmd_off():
-    # Restore hardware sink first so playback transitions smoothly
-    if os.path.exists(PREV_SINK_FILE):
-        prev_name = open(PREV_SINK_FILE).read().strip()
-        if prev_name and prev_name != "vitrum_eq_sink":
-            prev_id = find_node_by_name(prev_name)
-            if prev_id is not None:
-                run(["wpctl", "set-default", str(prev_id)])
-
-    pid = is_eq_running()
-    if pid:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except Exception:
-            pass
-    try:
-        os.remove(PID_FILE)
-    except OSError:
-        pass
+    if has_pipewire_tools():
+        fallback = resolve_hardware_sink("")
+        if fallback:
+            fb_id = find_node_by_name(fallback)
+            if fb_id is not None:
+                run(["wpctl", "set-default", str(fb_id)])
+    stop_eq_process()
 
 
 def cmd_set(gains):
-    if find_node_by_name("vitrum_eq_sink") is not None:
+    if has_pipewire_tools() and find_node_by_name("vitrum_eq_sink") is not None:
         apply_gains_live(gains)
 
 
-def cmd_retarget(sink_name):
-    if not sink_name or sink_name == "vitrum_eq_sink":
+def cmd_retarget(sink_name, gains_override=None):
+    if not has_pipewire_tools():
+        return
+    resolved = resolve_hardware_sink(sink_name if sink_name != "vitrum_eq_sink" else "")
+    if not resolved:
         return
     with open(PREV_SINK_FILE, "w") as f:
-        f.write(sink_name)
+        f.write(resolved)
+
     if is_eq_running():
-        _, gains = load_saved_state()
-        cmd_off()
-        time.sleep(0.15)
-        cmd_on(gains)
+        if gains_override is not None:
+            gains = gains_override
+        else:
+            _, saved_gains, _, auto_prof, dev_profiles = load_saved_state()
+            prof = dev_profiles.get(resolved) if auto_prof else None
+            if isinstance(prof, dict) and isinstance(prof.get("bands"), list):
+                gains = parse_gains(prof["bands"])
+            else:
+                gains = saved_gains
+        stop_eq_process()
+        cmd_on(gains, preferred_sink=resolved)
+    else:
+        fb_id = find_node_by_name(resolved)
+        if fb_id is not None:
+            run(["wpctl", "set-default", str(fb_id)])
+        print(resolved)
+
+
+def cmd_target():
+    if not has_pipewire_tools():
+        print("")
+        return
+    print(resolve_hardware_sink(""))
+
+
+def cmd_export():
+    _, gains, preset, _, dev_profiles = load_saved_state()
+    payload = {
+        "schema": "vitrum-eq-v1",
+        "name": preset,
+        "frequencies": [int(b[2]) for b in BANDS],
+        "bands": gains,
+        "deviceProfiles": dev_profiles,
+    }
+    text = json.dumps(payload, indent=2, ensure_ascii=False)
+    copied = False
+    if shutil.which("wl-copy"):
+        try:
+            p = subprocess.Popen(
+                ["wl-copy"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=ENV,
+            )
+            p.stdin.write(text.encode("utf-8"))
+            p.stdin.close()
+            copied = True
+        except Exception:
+            copied = False
+    backup_path = os.path.join(EXPORT_DIR, "eq-export.json")
+    try:
+        os.makedirs(EXPORT_DIR, exist_ok=True)
+        with open(backup_path, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except OSError:
+        backup_path = ""
+    print(json.dumps({
+        "ok": True,
+        "name": preset,
+        "copied": copied,
+        "file": backup_path,
+    }, ensure_ascii=False))
+
+
+def cmd_import_clipboard():
+    raw = ""
+    if shutil.which("wl-paste"):
+        r = run(["wl-paste", "--no-newline"])
+        if r.returncode == 0:
+            raw = (r.stdout or "").strip()
+    if not raw:
+        backup_path = os.path.join(EXPORT_DIR, "eq-export.json")
+        if os.path.exists(backup_path):
+            try:
+                raw = open(backup_path, encoding="utf-8").read().strip()
+            except OSError:
+                raw = ""
+    if not raw:
+        print(json.dumps({"ok": False, "error": "Clipboard is empty"}))
+        return
+    try:
+        data = json.loads(raw)
+    except Exception:
+        print(json.dumps({"ok": False, "error": "Invalid JSON in clipboard"}))
+        return
+
+    if not isinstance(data, dict):
+        print(json.dumps({"ok": False, "error": "Expected JSON object"}))
+        return
+
+    bands_raw = data.get("bands") or data.get("vals") or data.get("gains")
+    if not isinstance(bands_raw, list) or len(bands_raw) < 10:
+        print(json.dumps({"ok": False, "error": "JSON must contain a 10-band array"}))
+        return
+
+    gains = parse_gains(bands_raw)
+    name = str(data.get("name") or "Imported").strip()[:24] or "Imported"
+    dev_profiles = data.get("deviceProfiles") if isinstance(data.get("deviceProfiles"), dict) else None
+    clean_profiles = None
+    if dev_profiles is not None:
+        clean_profiles = {}
+        for k, v in dev_profiles.items():
+            if isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("bands"), list):
+                clean_profiles[k] = {
+                    "preset": str(v.get("preset") or "Custom")[:24],
+                    "bands": parse_gains(v["bands"]),
+                }
+
+    print(json.dumps({
+        "ok": True,
+        "name": name,
+        "bands": gains,
+        "deviceProfiles": clean_profiles,
+    }, ensure_ascii=False))
 
 
 if __name__ == "__main__":
@@ -291,11 +482,21 @@ if __name__ == "__main__":
         gains = parse_gains(sys.argv[2:])
         cmd_set(gains)
     elif action == "retarget" and len(sys.argv) >= 3:
-        cmd_retarget(sys.argv[2])
+        gains_arg = parse_gains(sys.argv[3:]) if len(sys.argv) >= 13 else None
+        cmd_retarget(sys.argv[2], gains_override=gains_arg)
+    elif action == "target":
+        cmd_target()
+    elif action == "export":
+        cmd_export()
+    elif action == "import-clipboard":
+        cmd_import_clipboard()
     elif action == "restore":
-        enabled, gains = load_saved_state()
+        enabled, gains, _, auto_prof, dev_profiles = load_saved_state()
         if enabled:
-            cmd_on(gains)
+            resolved = resolve_hardware_sink("")
+            if auto_prof and resolved and isinstance(dev_profiles.get(resolved), dict):
+                gains = parse_gains(dev_profiles[resolved].get("bands", gains))
+            cmd_on(gains, preferred_sink=resolved)
     elif action == "status":
-        running = is_eq_running() is not None and find_node_by_name("vitrum_eq_sink") is not None
+        running = has_pipewire_tools() and is_eq_running() is not None and find_node_by_name("vitrum_eq_sink") is not None
         print("on" if running else "off")

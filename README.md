@@ -55,12 +55,12 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
 ## Highlights
 
-* **Custom Qt6 GLSL Liquid Glass Engine:** Pre-compiled Snell's Law optical refraction shaders (`vitrum_refract.frag.qsb`, `vitrum_glass.frag.qsb`, IOR 1.50) sampling live wallpaper & workspace backdrops. Includes 4 presets (**Crystal Clear**, **Vitrum**, **Obsidian**, **Frosted Ice**), tunable RGB dispersion, live Liquid Glass ↔ Frosted Blur switching (`SUPER + F2`), and **Game Mode** (`SUPER + F1`).
-* **Native Hyprland 0.57+ Lua + Lean Footprint (~200–250 MB PSS):** Lazy-loaded popups and lockscreen, `vfr` + `direct_scanout`, and clean Lua config structure.
+* **Custom Qt6 GLSL Liquid Glass Engine + Solid Mode:** Pre-compiled Snell's Law optical refraction shaders (`vitrum_refract.frag.qsb`, `vitrum_glass.frag.qsb`, IOR 1.50) with **real-time live window refraction underneath the Bar, Dock & Popups**, 4 surface modes (**Solid No-Blur** for 0% shader/blur GPU, **Silk Frosted**, **Vitrum Liquid Glass**, **Optical Lens**), 4 presets, tunable RGB dispersion, live cycling (`SUPER + F2`), and **synced Game Mode (`SUPER + F1`)** with automatic fullscreen/Gamescope detection that pauses blur, shaders & `cava`.
+* **Native Hyprland 0.57+ Lua + Lean Footprint (~235 MB PSS on Dual Monitors):** Lazy-loaded popups, primary-monitor default Dock (`dockAllMonitors` toggle), `vfr` + `direct_scanout`, and clean Lua config structure.
 * **Mission Control & Live `Alt + Tab`:** Workspace overview (`SUPER + Tab`) and a fast MRU window switcher with live `ScreencopyView` thumbnails.
 * **Dynamic Island (`SUPER + A`):** Click-activated (and fully removable) top island with synced karaoke lyrics (LRCLIB), `cava` visualizer, Calendar + Weather, and Pomodoro/Todo tabs.
 * **3D Wallpaper Carousel & Wallhaven (`SUPER + W`):** Instant local search, favorites, 3D Carousel ↔ Grid toggle, per-monitor wallpaper targeting (synced with each monitor's refraction backdrop), and built-in Wallhaven browsing.
-* **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Configure panel/dock layout, glass refraction, Wi-Fi/Bluetooth, PipeWire mixer, and a **10-band PipeWire Equalizer** without hand-editing config files.
+* **10-Tab GUI Settings & Control Center (`SUPER + ,` / `SUPER + Space`):** Configure panel/dock layout, glass/solid mode, native **Monitor/Hz/Scale/VRR & `ddcutil` brightness**, Wi-Fi/Bluetooth, PipeWire per-app mixer, and a **10-band PipeWire Equalizer** with per-device auto-profiles, hotplug recovery, and JSON import/export.
 * **Matugen v4 + 9 Built-in Themes:** Dynamic recoloring for Hyprland, Quickshell, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox, plus static presets (Tokyo Night, Catppuccin, Gruvbox, Nord, etc.).
 * **Connected App Launcher & Native Lockscreen:** Raycast-style fuzzy launcher (`SUPER + R` with calc/web/file/shell modes) attachable to Left/Right/Bottom/Center edges, plus a native `WlSessionLock` glass lockscreen (`SUPER + L`).
 
@@ -69,9 +69,9 @@ https://github.com/user-attachments/assets/200d3109-dc13-4cfc-84c1-b12b3fdac92c
 
 * **4-Edge Panel:** Top, Bottom, Left, or Right (`Pills` / `Floating Bar` / `Attached Edge`), 34–48px height, toggleable modules, and a multi-distro System Updates pill.
 * **Smart Intellihide Dock:** Visible on empty workspaces, auto-hides behind windows, magnifies on hover, with GUI pin/reorder.
-* **5 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, and Mini Calendar with 8px magnetic snapping.
+* **8 Draggable Desktop Widgets:** Hero Clock, Weather, System Monitor, Now Playing, Mini Calendar, Focus/Pomodoro, Sticky Note, and Quick Launch Pad with 8px magnetic snapping.
 * **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step onboarding for language, Desktop PC vs Laptop profile, blur style, panel layout, theme, and weather city.
-* **Built-in System Tools:** Right-click Glass Desktop Context Menu, live CPU/GPU/VRAM Task Monitor with process kill, Native Notification Daemon (`SUPER + Shift + N`), Capture & Color Studio HUD (`Print` / `SUPER + Shift + P` with Satty, `wf-recorder`, `hyprpicker`), auto-saving Glass Scratchpad (`SUPER + G`), and searchable Keybinds Cheat Sheet (`SUPER + /`).
+* **Built-in System Tools & `vitrum-ctl` CLI:** Right-click Glass Desktop Context Menu, live CPU/GPU/VRAM Task Monitor, Native Notification Daemon (`SUPER + Shift + N`), Smart Clipboard with HEX color swatches (`SUPER + Shift + V`), Capture & Color Studio HUD with post-shot preview card & `wl-screenrec`/`wf-recorder` (`Print`), dynamic `binds.lua` Keybinds Cheat Sheet (`SUPER + /`), and `vitrum-ctl --doctor` diagnostic helper.
 * **Desktop PC & Laptop Profiles:** Laptops automatically get Battery HUD, brightness OSD (`brightnessctl`), and Power Profiles; desktops stay clean.
 * **Terminal Setup:** Zsh (multi-distro plugin paths) + Starship + Fastfetch synced to your active color scheme.
 

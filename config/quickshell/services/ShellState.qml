@@ -34,14 +34,72 @@ QtObject {
     property string desktopMenuScreen: ""
     property real desktopMenuX: 0
     property real desktopMenuY: 0
+    property string lastCapturePath: ""
+    property string lastCaptureScreen: ""
+
+    // Returns true if screenName's active workspace has at least one tiled (non-floating) window covering the desktop
+    function hasTiledWindowOnScreen(screenName) {
+        if (!screenName || !Hyprland.monitors || !Hyprland.toplevels) return false;
+        const mons = Hyprland.monitors.values;
+        let activeWsId = -1;
+        for (let i = 0; i < mons.length; i++) {
+            if (mons[i] && mons[i].name === screenName && mons[i].activeWorkspace) {
+                activeWsId = mons[i].activeWorkspace.id;
+                break;
+            }
+        }
+        if (activeWsId < 0) return false;
+        const wins = Hyprland.toplevels.values;
+        for (let j = 0; j < wins.length; j++) {
+            const w = wins[j];
+            if (!w) continue;
+            const ipc = w.lastIpcObject || {};
+            if (ipc.hidden || ipc.floating) continue;
+            const wsId = w.workspace ? w.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
+            if (wsId === activeWsId) return true;
+        }
+        return false;
+    }
+
+    // Detect if any floating window exists on any normal workspace (keeps idle polling 0% on tiled workspaces!)
+    readonly property bool hasFloatingWindows: {
+        if (!Hyprland.toplevels) return false;
+        const list = Hyprland.toplevels.values;
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            if (!t) continue;
+            const ipc = t.lastIpcObject || {};
+            if (ipc.floating && !ipc.hidden) return true;
+        }
+        return false;
+    }
     property bool mediaPopupOpen: false
     property bool mediaPopupVisible: false
     property bool audioPopupOpen: false
     property bool audioPopupVisible: false
     property bool gameMode: false
+    property bool gameModeAutoTriggered: false
+    property string gameModeTriggerApp: ""
     property real centerPillWidth: 224
     property real rightPillWidth: 128
     property string activeScreen: ""
+    // Hotplug-safe target screen: if activeScreen was disconnected, automatically falls back to focused or primary screen
+    readonly property string resolvedActiveScreen: {
+        const screens = Quickshell.screens || [];
+        if (screens.length === 0) return "";
+        if (activeScreen.length > 0) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === activeScreen) return activeScreen;
+            }
+        }
+        if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name) {
+            const fn = Hyprland.focusedMonitor.name;
+            for (let j = 0; j < screens.length; j++) {
+                if (screens[j] && screens[j].name === fn) return fn;
+            }
+        }
+        return screens[0] ? screens[0].name : "";
+    }
     property var wallpapers: []
     property var clipboardItems: []
 
@@ -185,6 +243,9 @@ QtObject {
     property alias glassVibrancy: stateAdapter.glassVibrancy
     property alias glassCornerRim: stateAdapter.glassCornerRim
     property alias launcherPosition: stateAdapter.launcherPosition // "center" | "bottom" | "left" | "right"
+    property alias liveWindowRefraction: stateAdapter.liveWindowRefraction
+    property alias gameModeAutoFullscreen: stateAdapter.gameModeAutoFullscreen
+    property alias displayPanelEnabled: stateAdapter.displayPanelEnabled
     property alias rounding: stateAdapter.rounding
     property alias gapsOut: stateAdapter.gapsOut
     property alias gapsIn: stateAdapter.gapsIn
@@ -259,6 +320,7 @@ QtObject {
 
     property bool desktopEditMode: false
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
+    property alias dockAllMonitors: stateAdapter.dockAllMonitors
     property alias dockAppsJson: stateAdapter.dockAppsJson
     property alias dockIconSize: stateAdapter.dockIconSize
     property alias dockShowUtilities: stateAdapter.dockShowUtilities
@@ -310,15 +372,43 @@ QtObject {
     property alias wCalendar: stateAdapter.wCalendar
     property alias wCalendarX: stateAdapter.wCalendarX
     property alias wCalendarY: stateAdapter.wCalendarY
+    property alias wFocus: stateAdapter.wFocus
+    property alias wFocusX: stateAdapter.wFocusX
+    property alias wFocusY: stateAdapter.wFocusY
+    property alias wNotes: stateAdapter.wNotes
+    property alias wNotesX: stateAdapter.wNotesX
+    property alias wNotesY: stateAdapter.wNotesY
+    property alias wQuickLaunch: stateAdapter.wQuickLaunch
+    property alias wQuickLaunchX: stateAdapter.wQuickLaunchX
+    property alias wQuickLaunchY: stateAdapter.wQuickLaunchY
 
     property alias weatherCity: stateAdapter.weatherCity
     property alias weatherLat: stateAdapter.weatherLat
     property alias weatherLon: stateAdapter.weatherLon
 
-    // 10-Band PipeWire Equalizer state
+    // 10-Band PipeWire Equalizer state (with per-device auto-profiles & JSON presets)
     property alias eqEnabled: stateAdapter.eqEnabled
     property alias eqPreset: stateAdapter.eqPreset
     property alias eqBandsCsv: stateAdapter.eqBandsCsv
+    property alias eqAutoProfile: stateAdapter.eqAutoProfile
+    property alias eqDeviceProfilesJson: stateAdapter.eqDeviceProfilesJson
+    property alias eqCustomPresetsJson: stateAdapter.eqCustomPresetsJson
+    property string eqStatusMessage: ""
+    property bool eqStatusError: false
+
+    readonly property var eqDeviceProfiles: {
+        try {
+            const o = JSON.parse(eqDeviceProfilesJson || "{}");
+            return (o && typeof o === "object" && !Array.isArray(o)) ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
+    readonly property var eqCustomPresets: {
+        try {
+            const arr = JSON.parse(eqCustomPresetsJson || "[]");
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
     property alias recentSymbolsCsv: stateAdapter.recentSymbolsCsv
     property alias slideshowEnabled: stateAdapter.slideshowEnabled
     property alias slideshowMinutes: stateAdapter.slideshowMinutes
@@ -479,6 +569,16 @@ QtObject {
 
     function closeDesktopMenu() {
         desktopMenuOpen = false;
+    }
+
+    function showCapturePreview(filePath) {
+        if (!filePath || String(filePath).trim().length === 0) return;
+        lastCaptureScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        lastCapturePath = String(filePath).trim();
+    }
+
+    function dismissCapturePreview() {
+        lastCapturePath = "";
     }
 
     function altTabStep(delta) {
@@ -764,11 +864,13 @@ QtObject {
     function applyHyprAppearance() {
         stateFile.writeAdapter();
         if (gameMode) return;
+        const isSolid = (glassMode === "solid");
         const isOptical = (glassMode === "optical");
         const variant = isOptical ? 8 : 0;
         const passes = 3;
         const vib = (glassMode === "frosted") ? 0.24 : 0.30;
-        const inactOp = Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
+        const actOp = isSolid ? 1.0 : activeOpacity;
+        const inactOp = isSolid ? 1.0 : Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
         const acrRef = Math.min(8, Math.max(1, Math.round(refraction * 0.45)));
         const acrBulb = Math.min(16, Math.max(4, Math.round(bulb * 0.55)));
         const lua =
@@ -776,10 +878,10 @@ QtObject {
             "general={gaps_in=" + Math.round(gapsIn) + ",gaps_out=" + Math.round(gapsOut) + "}," +
             "decoration={" +
                 "rounding=" + Math.round(rounding) + "," +
-                "active_opacity=" + activeOpacity.toFixed(2) + "," +
+                "active_opacity=" + actOp.toFixed(2) + "," +
                 "inactive_opacity=" + inactOp.toFixed(2) + "," +
                 "blur={" +
-                    "enabled=true," +
+                    "enabled=" + (isSolid ? "false" : "true") + "," +
                     "variant=" + variant + "," +
                     "size=" + Math.round(blurSize) + "," +
                     "passes=" + passes + "," +
@@ -808,11 +910,14 @@ QtObject {
     }
 
     function resetWidgetPositions() {
-        stateAdapter.wClockX = 0.50;    stateAdapter.wClockY = 0.04;
-        stateAdapter.wWeatherX = 0.02;  stateAdapter.wWeatherY = 0.04;
-        stateAdapter.wStatsX = 0.98;    stateAdapter.wStatsY = 0.04;
-        stateAdapter.wMediaX = 0.50;    stateAdapter.wMediaY = 0.30;
-        stateAdapter.wCalendarX = 0.98; stateAdapter.wCalendarY = 0.26;
+        stateAdapter.wClockX = 0.50;       stateAdapter.wClockY = 0.04;
+        stateAdapter.wWeatherX = 0.02;     stateAdapter.wWeatherY = 0.04;
+        stateAdapter.wStatsX = 0.98;       stateAdapter.wStatsY = 0.04;
+        stateAdapter.wMediaX = 0.50;       stateAdapter.wMediaY = 0.30;
+        stateAdapter.wCalendarX = 0.98;    stateAdapter.wCalendarY = 0.26;
+        stateAdapter.wFocusX = 0.02;       stateAdapter.wFocusY = 0.30;
+        stateAdapter.wNotesX = 0.02;       stateAdapter.wNotesY = 0.56;
+        stateAdapter.wQuickLaunchX = 0.98; stateAdapter.wQuickLaunchY = 0.66;
         stateFile.writeAdapter();
     }
 
@@ -822,8 +927,10 @@ QtObject {
     }
 
     function setGlassMode(newMode) {
-        glassMode = newMode;
-        liquidGlass = (newMode !== "frosted");
+        const m = String(newMode || "prism").toLowerCase();
+        if (m !== "solid" && m !== "frosted" && m !== "prism" && m !== "optical") return;
+        glassMode = m;
+        liquidGlass = (m === "prism" || m === "optical");
         applyHyprAppearance();
     }
 
@@ -883,17 +990,84 @@ QtObject {
     }
 
     function toggleLiquidGlass() {
-        setGlassMode(glassMode === "frosted" ? "prism" : "frosted");
+        if (glassMode === "prism" || glassMode === "optical") setGlassMode("frosted");
+        else if (glassMode === "frosted") setGlassMode("solid");
+        else setGlassMode("prism");
     }
 
-    function toggleGameMode() {
-        gameMode = !gameMode;
+    function setGameMode(enable, isAuto, triggerName) {
+        const next = !!enable;
+        if (next === gameMode) return;
+        gameMode = next;
+        gameModeAutoTriggered = next && !!isAuto;
+        gameModeTriggerApp = next ? (triggerName || "") : "";
+
         if (gameMode) {
-            const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0},general={gaps_in=0,gaps_out=0}})";
+            const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0,active_opacity=1.0,inactive_opacity=1.0},general={gaps_in=0,gaps_out=0}})";
             Quickshell.execDetached(["hyprctl", "eval", lua]);
+            Quickshell.execDetached([
+                "notify-send", "-a", "Vitrum", "-t", "2600",
+                gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON",
+                (triggerName ? (triggerName + " • ") : "") + "Blur, shaders, animations & Cava paused"
+            ]);
         } else {
             Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=true},decoration={shadow={enabled=true}}})"]);
             applyHyprAppearance();
+            Quickshell.execDetached([
+                "notify-send", "-a", "Vitrum", "-t", "2200",
+                "Game Mode OFF",
+                "Liquid Glass, blur & animations restored"
+            ]);
+        }
+    }
+
+    function toggleGameMode() {
+        setGameMode(!gameMode, false, "");
+    }
+
+    function evaluateAutoGameMode() {
+        if (!gameModeAutoFullscreen || !Hyprland.monitors || !Hyprland.toplevels) {
+            if (gameMode && gameModeAutoTriggered) setGameMode(false, false, "");
+            return;
+        }
+        const activeWsIds = {};
+        const mons = Hyprland.monitors.values;
+        for (let i = 0; i < mons.length; i++) {
+            if (mons[i] && mons[i].activeWorkspace) {
+                activeWsIds[mons[i].activeWorkspace.id] = true;
+            }
+        }
+        const nonGameRe = /(firefox|chromium|google-chrome|brave|vivaldi|zen|librewolf|mpv|vlc|celluloid|imv|loupe|kitty|alacritty|foot|wezterm|code|obsidian)/i;
+        const knownGameRe = /(gamescope|steam_app_|lutris|heroic|retroarch|minecraft|osu!|cs2|dota2|factorio|\.exe$)/i;
+
+        let detectedApp = "";
+        const wins = Hyprland.toplevels.values;
+        for (let j = 0; j < wins.length; j++) {
+            const w = wins[j];
+            if (!w) continue;
+            const ipc = w.lastIpcObject || {};
+            if (ipc.hidden) continue;
+            const wsId = w.workspace ? w.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
+            if (!activeWsIds[wsId]) continue;
+
+            const cls = String(ipc.class || (w.wayland ? w.wayland.appId : "") || "");
+            const title = String(w.title || ipc.title || cls || "");
+            const fsMode = Number(ipc.fullscreen || 0);
+
+            if (cls.toLowerCase() === "gamescope" || knownGameRe.test(cls)) {
+                detectedApp = title || cls;
+                break;
+            }
+            if (fsMode === 2 && cls.length > 0 && !nonGameRe.test(cls)) {
+                detectedApp = title || cls;
+                break;
+            }
+        }
+
+        if (detectedApp.length > 0) {
+            if (!gameMode) setGameMode(true, true, detectedApp);
+        } else if (gameMode && gameModeAutoTriggered) {
+            setGameMode(false, false, "");
         }
     }
 
@@ -928,12 +1102,83 @@ QtObject {
         WeatherService.refresh();
     }
 
+    function showEqStatus(msg, isErr) {
+        eqStatusMessage = msg || "";
+        eqStatusError = !!isErr;
+        eqStatusTimer.restart();
+    }
+
+    function saveCurrentEqForDevice(sinkName) {
+        if (!eqAutoProfile || !sinkName || sinkName === "vitrum_eq_sink") return;
+        const map = Object.assign({}, eqDeviceProfiles);
+        map[sinkName] = {
+            preset: eqPreset || "Custom",
+            bands: eqBands.slice()
+        };
+        eqDeviceProfilesJson = JSON.stringify(map);
+        stateFile.writeAdapter();
+    }
+
+    function getSavedEqForDevice(sinkName) {
+        if (!sinkName || sinkName === "vitrum_eq_sink") return null;
+        const prof = eqDeviceProfiles[sinkName];
+        if (prof && Array.isArray(prof.bands) && prof.bands.length >= 10) {
+            return {
+                preset: String(prof.preset || "Custom"),
+                bands: prof.bands.slice(0, 10).map(v => Math.max(-12.0, Math.min(12.0, Number(v) || 0.0)))
+            };
+        }
+        return null;
+    }
+
+    function applySavedEqForDevice(sinkName, silent) {
+        if (!eqAutoProfile || !sinkName || sinkName === "vitrum_eq_sink") return null;
+        const prof = getSavedEqForDevice(sinkName);
+        if (!prof) return null;
+        eqPreset = prof.preset;
+        eqBandsCsv = prof.bands.map(v => v.toFixed(1)).join(",");
+        stateFile.writeAdapter();
+        if (!silent) {
+            showEqStatus(I18n.t("eqSwitchedProfile") + ": " + prof.preset, false);
+        }
+        return prof.bands;
+    }
+
+    function toggleEqAutoProfile() {
+        eqAutoProfile = !eqAutoProfile;
+        stateFile.writeAdapter();
+        if (eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
+            saveCurrentEqForDevice(AudioService.activeHardwareSinkName);
+        }
+    }
+
+    function removeCustomEqPreset(name) {
+        const next = eqCustomPresets.filter(p => p && p.name !== name);
+        eqCustomPresetsJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+    }
+
+    function exportEqJson() {
+        if (eqExportProc.running) return;
+        eqExportProc.running = true;
+    }
+
+    function importEqFromClipboard() {
+        if (eqImportProc.running) return;
+        eqImportProc.running = true;
+    }
+
     function toggleEq() {
         eqEnabled = !eqEnabled;
         stateFile.writeAdapter();
         const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
         if (eqEnabled) {
+            if (eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
+                const loaded = applySavedEqForDevice(AudioService.activeHardwareSinkName, true);
+                if (!loaded) saveCurrentEqForDevice(AudioService.activeHardwareSinkName);
+            }
             Quickshell.execDetached([script, "on"].concat(eqBands.map(v => v.toFixed(1))));
+            AudioService.syncEqTargetDelayed();
         } else {
             Quickshell.execDetached([script, "off"]);
         }
@@ -956,11 +1201,15 @@ QtObject {
         }
         eqPreset = name;
         eqBandsCsv = arr.map(v => v.toFixed(1)).join(",");
+        if (eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
+            saveCurrentEqForDevice(AudioService.activeHardwareSinkName);
+        }
         const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
         if (!eqEnabled && name !== "Flat") {
             eqEnabled = true;
             stateFile.writeAdapter();
             Quickshell.execDetached([script, "on"].concat(arr.map(v => v.toFixed(1))));
+            AudioService.syncEqTargetDelayed();
         } else {
             stateFile.writeAdapter();
             if (eqEnabled) {
@@ -1116,6 +1365,37 @@ QtObject {
         }
     }
 
+    // Tracks live floating window geometry during SUPER+drag so Bar/Dock live refraction follows smoothly!
+    // Completely stopped (0% CPU/GPU) in Game Mode or whenever no floating windows exist.
+    property Timer liveGeoTracker: Timer {
+        interval: 32
+        repeat: true
+        running: !root.gameMode && root.liveWindowRefraction && root.hasFloatingWindows
+        onTriggered: Hyprland.refreshToplevels()
+    }
+
+    property Timer gameModeCheckTimer: Timer {
+        interval: 450
+        repeat: false
+        onTriggered: root.evaluateAutoGameMode()
+    }
+
+    property Connections hyprEventWatcher: Connections {
+        target: Hyprland
+        function onRawEvent(ev) {
+            if (!ev || !ev.name) return;
+            const n = ev.name;
+            if (n === "movewindow" || n === "movewindowv2" || n === "changefloatingmode"
+                || n === "fullscreen" || n === "activewindow" || n === "openwindow"
+                || n === "closewindow" || n === "workspace" || n === "workspacev2") {
+                Hyprland.refreshToplevels();
+                if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
+                    gameModeCheckTimer.restart();
+                }
+            }
+        }
+    }
+
     // Reclaim QML JS/pixmap heap shortly after closing heavy popups
     property Timer gcTimer: Timer {
         interval: 400
@@ -1127,10 +1407,66 @@ QtObject {
         interval: 45
         repeat: false
         onTriggered: {
-            stateFile.writeAdapter();
+            if (root.eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
+                root.saveCurrentEqForDevice(AudioService.activeHardwareSinkName);
+            } else {
+                stateFile.writeAdapter();
+            }
             if (root.eqEnabled) {
                 const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
                 Quickshell.execDetached([script, "set"].concat(root.eqBands.map(v => v.toFixed(1))));
+            }
+        }
+    }
+
+    property Timer eqStatusTimer: Timer {
+        interval: 2600
+        repeat: false
+        onTriggered: {
+            root.eqStatusMessage = "";
+            root.eqStatusError = false;
+        }
+    }
+
+    property Process eqExportProc: Process {
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "export"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const res = JSON.parse(data.trim());
+                    if (res && res.ok) {
+                        root.showEqStatus(I18n.t("eqExported"), false);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    property Process eqImportProc: Process {
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "import-clipboard"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const res = JSON.parse(data.trim());
+                    if (res && res.ok && Array.isArray(res.bands) && res.bands.length >= 10) {
+                        const presetName = String(res.name || "Imported");
+                        const list = root.eqCustomPresets.filter(p => p && p.name !== presetName);
+                        list.unshift({ name: presetName, vals: res.bands.slice(0, 10) });
+                        root.eqCustomPresetsJson = JSON.stringify(list.slice(0, 8));
+                        if (res.deviceProfiles && typeof res.deviceProfiles === "object") {
+                            const merged = Object.assign({}, root.eqDeviceProfiles, res.deviceProfiles);
+                            root.eqDeviceProfilesJson = JSON.stringify(merged);
+                        }
+                        root.applyEqPreset(presetName, res.bands);
+                        root.showEqStatus(I18n.t("eqImported") + ": " + presetName, false);
+                    } else {
+                        root.showEqStatus((res && res.error) ? String(res.error) : I18n.t("eqImportFailed"), true);
+                    }
+                } catch (e) {
+                    root.showEqStatus(I18n.t("eqImportFailed"), true);
+                }
             }
         }
     }
@@ -1203,6 +1539,9 @@ QtObject {
             property real glassVibrancy: 1.26
             property bool glassCornerRim: false
             property string launcherPosition: "center"
+            property bool liveWindowRefraction: true
+            property bool gameModeAutoFullscreen: true
+            property bool displayPanelEnabled: true
             property int rounding: 18
             property int gapsOut: 12
             property int gapsIn: 6
@@ -1219,6 +1558,7 @@ QtObject {
             property string monitorWallpapersJson: "{}"
 
             property string dockMode: "auto"
+            property bool dockAllMonitors: false
             property string dockAppsJson: ""
             property int dockIconSize: 42
             property bool dockShowUtilities: true
@@ -1270,6 +1610,15 @@ QtObject {
             property bool wCalendar: false
             property real wCalendarX: 0.98
             property real wCalendarY: 0.26
+            property bool wFocus: false
+            property real wFocusX: 0.02
+            property real wFocusY: 0.30
+            property bool wNotes: false
+            property real wNotesX: 0.02
+            property real wNotesY: 0.56
+            property bool wQuickLaunch: false
+            property real wQuickLaunchX: 0.98
+            property real wQuickLaunchY: 0.66
 
             property string weatherCity: "Gorzów Wlkp."
             property real weatherLat: 52.7325
@@ -1278,6 +1627,9 @@ QtObject {
             property bool eqEnabled: false
             property string eqPreset: "Flat"
             property string eqBandsCsv: "0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0"
+            property bool eqAutoProfile: true
+            property string eqDeviceProfilesJson: "{}"
+            property string eqCustomPresetsJson: "[]"
             property string recentSymbolsCsv: ""
             property bool slideshowEnabled: false
             property int slideshowMinutes: 30

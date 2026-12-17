@@ -14,8 +14,35 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 1180
-    implicitHeight: (activeTab === 0 && !localGridMode) ? 416 : 566
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+    readonly property color subPillBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
+            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
+
+    readonly property var monitorTargetModel: {
+        const arr = [{ id: "", icon: "󰍺", label: I18n.t("wallAllMonitors") }];
+        const sc = Quickshell.screens || [];
+        for (let i = 0; i < sc.length; i++) {
+            arr.push({ id: sc[i].name, icon: "󰍹", label: sc[i].name });
+        }
+        return arr;
+    }
+
+    implicitWidth: Math.min(1180, Math.max(640, (screen ? screen.width : 1920) - 48))
+    implicitHeight: Math.min((activeTab === 0 && !localGridMode) ? 416 : 566, Math.max(360, (screen ? screen.height : 1080) - 72))
     color: "transparent"
 
     readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - picker.width) / 2)
@@ -258,7 +285,7 @@ PanelWindow {
             screenY: picker.winScreenY + y
             dropShadow: true
             shadowPad: 12
-            refractTintAlpha: Theme.isDark ? 0.28 : 0.36
+            refractTintAlpha: Theme.isDark ? 0.17 : 0.24
             anchors.centerIn: parent
             width: 1152
             height: (picker.activeTab === 0 && !picker.localGridMode) ? 392 : 542
@@ -284,11 +311,12 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    Text {
-                        text: "󰸉"
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 19
-                        color: Theme.primary
+                    Rectangle {
+                        implicitWidth: 32; implicitHeight: 32; radius: 10
+                        color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.20 : 0.16)
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36)
+                        Text { anchors.centerIn: parent; text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.primary }
                     }
 
                     Text {
@@ -299,83 +327,37 @@ PanelWindow {
                         color: Theme.fgSurface
                     }
 
-                    // Local | Wallhaven Online switcher
-                    GlassPill {
-                        implicitWidth: 196
-                        implicitHeight: 30
-                        cornerRadius: 15
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 3
-                            spacing: 3
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                radius: 12
-                                color: picker.activeTab === 0
-                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.88)
-                                    : "transparent"
-                                Behavior on color { ColorAnimation { duration: 150 } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: I18n.t("wallTabLocal")
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: 11
-                                    font.weight: picker.activeTab === 0 ? Font.DemiBold : Font.Normal
-                                    color: picker.activeTab === 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        picker.activeTab = 0;
-                                        rootFocus.forceActiveFocus();
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                radius: 12
-                                color: picker.activeTab === 1
-                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.88)
-                                    : "transparent"
-                                Behavior on color { ColorAnimation { duration: 150 } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "󰖟 " + I18n.t("wallTabOnline")
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: 11
-                                    font.weight: picker.activeTab === 1 ? Font.DemiBold : Font.Normal
-                                    color: picker.activeTab === 1 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        picker.activeTab = 1;
-                                        if (picker.onlineItems.length === 0 && !picker.loadingOnline) {
-                                            picker.searchWallhaven("", 1);
-                                        }
-                                    }
-                                }
+                    // Gliding Local | Wallhaven Online Switcher
+                    SegmentedControl {
+                        Layout.fillWidth: false
+                        implicitWidth: 214
+                        compact: true
+                        model: [
+                            { id: 0, icon: "󰉋", label: I18n.t("wallTabLocal") },
+                            { id: 1, icon: "󰖟", label: I18n.t("wallTabOnline") }
+                        ]
+                        currentValue: picker.activeTab
+                        onSelected: tabId => {
+                            picker.activeTab = tabId;
+                            if (tabId === 0) {
+                                rootFocus.forceActiveFocus();
+                            } else if (picker.onlineItems.length === 0 && !picker.loadingOnline) {
+                                picker.searchWallhaven("", 1);
                             }
                         }
                     }
 
                     // LIVE LOCAL SEARCH BAR (Tab 0)
-                    GlassPill {
+                    Rectangle {
                         visible: picker.activeTab === 0
                         Layout.fillWidth: true
                         Layout.maximumWidth: 310
-                        implicitHeight: 32
-                        cornerRadius: 16
-                        active: localSearchInput.activeFocus
+                        implicitHeight: 34
+                        radius: 13
+                        color: picker.subPillBg
+                        border.width: 1
+                        border.color: localSearchInput.activeFocus ? Theme.primary : picker.cardBorder
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -385,10 +367,10 @@ PanelWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12; anchors.rightMargin: 8
+                            anchors.leftMargin: 11; anchors.rightMargin: 8
                             spacing: 7
 
-                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: localSearchInput.activeFocus ? Theme.primary : Theme.fgSurfaceVariant }
 
                             TextInput {
                                 id: localSearchInput
@@ -418,7 +400,7 @@ PanelWindow {
                                     font.family: Theme.fontUi
                                     font.pixelSize: 11
                                     color: Theme.fgSurfaceVariant
-                                    opacity: 0.72
+                                    opacity: 0.65
                                     visible: localSearchInput.text.length === 0
                                 }
                             }
@@ -453,11 +435,14 @@ PanelWindow {
                     }
 
                     // Active wallpaper filename pill (Local 3D tab)
-                    GlassPill {
+                    Rectangle {
                         visible: picker.activeTab === 0 && !picker.localGridMode && picker.filteredWallpapers.length > 0
                         implicitWidth: Math.min(220, nameLbl.implicitWidth + 20)
-                        implicitHeight: 28
-                        cornerRadius: 14
+                        implicitHeight: 30
+                        radius: 13
+                        color: picker.cardBg
+                        border.width: 1
+                        border.color: picker.cardBorder
 
                         Text {
                             id: nameLbl
@@ -473,13 +458,16 @@ PanelWindow {
                     }
 
                     // WALLHAVEN SEARCH BAR (Tab 1)
-                    GlassPill {
+                    Rectangle {
                         visible: picker.activeTab === 1
                         Layout.fillWidth: true
                         Layout.maximumWidth: 380
-                        implicitHeight: 32
-                        cornerRadius: 16
-                        active: whSearchInput.activeFocus
+                        implicitHeight: 34
+                        radius: 13
+                        color: picker.subPillBg
+                        border.width: 1
+                        border.color: whSearchInput.activeFocus ? Theme.primary : picker.cardBorder
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -489,10 +477,10 @@ PanelWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12; anchors.rightMargin: 6
+                            anchors.leftMargin: 11; anchors.rightMargin: 6
                             spacing: 7
 
-                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: whSearchInput.activeFocus ? Theme.primary : Theme.fgSurfaceVariant }
 
                             TextInput {
                                 id: whSearchInput
@@ -525,7 +513,7 @@ PanelWindow {
                                     font.family: Theme.fontUi
                                     font.pixelSize: 11
                                     color: Theme.fgSurfaceVariant
-                                    opacity: 0.72
+                                    opacity: 0.65
                                     visible: whSearchInput.text.length === 0
                                 }
                             }
@@ -545,11 +533,10 @@ PanelWindow {
                                 }
                             }
 
-                            GlassPill {
-                                implicitWidth: 26; implicitHeight: 24; cornerRadius: 12
-                                interactive: true
-                                active: true
-                                Text { anchors.centerIn: parent; text: "󰁔"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgPrimaryContainer }
+                            Rectangle {
+                                implicitWidth: 26; implicitHeight: 24; radius: 10
+                                color: Theme.primary
+                                Text { anchors.centerIn: parent; text: "󰁔"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgPrimary }
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
@@ -716,50 +703,27 @@ PanelWindow {
                     }
                 }
 
-                // PER-MONITOR TARGET BAR (shown automatically on multi-monitor setups: All | DP-2 | HDMI-A-1)
+                // PER-MONITOR TARGET BAR (Gliding SegmentedControl on multi-monitor setups)
                 RowLayout {
                     visible: Quickshell.screens.length > 1
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 10
 
                     Text {
-                        text: "󰍺  " + I18n.t("wallTargetMonitor")
+                        text: I18n.t("wallTargetMonitor")
                         font.family: Theme.fontUi
                         font.pixelSize: 11
-                        font.weight: Font.Medium
+                        font.weight: Font.DemiBold
                         color: Theme.fgSurfaceVariant
                     }
 
-                    GlassPill {
-                        implicitWidth: allMonLbl.implicitWidth + 20
-                        implicitHeight: 26
-                        cornerRadius: 13
-                        interactive: true
-                        active: picker.targetOutput === ""
-                        Text { id: allMonLbl; anchors.centerIn: parent; text: I18n.t("wallAllMonitors"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: parent.active ? Font.DemiBold : Font.Normal; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.targetOutput = "" }
-                    }
-
-                    Repeater {
-                        model: Quickshell.screens
-                        GlassPill {
-                            required property var modelData
-                            implicitWidth: monLbl.implicitWidth + 22
-                            implicitHeight: 26
-                            cornerRadius: 13
-                            interactive: true
-                            active: picker.targetOutput === modelData.name
-                            Text {
-                                id: monLbl
-                                anchors.centerIn: parent
-                                text: "󰍹 " + parent.modelData.name
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: parent.active
-                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.targetOutput = parent.modelData.name }
-                        }
+                    SegmentedControl {
+                        Layout.fillWidth: false
+                        implicitWidth: Math.min(460, picker.monitorTargetModel.length * 124)
+                        compact: true
+                        model: picker.monitorTargetModel
+                        currentValue: picker.targetOutput
+                        onSelected: monId => { picker.targetOutput = monId; }
                     }
 
                     Item { Layout.fillWidth: true }
@@ -857,7 +821,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 radius: 22
                                 color: Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.45)
-                                border.width: cardWrap.isCurrent ? 2.5 : 1
+                                border.width: cardWrap.isCurrent ? 2 : 1
                                 border.color: cardWrap.isCurrent
                                     ? Theme.primary
                                     : Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.50)

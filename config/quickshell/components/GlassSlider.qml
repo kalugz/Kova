@@ -15,19 +15,24 @@ Rectangle {
     signal iconClicked()
 
     readonly property real displayVal: muted ? 0.0 : Math.max(0.0, Math.min(1.0, value))
-    readonly property bool isLiquid: ShellState.liquidGlass
+    readonly property bool isSolid: ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.liquidGlass && !isSolid
 
     implicitHeight: 40
     radius: 20
     clip: true
-    scale: dragArea.pressed ? 1.014 : 1.0
+    scale: dragArea.pressed ? 1.012 : 1.0
     Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
 
-    color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, isLiquid ? 0.38 : 0.65)
+    color: isSolid
+        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.96)
+        : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, isLiquid ? (Theme.isDark ? 0.16 : 0.24) : 0.56)
     border.width: 1
     border.color: muted
-        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.50)
-        : (dragArea.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75) : Theme.glassBorder)
+        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.55)
+        : (dragArea.pressed
+            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.82)
+            : (isLiquid ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.22 : 0.58) : Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, isSolid ? 0.55 : 0.40)))
 
     Behavior on border.color { ColorAnimation { duration: 160 } }
 

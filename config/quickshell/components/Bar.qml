@@ -42,18 +42,20 @@ PanelWindow {
         ? ((screen ? screen.height : 1080) - barH - (isAttached ? 0 : 10))
         : (isAttached ? 0 : 10)
 
-    // Cropped edge-strip wallpaper backdrop for true Snell refraction on all Bar pills (0% idle GPU!)
+    // Cropped edge-strip live backdrop (0% idle GPU over wallpaper; auto-streams 60Hz+ live window
+    // refraction the instant any floating window slides underneath the Bar!)
     VitrumBackdrop {
         id: barBackdrop
         screen: barWindow.screen
         active: true
-        captureWindows: false
+        captureWindows: true
+        liveStreaming: true
         regionX: 0
         regionY: barWindow.isBottom
-            ? Math.max(0, (barWindow.screen ? barWindow.screen.height : 1080) - barWindow.barH - 60)
+            ? Math.max(0, (barWindow.screen ? barWindow.screen.height : 1080) - barWindow.barH - (barWindow.isAttached ? 14 : 22))
             : 0
         regionW: barWindow.screen ? barWindow.screen.width : 1920
-        regionH: barWindow.barH + 60
+        regionH: barWindow.barH + (barWindow.isAttached ? 14 : 22)
     }
 
     Item {
@@ -62,7 +64,16 @@ PanelWindow {
         visible: false
     }
 
-    readonly property bool isThisScreenActive: ShellState.activeScreen === "" || (screen && ShellState.activeScreen === screen.name)
+    readonly property var hyprMon: {
+        if (!screen || !Hyprland.monitors) return null;
+        const ms = Hyprland.monitors.values;
+        for (let i = 0; i < ms.length; i++) {
+            if (ms[i] && ms[i].name === screen.name) return ms[i];
+        }
+        return null;
+    }
+
+    readonly property bool isThisScreenActive: ShellState.resolvedActiveScreen === "" || (screen && ShellState.resolvedActiveScreen === screen.name)
     readonly property bool hideCenterForIsland: isPills && !wsCenter && ShellState.mediaPopupVisible && isThisScreenActive
     readonly property bool hideRightForControl: isPills && (ShellState.controlCenterVisible || ShellState.audioPopupVisible) && isThisScreenActive
 
@@ -474,7 +485,9 @@ PanelWindow {
                     id: windowTitle
                     visible: !MediaService.hasPlayer
                     Layout.maximumWidth: 200
-                    text: Hyprland.focusedMonitor?.activeWorkspace?.lastIpcObject?.lastwindowtitle ?? ""
+                    text: barWindow.hyprMon?.activeWorkspace?.lastIpcObject?.lastwindowtitle
+                        ?? Hyprland.focusedMonitor?.activeWorkspace?.lastIpcObject?.lastwindowtitle
+                        ?? ""
                     font.family: Theme.fontUi
                     font.pixelSize: 13
                     color: Theme.fgSurface
@@ -694,6 +707,36 @@ PanelWindow {
                 }
             }
 
+            // Active Game Mode indicator pill (click to exit Game Mode and restore glass/blur)
+            GlassPill {
+                visible: ShellState.gameMode
+                flat: !barWindow.isPills
+                backdrop: barBackdrop
+                coordRoot: barCoordRoot
+                rootScreenX: barWindow.winScreenX
+                rootScreenY: barWindow.winScreenY
+                Layout.fillHeight: true
+                implicitWidth: gameRow.implicitWidth + 18
+                cornerRadius: barWindow.pillRad
+                interactive: true
+                active: true
+                accentColor: Theme.tertiary
+
+                RowLayout {
+                    id: gameRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "󰊴"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
+                    Text { text: "GAME"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.fgPrimaryContainer }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.toggleGameMode()
+                }
+            }
+
             // Multi-distro System Updates pill (only visible when updates are available)
             GlassPill {
                 visible: UpdateService.visibleOnBar
@@ -854,6 +897,14 @@ PanelWindow {
                             spacing: 6
                             Text { text: NetworkService.wifiIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: NetworkService.wifiEnabled ? Theme.primary : Theme.outline }
                             Text { text: NetworkService.btIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: NetworkService.btConnectedCount > 0 ? Theme.tertiary : (NetworkService.btPowered ? Theme.fgSurface : Theme.outline) }
+                            Text {
+                                visible: NetworkService.btConnectedCount > 0 && NetworkService.btConnectedBattery >= 0
+                                text: NetworkService.btConnectedBattery + "%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: NetworkService.btConnectedBattery <= 20 ? Theme.errorColor : Theme.tertiary
+                            }
                         }
 
                         MouseArea {

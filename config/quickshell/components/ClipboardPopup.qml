@@ -35,6 +35,14 @@ PanelWindow {
     property string query: ""
     property int selectedIndex: 0
 
+    // Detect standalone or embedded HEX color codes (#RGB, #RRGGBB, #RRGGBBAA) for live swatch preview
+    function extractHexColor(txt) {
+        if (!txt) return "";
+        const m = String(txt).trim().match(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3})$/)
+            || String(txt).match(/(?:^|\s)(#[0-9a-fA-F]{6})(?:\b|$)/);
+        return m ? (m[1] ? (m[1].startsWith("#") ? m[1] : ("#" + m[1])) : m[0]) : "";
+    }
+
     readonly property var filteredItems: {
         const q = query.trim().toLowerCase();
         const items = ShellState.clipboardItems || [];
@@ -238,8 +246,9 @@ PanelWindow {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Image preview OR text icon
+                        // Image preview OR live HEX color swatch OR text icon
                         Item {
+                            readonly property string hexSwatch: !rowItem.modelData.isImage ? clipWin.extractHexColor(rowItem.modelData.preview) : ""
                             implicitWidth: rowItem.modelData.isImage ? 120 : 30
                             implicitHeight: rowItem.modelData.isImage ? 72 : 30
 
@@ -252,8 +261,18 @@ PanelWindow {
                                 sourceHeight: 144
                             }
 
+                            // Live HEX color swatch preview (#RRGGBB / #RGB)
                             Rectangle {
-                                visible: !rowItem.modelData.isImage
+                                visible: !rowItem.modelData.isImage && parent.hexSwatch.length > 0
+                                anchors.fill: parent
+                                radius: 9
+                                color: parent.hexSwatch.length > 0 ? parent.hexSwatch : "transparent"
+                                border.width: 1.5
+                                border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.45 : 0.75)
+                            }
+
+                            Rectangle {
+                                visible: !rowItem.modelData.isImage && parent.hexSwatch.length === 0
                                 anchors.fill: parent
                                 radius: 9
                                 color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)

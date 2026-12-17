@@ -23,6 +23,15 @@ QtObject {
     readonly property color surface: adapter.surface
     readonly property color surfaceContainer: adapter.surfaceContainer
     readonly property color surfaceContainerHigh: adapter.surfaceContainerHigh
+    readonly property color surfaceContainerLow: Qt.rgba(
+        (surface.r + surfaceContainer.r) * 0.5,
+        (surface.g + surfaceContainer.g) * 0.5,
+        (surface.b + surfaceContainer.b) * 0.5,
+        1.0
+    )
+    readonly property color surfaceContainerHighest: isDark
+        ? Qt.lighter(surfaceContainerHigh, 1.18)
+        : Qt.darker(surfaceContainerHigh, 1.06)
     readonly property color fgSurface: adapter.fgSurface
     readonly property color fgSurfaceVariant: adapter.fgSurfaceVariant
     readonly property color outline: adapter.outline

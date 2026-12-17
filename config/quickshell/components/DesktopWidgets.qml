@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../services"
@@ -23,9 +24,21 @@ PanelWindow {
 
     color: "transparent"
 
-    readonly property bool activeDrag: clockCard.isDragging || weatherCard.isDragging || statsCard.isDragging || mediaCard.isDragging || calCard.isDragging
+    readonly property bool activeDrag: clockCard.isDragging || weatherCard.isDragging || statsCard.isDragging || mediaCard.isDragging || calCard.isDragging || focusCard.isDragging || notesCard.isDragging || launchCard.isDragging
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth()
+    property string notePreviewText: ""
+
+    FileView {
+        id: deskNotesFile
+        path: Quickshell.env("HOME") + "/.config/quickshell/notes.txt"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: deskWin.notePreviewText = text().trim()
+        Component.onCompleted: {
+            if (ShellState.wNotes) reload();
+        }
+    }
 
     // Pause behind-window Cava animations whenever any window covers this monitor's workspace (prevents full-screen GPU re-blur!)
     readonly property bool workspaceEmpty: {
@@ -49,44 +62,8 @@ PanelWindow {
         return true;
     }
 
-    // Click-through mask: only visible widget cards receive input (expands full-screen during active drag)
-    mask: Region {
-        Region {
-            x: 0; y: 0
-            width: deskWin.activeDrag ? Math.round(deskWin.width) : 0
-            height: deskWin.activeDrag ? Math.round(deskWin.height) : 0
-        }
-        Region {
-            x: Math.round(clockCard.x); y: Math.round(clockCard.y)
-            width: clockCard.visible ? Math.round(clockCard.width) : 0
-            height: clockCard.visible ? Math.round(clockCard.height) : 0
-        }
-        Region {
-            x: Math.round(weatherCard.x); y: Math.round(weatherCard.y)
-            width: weatherCard.visible ? Math.round(weatherCard.width) : 0
-            height: weatherCard.visible ? Math.round(weatherCard.height) : 0
-        }
-        Region {
-            x: Math.round(statsCard.x); y: Math.round(statsCard.y)
-            width: statsCard.visible ? Math.round(statsCard.width) : 0
-            height: statsCard.visible ? Math.round(statsCard.height) : 0
-        }
-        Region {
-            x: Math.round(mediaCard.x); y: Math.round(mediaCard.y)
-            width: mediaCard.visible ? Math.round(mediaCard.width) : 0
-            height: mediaCard.visible ? Math.round(mediaCard.height) : 0
-        }
-        Region {
-            x: Math.round(calCard.x); y: Math.round(calCard.y)
-            width: calCard.visible ? Math.round(calCard.width) : 0
-            height: calCard.visible ? Math.round(calCard.height) : 0
-        }
-        Region {
-            x: Math.round(editBar.x); y: Math.round(editBar.y)
-            width: editBar.visible ? Math.round(editBar.width) : 0
-            height: editBar.visible ? Math.round(editBar.height) : 0
-        }
-    }
+    // No restrictive mask needed on WlrLayer.Bottom: normal windows sit above natively,
+    // and catching empty-desktop clicks right here eliminates a duplicate full-screen DesktopClickCatcher EGL swapchain!
 
     SystemClock {
         id: clock
@@ -144,8 +121,23 @@ PanelWindow {
         VitrumBackdrop {
             id: deskBackdrop
             screen: deskWin.screen
-            active: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.desktopEditMode
+            active: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch || ShellState.desktopEditMode
             captureWindows: false
+        }
+
+        // Integrated empty-desktop click handler (RMB = Glass Context Menu, LMB = dismiss open popups)
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton) {
+                    ShellState.openDesktopMenu(deskWin.screen ? deskWin.screen.name : "", mouse.x, mouse.y);
+                } else {
+                    if (ShellState.desktopMenuOpen || ShellState.controlCenterOpen || ShellState.mediaPopupOpen || ShellState.audioPopupOpen || ShellState.sysMonOpen) {
+                        ShellState.closeAll();
+                    }
+                }
+            }
         }
 
         // ======================================================
@@ -744,6 +736,243 @@ PanelWindow {
                                     ? Theme.fgPrimary
                                     : (modelData.inMonth ? Theme.fgSurface : Theme.outline)
                                 opacity: modelData.inMonth ? 1.0 : 0.40
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 6. FOCUS & POMODORO DESKTOP WIDGET
+        // ======================================================
+        DraggableCard {
+            id: focusCard
+            canvasItem: deskCanvas
+            backdrop: deskBackdrop
+            visible: ShellState.wFocus
+            widgetKey: "wFocus"
+            normX: ShellState.wFocusX
+            normY: ShellState.wFocusY
+            width: 280
+            height: 150
+            cornerRadius: 26
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+                    Text {
+                        text: FocusService.phase === "focus" ? "󱎫" : "󰅶"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 16
+                        color: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
+                    }
+                    Text {
+                        text: I18n.t("wFocusLabel")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: Theme.fgSurface
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: FocusService.phase.toUpperCase()
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        font.bold: true
+                        color: FocusService.running ? Theme.primary : Theme.fgSurfaceVariant
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        text: FocusService.formattedTime
+                        font.family: Theme.fontMono
+                        font.pixelSize: 32
+                        font.bold: true
+                        color: Theme.fgSurface
+                        Layout.fillWidth: true
+                    }
+
+                    GlassPill {
+                        implicitWidth: 34; implicitHeight: 34; cornerRadius: 17
+                        interactive: true; active: FocusService.running
+                        Text { anchors.centerIn: parent; text: FocusService.running ? "󰏤" : "󰐊"; font.family: Theme.fontIcon; font.pixelSize: 15; color: FocusService.running ? Theme.fgPrimaryContainer : Theme.primary }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.toggleRunning() }
+                    }
+
+                    GlassPill {
+                        implicitWidth: 32; implicitHeight: 32; cornerRadius: 16
+                        interactive: true
+                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurfaceVariant }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: FocusService.resetTimer() }
+                    }
+                }
+
+                // Slim progress track
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 5
+                    radius: 2.5
+                    color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.22)
+                    Rectangle {
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: parent.width * Math.max(0.0, Math.min(1.0, FocusService.progress || 0.0))
+                        radius: 2.5
+                        color: FocusService.phase === "focus" ? Theme.primary : Theme.tertiary
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: FocusService.pendingCount > 0
+                        ? ("󰄲  " + FocusService.pendingCount + " todo  •  " + I18n.t("focusTab"))
+                        : ("󰄬  " + I18n.t("focusTab"))
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                    color: Theme.fgSurfaceVariant
+                    elide: Text.ElideRight
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.openFocusPopup() }
+                }
+            }
+        }
+
+        // ======================================================
+        // 7. STICKY NOTE DESKTOP WIDGET (live synced with Super+G notes.txt!)
+        // ======================================================
+        DraggableCard {
+            id: notesCard
+            canvasItem: deskCanvas
+            backdrop: deskBackdrop
+            visible: ShellState.wNotes
+            widgetKey: "wNotes"
+            normX: ShellState.wNotesX
+            normY: ShellState.wNotesY
+            width: 280
+            height: 164
+            cornerRadius: 26
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+                    Text { text: "󰠮"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.tertiary }
+                    Text {
+                        text: I18n.t("wNotesLabel")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: Theme.fgSurface
+                        Layout.fillWidth: true
+                    }
+                    GlassPill {
+                        implicitWidth: 26; implicitHeight: 26; cornerRadius: 13; interactive: true
+                        Text { anchors.centerIn: parent; text: "󰏫"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.primary }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleNotes() }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    text: deskWin.notePreviewText.length > 0 ? deskWin.notePreviewText : I18n.t("wNotesEmpty")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    color: deskWin.notePreviewText.length > 0 ? Theme.fgSurface : Theme.fgSurfaceVariant
+                    opacity: deskWin.notePreviewText.length > 0 ? 0.92 : 0.72
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideRight
+                    maximumLineCount: 6
+
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleNotes() }
+                }
+            }
+        }
+
+        // ======================================================
+        // 8. QUICK LAUNCH PAD DESKTOP WIDGET
+        // ======================================================
+        DraggableCard {
+            id: launchCard
+            canvasItem: deskCanvas
+            backdrop: deskBackdrop
+            visible: ShellState.wQuickLaunch
+            widgetKey: "wQuickLaunch"
+            normX: ShellState.wQuickLaunchX
+            normY: ShellState.wQuickLaunchY
+            width: 280
+            height: 122
+            cornerRadius: 26
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 15
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+                    Text { text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                    Text {
+                        text: I18n.t("wQuickLaunchLabel")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: Theme.fgSurface
+                        Layout.fillWidth: true
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Repeater {
+                        model: [
+                            { icon: "󰆍", tip: "Terminal",   act: "term" },
+                            { icon: "󰈹", tip: "Browser",    act: "browser" },
+                            { icon: "󰸉", tip: "Wallpapers", act: "wall" },
+                            { icon: "󰒓", tip: "Settings",   act: "settings" }
+                        ]
+
+                        GlassPill {
+                            id: qlTile
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 52
+                            cornerRadius: 16
+                            interactive: true
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: qlTile.modelData.icon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 21
+                                color: Theme.primary
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const a = qlTile.modelData.act;
+                                    if (a === "term") Quickshell.execDetached(["kitty"]);
+                                    else if (a === "browser") Quickshell.execDetached(["firefox"]);
+                                    else if (a === "wall") ShellState.toggleWallpaperPicker();
+                                    else if (a === "settings") ShellState.toggleSettings(0);
+                                }
                             }
                         }
                     }

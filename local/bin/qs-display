@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Vitrum Display & Monitor Manager backend for Hyprland 0.57+ (Lua) + optional ddcutil brightness.
+Zero background daemons; invoked strictly on demand from Quickshell or CLI.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+
+ENV = {**os.environ, "LC_ALL": "C"}
+MONITORS_LUA = os.path.expanduser("~/.config/hypr/monitors.lua")
+
+
+def run(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV)
+    except Exception as e:
+        class R:
+            returncode = 1
+            stdout = ""
+            stderr = str(e)
+        return R()
+
+
+def lua_escape(s):
+    return str(s).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def get_hypr_monitors():
+    r = run(["hyprctl", "monitors", "all", "-j"], timeout=4)
+    if r.returncode != 0 or not r.stdout.strip():
+        return []
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        return []
+
+
+def parse_modes(raw_modes, cur_w, cur_h):
+    """Extract deduplicated refresh rates for the current resolution and unique resolutions."""
+    rates_for_cur = []
+    seen_rate_int = set()
+    resolutions = []
+    seen_res = set()
+
+    for m in (raw_modes or []):
+        match = re.match(r"^(\d+)x(\d+)@([\d.]+)Hz$", str(m).strip())
+        if not match:
+            continue
+        w, h, hz_s = int(match.group(1)), int(match.group(2)), match.group(3)
+        hz = float(hz_s)
+        res_key = f"{w}x{h}"
+        if res_key not in seen_res:
+            seen_res.add(res_key)
+            resolutions.append({"w": w, "h": h, "label": res_key})
+        if w == cur_w and h == cur_h:
+            rounded = round(hz)
+            if rounded not in seen_rate_int:
+                seen_rate_int.add(rounded)
+                rates_for_cur.append({
+                    "exact": f"{hz:.2f}",
+                    "label": f"{rounded}Hz",
+                    "hz": hz,
+                })
+
+    rates_for_cur.sort(key=lambda x: x["hz"], reverse=True)
+    resolutions.sort(key=lambda x: (x["w"] * x["h"]), reverse=True)
+    return rates_for_cur[:6], resolutions[:6]
+
+
+def cmd_list():
+    raw = get_hypr_monitors()
+    enabled_count = sum(1 for m in raw if not m.get("disabled", False))
+    monitors = []
+    for m in raw:
+        w = int(m.get("width", 1920) or 1920)
+        h = int(m.get("height", 1080) or 1080)
+        hz = float(m.get("refreshRate", 60.0) or 60.0)
+        rates, resolutions = parse_modes(m.get("availableModes", []), w, h)
+        model = (m.get("model") or m.get("description") or m.get("name") or "").strip()
+        make = (m.get("make") or "").strip()
+        label = model if model else make
+        monitors.append({
+            "name": str(m.get("name", "")),
+            "label": label,
+            "width": w,
+            "height": h,
+            "refresh": round(hz, 2),
+            "refreshLabel": f"{round(hz)}Hz",
+            "x": int(m.get("x", 0) or 0),
+            "y": int(m.get("y", 0) or 0),
+            "scale": round(float(m.get("scale", 1.0) or 1.0), 2),
+            "vrr": bool(m.get("vrr", False)),
+            "disabled": bool(m.get("disabled", False)),
+            "focused": bool(m.get("focused", False)),
+            "canDisable": bool(m.get("disabled", False)) or enabled_count > 1,
+            "rates": rates,
+            "resolutions": resolutions,
+        })
+    print(json.dumps({
+        "monitors": monitors,
+        "hasDdcutil": bool(shutil.which("ddcutil")),
+    }, ensure_ascii=False))
+
+
+def cmd_ddc_probe():
+    if not shutil.which("ddcutil"):
+        print(json.dumps({"available": False, "displays": [], "reason": "ddcutil not installed"}))
+        return
+
+    r = run(["ddcutil", "detect", "--brief"], timeout=4)
+    if r.returncode != 0:
+        print(json.dumps({"available": True, "displays": [], "reason": "No DDC/CI displays detected (check i2c permissions)"}))
+        return
+
+    displays = []
+    cur_num = None
+    cur_model = ""
+    for line in r.stdout.splitlines():
+        m_disp = re.match(r"^Display\s+(\d+)", line.strip())
+        if m_disp:
+            if cur_num is not None:
+                displays.append({"num": cur_num, "model": cur_model or f"Display {cur_num}", "brightness": 50})
+            cur_num = int(m_disp.group(1))
+            cur_model = ""
+        elif "Monitor:" in line and cur_num is not None:
+            parts = line.split(":", 2)
+            cur_model = parts[-1].strip() if len(parts) >= 2 else ""
+    if cur_num is not None:
+        displays.append({"num": cur_num, "model": cur_model or f"Display {cur_num}", "brightness": 50})
+
+    for d in displays:
+        br = run(["ddcutil", "--display", str(d["num"]), "getvcp", "10", "--brief"], timeout=3)
+        if br.returncode == 0:
+            # Typical brief output: VCP 10 C 75 100
+            m_val = re.search(r"VCP\s+10\s+\S+\s+(\d+)\s+(\d+)", br.stdout)
+            if m_val:
+                cur_v = int(m_val.group(1))
+                max_v = max(1, int(m_val.group(2)))
+                d["brightness"] = max(0, min(100, round(cur_v * 100 / max_v)))
+
+    print(json.dumps({"available": True, "displays": displays, "reason": ""}, ensure_ascii=False))
+
+
+def cmd_ddc_set(disp_num, pct):
+    if not shutil.which("ddcutil"):
+        print(json.dumps({"ok": False, "error": "ddcutil not installed"}))
+        return
+    try:
+        num = int(disp_num)
+        val = max(0, min(100, int(round(float(pct)))))
+    except ValueError:
+        print(json.dumps({"ok": False, "error": "Invalid arguments"}))
+        return
+    r = run(["ddcutil", "--display", str(num), "--noverify", "setvcp", "10", str(val)], timeout=4)
+    print(json.dumps({"ok": r.returncode == 0, "brightness": val}))
+
+
+def cmd_apply(output, mode, pos, scale, vrr="0"):
+    if not output:
+        print(json.dumps({"ok": False, "error": "Missing output name"}))
+        return
+    try:
+        sc = max(0.5, min(3.0, float(scale)))
+    except ValueError:
+        sc = 1.0
+    vrr_i = 1 if str(vrr).lower() in ("1", "true", "on") else 0
+    lua = (
+        f'hl.monitor({{ output = "{lua_escape(output)}", '
+        f'mode = "{lua_escape(mode)}", '
+        f'position = "{lua_escape(pos)}", '
+        f'scale = {sc:.2f}, vrr = {vrr_i} }})'
+    )
+    r = run(["hyprctl", "eval", lua], timeout=4)
+    print(json.dumps({"ok": r.returncode == 0, "out": r.stdout.strip()}))
+
+
+def cmd_toggle(output, state):
+    raw = get_hypr_monitors()
+    enabled = [m["name"] for m in raw if not m.get("disabled", False)]
+    want_disable = str(state).lower() in ("disable", "off", "false", "0")
+
+    if want_disable:
+        if output in enabled and len(enabled) <= 1:
+            print(json.dumps({"ok": False, "error": "Cannot disable the only active monitor"}))
+            return
+        lua = f'hl.monitor({{ output = "{lua_escape(output)}", disabled = true }})'
+        r = run(["hyprctl", "eval", lua], timeout=4)
+        print(json.dumps({"ok": r.returncode == 0}))
+    else:
+        lua = f'hl.monitor({{ output = "{lua_escape(output)}", mode = "preferred", position = "auto", scale = 1.0 }})'
+        r = run(["hyprctl", "eval", lua], timeout=4)
+        print(json.dumps({"ok": r.returncode == 0}))
+
+
+def cmd_save():
+    raw = get_hypr_monitors()
+    if not raw:
+        print(json.dumps({"ok": False, "error": "No monitors detected"}))
+        return
+
+    lines = [
+        f"-- Saved by Vitrum Display Manager on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+    ]
+    for m in raw:
+        name = lua_escape(m.get("name", ""))
+        if m.get("disabled", False):
+            lines.append(f'hl.monitor({{ output = "{name}", disabled = true }})')
+            continue
+        w = int(m.get("width", 1920) or 1920)
+        h = int(m.get("height", 1080) or 1080)
+        hz = float(m.get("refreshRate", 60.0) or 60.0)
+        x = int(m.get("x", 0) or 0)
+        y = int(m.get("y", 0) or 0)
+        sc = round(float(m.get("scale", 1.0) or 1.0), 2)
+        vrr = 1 if m.get("vrr", False) else 0
+        lines.append("hl.monitor({")
+        lines.append(f'    output = "{name}",')
+        lines.append(f'    mode = "{w}x{h}@{hz:.2f}",')
+        lines.append(f'    position = "{x}x{y}",')
+        lines.append(f"    scale = {sc},")
+        lines.append(f"    vrr = {vrr},")
+        lines.append("})")
+
+    os.makedirs(os.path.dirname(MONITORS_LUA), exist_ok=True)
+    with open(MONITORS_LUA, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print(json.dumps({"ok": True, "file": MONITORS_LUA}))
+
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else "list"
+    if action == "list":
+        cmd_list()
+    elif action == "ddc-probe":
+        cmd_ddc_probe()
+    elif action == "ddc-set" and len(sys.argv) >= 4:
+        cmd_ddc_set(sys.argv[2], sys.argv[3])
+    elif action == "apply" and len(sys.argv) >= 6:
+        cmd_apply(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6] if len(sys.argv) >= 7 else "0")
+    elif action == "toggle" and len(sys.argv) >= 4:
+        cmd_toggle(sys.argv[2], sys.argv[3])
+    elif action == "save":
+        cmd_save()
+    else:
+        print(json.dumps({"ok": False, "error": f"Unknown command: {action}"}))

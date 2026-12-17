@@ -13,6 +13,19 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+
     implicitWidth: 804
     implicitHeight: 628
     color: "transparent"
@@ -49,7 +62,7 @@ PanelWindow {
             screenY: wizWin.winScreenY + y
             dropShadow: true
             shadowPad: 10
-            refractTintAlpha: Theme.isDark ? 0.30 : 0.38
+            refractTintAlpha: Theme.isDark ? 0.17 : 0.24
             anchors.centerIn: parent
             width: 780
             height: 604
@@ -93,7 +106,7 @@ PanelWindow {
                             GradientStop { position: 0.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85) }
                             GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.40) }
                         }
-                        border.width: 1.5
+                        border.width: 1
                         border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75)
 
                         Text {
@@ -145,24 +158,17 @@ PanelWindow {
                         }
                     }
 
-                    // Compact EN / PL language toggle
-                    GlassPill {
-                        implicitWidth: 84; implicitHeight: 32; cornerRadius: 16
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: 3; spacing: 2
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 13
-                                color: ShellState.lang === "en" ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.90) : "transparent"
-                                Text { anchors.centerIn: parent; text: "EN"; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: ShellState.lang === "en" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.lang !== "en") ShellState.toggleLang(); } }
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 13
-                                color: ShellState.lang === "pl" ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.90) : "transparent"
-                                Text { anchors.centerIn: parent; text: "PL"; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: ShellState.lang === "pl" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (ShellState.lang !== "pl") ShellState.toggleLang(); } }
-                            }
-                        }
+                    // Gliding EN / PL Language Switcher
+                    SegmentedControl {
+                        Layout.fillWidth: false
+                        implicitWidth: 96
+                        compact: true
+                        model: [
+                            { id: "en", label: "EN" },
+                            { id: "pl", label: "PL" }
+                        ]
+                        currentValue: ShellState.lang
+                        onSelected: langId => { if (ShellState.lang !== langId) ShellState.toggleLang(); }
                     }
 
                     // Close / Skip button
@@ -197,14 +203,14 @@ PanelWindow {
                             implicitHeight: 36
                             radius: 14
                             color: isCurrent
-                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.65)
+                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, wizWin.isLiquid ? 0.50 : 0.72)
                                 : (isDone
                                     ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
-                                    : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.24))
-                            border.width: isCurrent ? 1.5 : 1
+                                    : wizWin.cardBg)
+                            border.width: 1
                             border.color: isCurrent
                                 ? Theme.primary
-                                : (isDone ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45) : Qt.rgba(1, 1, 1, 0.10))
+                                : (isDone ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45) : wizWin.cardBorder)
                             Behavior on color { ColorAnimation { duration: ShellState.animMs(180) } }
 
                             RowLayout {
@@ -272,96 +278,123 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 12
+                                spacing: 10
 
-                                // Silk Frosted Visual Card
-                                GlassPill {
+                                // Solid (No Blur) Card
+                                Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 122
-                                    cornerRadius: 20
-                                    interactive: true
-                                    active: ShellState.glassMode === "frosted"
+                                    implicitHeight: 118
+                                    radius: 18
+                                    readonly property bool sel: ShellState.glassMode === "solid"
+                                    color: sel
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, wizWin.isSolid ? 0.92 : (wizWin.isLiquid ? 0.46 : 0.70))
+                                        : wizWin.cardBg
+                                    border.width: sel ? 2 : 1
+                                    border.color: sel ? Theme.primary : wizWin.cardBorder
 
-                                    RowLayout {
+                                    ColumnLayout {
                                         anchors.fill: parent
-                                        anchors.margins: 14
-                                        spacing: 14
+                                        anchors.margins: 13
+                                        spacing: 6
 
-                                        Rectangle {
-                                            implicitWidth: 64; implicitHeight: 64; radius: 18
-                                            gradient: Gradient {
-                                                GradientStop { position: 0.0; color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35) }
-                                                GradientStop { position: 1.0; color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.70) }
+                                        RowLayout {
+                                            spacing: 8
+                                            Rectangle {
+                                                implicitWidth: 34; implicitHeight: 34; radius: 11
+                                                color: parent.parent.parent.sel ? Theme.primary : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.16)
+                                                Text { anchors.centerIn: parent; text: "󰆢"; font.family: Theme.fontIcon; font.pixelSize: 18; color: parent.parent.parent.parent.sel ? Theme.fgPrimary : Theme.fgSurfaceVariant }
                                             }
-                                            border.width: 1
-                                            border.color: Qt.rgba(1, 1, 1, 0.28)
-                                            Text { anchors.centerIn: parent; text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 28; color: Theme.primary }
+                                            Text { text: I18n.t("glassSolid"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Bold; color: parent.parent.parent.sel ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true; elide: Text.ElideRight }
                                         }
-
-                                        ColumnLayout {
+                                        Text {
                                             Layout.fillWidth: true
-                                            spacing: 4
+                                            text: "Matte Material You surface with zero blur and zero GPU shaders."
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            color: Theme.fgSurfaceVariant
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
 
-                                            Text { text: I18n.t("glassSilk"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: ShellState.glassMode === "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: "Creamy 3-pass Kawase blur with subtle matte GLSL bevel — eye-friendly for long sessions."
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                color: Theme.fgSurfaceVariant
-                                                wrapMode: Text.WordWrap
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassMode("solid") }
+                                }
+
+                                // Silk Frosted Card
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 118
+                                    radius: 18
+                                    readonly property bool sel: ShellState.glassMode === "frosted"
+                                    color: sel
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, wizWin.isSolid ? 0.92 : (wizWin.isLiquid ? 0.46 : 0.70))
+                                        : wizWin.cardBg
+                                    border.width: sel ? 2 : 1
+                                    border.color: sel ? Theme.primary : wizWin.cardBorder
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 13
+                                        spacing: 6
+
+                                        RowLayout {
+                                            spacing: 8
+                                            Rectangle {
+                                                implicitWidth: 34; implicitHeight: 34; radius: 11
+                                                color: parent.parent.parent.sel ? Theme.primary : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
+                                                Text { anchors.centerIn: parent; text: "󰂵"; font.family: Theme.fontIcon; font.pixelSize: 18; color: parent.parent.parent.parent.sel ? Theme.fgPrimary : Theme.primary }
                                             }
+                                            Text { text: I18n.t("glassSilk"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Bold; color: parent.parent.parent.sel ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Creamy 3-pass Kawase blur with soft matte rim — easy on the eyes."
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            color: Theme.fgSurfaceVariant
+                                            wrapMode: Text.WordWrap
                                         }
                                     }
 
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setGlassMode("frosted") }
                                 }
 
-                                // Vitrum Glass (Custom GLSL Shader) Visual Card
-                                GlassPill {
+                                // Vitrum Glass (GLSL Snell Refraction) Card
+                                Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 122
-                                    cornerRadius: 20
-                                    interactive: true
-                                    active: ShellState.glassMode !== "frosted"
+                                    implicitHeight: 118
+                                    radius: 18
+                                    readonly property bool sel: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+                                    color: sel
+                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, wizWin.isSolid ? 0.92 : (wizWin.isLiquid ? 0.46 : 0.70))
+                                        : wizWin.cardBg
+                                    border.width: sel ? 2 : 1
+                                    border.color: sel ? Theme.primary : wizWin.cardBorder
 
-                                    RowLayout {
+                                    ColumnLayout {
                                         anchors.fill: parent
-                                        anchors.margins: 14
-                                        spacing: 14
+                                        anchors.margins: 13
+                                        spacing: 6
 
-                                        Rectangle {
-                                            implicitWidth: 64; implicitHeight: 64; radius: 18
-                                            gradient: Gradient {
-                                                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.42) }
-                                                GradientStop { position: 0.35; color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28) }
-                                                GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.42) }
-                                            }
-                                            border.width: 1.5
-                                            border.color: Qt.rgba(1, 1, 1, 0.65)
-                                            Text { anchors.centerIn: parent; text: "󰖨"; font.family: Theme.fontIcon; font.pixelSize: 28; color: Theme.fgSurface }
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-                                            RowLayout {
-                                                spacing: 6
-                                                Text { text: I18n.t("glassPrism"); font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: ShellState.glassMode !== "frosted" ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                                Rectangle {
-                                                    implicitWidth: recTag.implicitWidth + 10; implicitHeight: 18; radius: 9
-                                                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
-                                                    Text { id: recTag; anchors.centerIn: parent; text: "GLSL"; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.primary }
+                                        RowLayout {
+                                            spacing: 8
+                                            Rectangle {
+                                                implicitWidth: 34; implicitHeight: 34; radius: 11
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.35) }
+                                                    GradientStop { position: 1.0; color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45) }
                                                 }
+                                                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.55)
+                                                Text { anchors.centerIn: parent; text: "󰖨"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.fgSurface }
                                             }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: "Custom GLSL Fresnel bevel, prismatic RGB rim & cursor-reactive specular glint over 3-pass blur."
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                color: Theme.fgSurfaceVariant
-                                                wrapMode: Text.WordWrap
-                                            }
+                                            Text { text: I18n.t("glassPrism"); font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Bold; color: parent.parent.parent.sel ? Theme.fgPrimaryContainer : Theme.fgSurface; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "True Snell's Law (IOR 1.50) curved refraction, RGB dispersion & specular rim."
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            color: Theme.fgSurfaceVariant
+                                            wrapMode: Text.WordWrap
                                         }
                                     }
 
@@ -407,30 +440,17 @@ PanelWindow {
                                 }
                             }
 
-                            // Animation Speed
+                            // Animation Speed (Gliding SegmentedControl)
                             Text { text: I18n.t("setAnimSpeed"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgSurfaceVariant }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-                                Repeater {
-                                    model: [
-                                        { id: "fast",    icon: "󱐋", label: I18n.t("animFast") },
-                                        { id: "normal",  icon: "󰓅", label: I18n.t("animNormal") },
-                                        { id: "relaxed", icon: "󰔟", label: I18n.t("animRelaxed") }
-                                    ]
-                                    GlassPill {
-                                        required property var modelData
-                                        Layout.fillWidth: true; implicitHeight: 42; cornerRadius: 15; interactive: true
-                                        active: ShellState.animSpeed === modelData.id
-                                        RowLayout {
-                                            anchors.centerIn: parent; spacing: 6
-                                            Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 15; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.primary }
-                                            Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                        }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setAnimSpeed(parent.modelData.id) }
-                                    }
-                                }
+                            SegmentedControl {
+                                model: [
+                                    { id: "fast",    icon: "󱐋", label: I18n.t("animFast") },
+                                    { id: "normal",  icon: "󰓅", label: I18n.t("animNormal") },
+                                    { id: "relaxed", icon: "󰔟", label: I18n.t("animRelaxed") }
+                                ]
+                                currentValue: ShellState.animSpeed
+                                onSelected: spd => ShellState.setAnimSpeed(spd)
                             }
 
                             Item { Layout.fillHeight: true }
@@ -457,8 +477,8 @@ PanelWindow {
                                         GradientStop { position: 0.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55) }
                                         GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.85) }
                                     }
-                                    border.width: 1.5
-                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.50)
+                                    border.width: 1
+                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
                                     clip: true
 
                                     readonly property bool pVert: ShellState.barPosition === "left" || ShellState.barPosition === "right"
@@ -529,50 +549,28 @@ PanelWindow {
                                     spacing: 10
 
                                     Text { text: I18n.t("setBarStyle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgSurfaceVariant }
-                                    RowLayout {
-                                        Layout.fillWidth: true; spacing: 8
-                                        Repeater {
-                                            model: [
-                                                { id: "pills",    icon: "󱂬", label: I18n.t("barStylePills") },
-                                                { id: "floating", icon: "󰘔", label: I18n.t("barStyleFloating") },
-                                                { id: "attached", icon: "󰜷", label: I18n.t("barStyleAttached") }
-                                            ]
-                                            GlassPill {
-                                                required property var modelData
-                                                Layout.fillWidth: true; implicitHeight: 42; cornerRadius: 14; interactive: true
-                                                active: ShellState.barStyle === modelData.id
-                                                RowLayout {
-                                                    anchors.centerIn: parent; spacing: 6
-                                                    Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 14; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                                    Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                                }
-                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("barStyle", parent.modelData.id) }
-                                            }
-                                        }
+                                    SegmentedControl {
+                                        compact: true
+                                        model: [
+                                            { id: "pills",    icon: "󱂬", label: I18n.t("barStylePills") },
+                                            { id: "floating", icon: "󰘔", label: I18n.t("barStyleFloating") },
+                                            { id: "attached", icon: "󰜷", label: I18n.t("barStyleAttached") }
+                                        ]
+                                        currentValue: ShellState.barStyle
+                                        onSelected: st => ShellState.setSetting("barStyle", st)
                                     }
 
                                     Text { text: I18n.t("setBarPos"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgSurfaceVariant }
-                                    RowLayout {
-                                        Layout.fillWidth: true; spacing: 8
-                                        Repeater {
-                                            model: [
-                                                { id: "top",    icon: "󰁝", label: I18n.t("barPosTop") },
-                                                { id: "bottom", icon: "󰁅", label: I18n.t("barPosBottom") },
-                                                { id: "left",   icon: "󰁍", label: I18n.t("barPosLeft") },
-                                                { id: "right",  icon: "󰁔", label: I18n.t("barPosRight") }
-                                            ]
-                                            GlassPill {
-                                                required property var modelData
-                                                Layout.fillWidth: true; implicitHeight: 40; cornerRadius: 14; interactive: true
-                                                active: ShellState.barPosition === modelData.id
-                                                RowLayout {
-                                                    anchors.centerIn: parent; spacing: 5
-                                                    Text { text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 14; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                                    Text { text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: parent.parent.active ? Font.DemiBold : Font.Normal; color: parent.parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
-                                                }
-                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("barPosition", parent.modelData.id) }
-                                            }
-                                        }
+                                    SegmentedControl {
+                                        compact: true
+                                        model: [
+                                            { id: "top",    icon: "󰁝", label: I18n.t("barPosTop") },
+                                            { id: "bottom", icon: "󰁅", label: I18n.t("barPosBottom") },
+                                            { id: "left",   icon: "󰁍", label: I18n.t("barPosLeft") },
+                                            { id: "right",  icon: "󰁔", label: I18n.t("barPosRight") }
+                                        ]
+                                        currentValue: ShellState.barPosition
+                                        onSelected: bp => ShellState.setSetting("barPosition", bp)
                                     }
                                 }
                             }
@@ -726,9 +724,9 @@ PanelWindow {
                                     Rectangle {
                                         required property var modelData
                                         Layout.fillWidth: true; implicitHeight: 40; radius: 13
-                                        color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.28 : 0.38)
+                                        color: wizWin.cardBg
                                         border.width: 1
-                                        border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.08 : 0.25)
+                                        border.color: wizWin.cardBorder
 
                                         RowLayout {
                                             anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 9

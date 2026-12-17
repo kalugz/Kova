@@ -15,6 +15,24 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+    readonly property color subPillBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
+            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
+
     readonly property string pos: ShellState.launcherPosition || "center"
     readonly property bool isCenter: pos === "center"
     readonly property bool isBottom: pos === "bottom"
@@ -118,6 +136,7 @@ PanelWindow {
         { id: "sync",      icon: "󰓦", title: "Sync Configs to ~/Vitrum",           desc: "Run sync-from-system.sh",              k: "sync dotfiles git vitrum" },
         { id: "update",    icon: "󰚰", title: "Update Vitrum Shell",                desc: "Pull latest Vitrum safely from GitHub", k: "update upgrade git pull vitrum" },
         { id: "restart",   icon: "󰜉", title: "Restart Quickshell (Free RAM)",      desc: "Clean restart with low-RAM tuning",    k: "restart ram memory reload shell" },
+        { id: "doctor",    icon: "󰓙", title: "Copy Diagnostics Report (Doctor)",   desc: "Run vitrum-ctl --doctor --copy",       k: "doctor diagnostics debug report copy" },
         { id: "lock",      icon: "󰌾", title: "Lock Screen",                        desc: "Launch lockscreen",                    k: "lock hyprlock session" }
     ]
 
@@ -255,6 +274,7 @@ PanelWindow {
             case "sync":      Quickshell.execDetached(["bash", "-lc", "$HOME/Vitrum/sync-from-system.sh && notify-send -a 'Vitrum' 'Synced to ~/Vitrum' 'Ready to commit & push!'"]); break;
             case "update":    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/vitrum-update"]); break;
             case "restart":   ShellState.restartShellClean(); break;
+            case "doctor":    Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/vitrum-ctl --doctor --copy && notify-send -a 'Vitrum' 'Diagnostics Copied' 'vitrum-ctl --doctor copied to clipboard!'"]); break;
             case "lock":      ShellState.lockScreen(); break;
         }
     }
@@ -328,7 +348,7 @@ PanelWindow {
         screenY: launcher.winScreenY + y
         dropShadow: true
         shadowPad: 12
-        refractTintAlpha: Theme.isDark ? 0.28 : 0.34
+        refractTintAlpha: Theme.isDark ? 0.17 : 0.24
 
         width: launcher.isSide ? (parent.width - 16) : (parent.width - 24)
         height: launcher.isSide ? parent.height : (launcher.isBottom ? (parent.height - 14) : (parent.height - 24))
@@ -370,28 +390,41 @@ PanelWindow {
             anchors.bottomMargin: (launcher.isSide && ShellState.barPosition === "bottom") ? (ShellState.barHeight + 22) : (launcher.isBottom ? 22 : 18)
             spacing: 12
 
-            // Search bar
-            GlassPill {
+            // Unified Recessed Search Capsule
+            Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 50
-                cornerRadius: 25
-                active: searchInput.activeFocus
+                radius: 17
+                color: launcher.subPillBg
+                border.width: 1
+                border.color: searchInput.activeFocus ? Theme.primary : launcher.cardBorder
+                Behavior on border.color { ColorAnimation { duration: 150 } }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 14
-                    spacing: 12
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 12
+                    spacing: 11
 
-                    Text {
-                        text: launcher.isCalcMode ? "󰃬"
-                            : (launcher.isCmdMode ? "󰆍"
-                            : (launcher.isWebMode ? "󰖟"
-                            : (launcher.isFileMode ? "󰉋"
-                            : (launcher.isActionMode ? "󱐋" : "󰍉"))))
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 19
-                        color: Theme.primary
+                    Rectangle {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        radius: 10
+                        color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.20 : 0.16)
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.34)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: launcher.isCalcMode ? "󰃬"
+                                : (launcher.isCmdMode ? "󰆍"
+                                : (launcher.isWebMode ? "󰖟"
+                                : (launcher.isFileMode ? "󰉋"
+                                : (launcher.isActionMode ? "󱐋" : "󰍉"))))
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 17
+                            color: Theme.primary
+                        }
                     }
 
                     TextInput {
@@ -435,39 +468,121 @@ PanelWindow {
                             font.family: Theme.fontUi
                             font.pixelSize: 13
                             color: Theme.fgSurfaceVariant
-                            opacity: 0.72
+                            opacity: 0.68
                             visible: searchInput.text.length === 0
                         }
                     }
 
-                    Text {
+                    Rectangle {
                         visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0
-                        text: launcher.filteredApps.length + " " + I18n.t("appsCount")
-                        font.family: Theme.fontMono
-                        font.pixelSize: 11
-                        color: Theme.fgSurfaceVariant
+                        implicitWidth: appCntTxt.implicitWidth + 14
+                        implicitHeight: 22
+                        radius: 11
+                        color: launcher.cardBg
+                        border.width: 1
+                        border.color: launcher.cardBorder
+
+                        Text {
+                            id: appCntTxt
+                            anchors.centerIn: parent
+                            text: launcher.filteredApps.length + " " + I18n.t("appsCount")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.fgSurfaceVariant
+                        }
                     }
 
-                    GlassPill {
+                    Rectangle {
                         visible: searchInput.text.length > 0
                         implicitWidth: 26
                         implicitHeight: 26
-                        cornerRadius: 13
-                        interactive: true
+                        radius: 13
+                        color: clrLaunchM.containsMouse
+                            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, launcher.isLiquid ? 0.28 : 0.56)
+                            : launcher.cardBg
+                        border.width: 1
+                        border.color: launcher.cardBorder
 
                         Text {
                             anchors.centerIn: parent
                             text: "󰅖"
                             font.family: Theme.fontIcon
-                            font.pixelSize: 13
+                            font.pixelSize: 12
                             color: Theme.fgSurface
                         }
 
                         MouseArea {
+                            id: clrLaunchM
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 searchInput.text = "";
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick Clickable Prefix Mode Bar (= Calc | > Cmd | ? Web | ~ Files | @ Actions)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { pfx: "=", icon: "󰃬", label: "Calc",    on: launcher.isCalcMode },
+                        { pfx: ">", icon: "󰆍", label: "Shell",   on: launcher.isCmdMode },
+                        { pfx: "?", icon: "󰖟", label: "Web",     on: launcher.isWebMode },
+                        { pfx: "~", icon: "󰉋", label: "Files",   on: launcher.isFileMode },
+                        { pfx: "@", icon: "󱐋", label: "Actions", on: launcher.isActionMode }
+                    ]
+
+                    Rectangle {
+                        id: pfxChip
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 26
+                        radius: 11
+                        color: modelData.on
+                            ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.52 : 0.76))
+                            : (pfxM.containsMouse
+                                ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, launcher.isLiquid ? 0.24 : 0.48)
+                                : launcher.cardBg)
+                        border.width: 1
+                        border.color: modelData.on
+                            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
+                            : launcher.cardBorder
+                        Behavior on color { ColorAnimation { duration: 130 } }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text {
+                                text: pfxChip.modelData.pfx
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.primary
+                            }
+                            Text {
+                                text: pfxChip.modelData.label
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                font.weight: pfxChip.modelData.on ? Font.DemiBold : Font.Medium
+                                color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                            }
+                        }
+
+                        MouseArea {
+                            id: pfxM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (pfxChip.modelData.on) searchInput.text = "";
+                                else searchInput.text = pfxChip.modelData.pfx + " ";
                                 searchInput.forceActiveFocus();
                             }
                         }
@@ -580,9 +695,9 @@ PanelWindow {
                     height: 50
                     radius: 15
                     color: isSelected
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.62 : 0.82)
+                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.46 : 0.74))
                         : (spMouse.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.42)
+                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, launcher.isLiquid ? 0.18 : 0.40)
                             : "transparent")
                     border.width: isSelected ? 1 : 0
                     border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
@@ -681,9 +796,9 @@ PanelWindow {
                     radius: 16
 
                     color: isSelected
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.62 : 0.82)
+                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.46 : 0.74))
                         : (rowMouse.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.42)
+                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, launcher.isLiquid ? 0.18 : 0.40)
                             : "transparent")
 
                     border.width: isSelected ? 1 : 0
@@ -800,40 +915,23 @@ PanelWindow {
                 Text { visible: !launcher.isSide; text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
                 Item { Layout.fillWidth: true }
 
-                // Quick 4-position switcher (Left | Bottom | Center | Right)
-                RowLayout {
-                    spacing: 4
-                    Repeater {
-                        model: [
-                            { id: "left",   icon: "󰞓" },
-                            { id: "bottom", icon: "󰞑" },
-                            { id: "center", icon: "󰆟" },
-                            { id: "right",  icon: "󰞔" }
-                        ]
-                        GlassPill {
-                            required property var modelData
-                            implicitWidth: 26; implicitHeight: 24; cornerRadius: 12
-                            interactive: true
-                            active: ShellState.launcherPosition === modelData.id
-                            Text {
-                                anchors.centerIn: parent
-                                text: parent.modelData.icon
-                                font.family: Theme.fontIcon
-                                font.pixelSize: 12
-                                color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (ShellState.launcherPosition === parent.modelData.id) return;
-                                    ShellState.setGlassProp("launcherPosition", parent.modelData.id);
-                                    // Re-anchor Wayland layer cleanly to the new monitor edge
-                                    ShellState.launcherOpen = false;
-                                    Qt.callLater(() => { ShellState.launcherOpen = true; });
-                                }
-                            }
-                        }
+                // Gliding 4-position edge switcher (Left | Bottom | Center | Right)
+                SegmentedControl {
+                    Layout.fillWidth: false
+                    implicitWidth: 128
+                    compact: true
+                    model: [
+                        { id: "left",   icon: "󰞓" },
+                        { id: "bottom", icon: "󰞑" },
+                        { id: "center", icon: "󰆟" },
+                        { id: "right",  icon: "󰞔" }
+                    ]
+                    currentValue: ShellState.launcherPosition
+                    onSelected: newPos => {
+                        if (ShellState.launcherPosition === newPos) return;
+                        ShellState.setGlassProp("launcherPosition", newPos);
+                        ShellState.launcherOpen = false;
+                        Qt.callLater(() => { ShellState.launcherOpen = true; });
                     }
                 }
 

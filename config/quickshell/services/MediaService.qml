@@ -202,7 +202,7 @@ QtObject {
     property Timer smoothTicker: Timer {
         interval: 100
         repeat: true
-        running: root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen)
+        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen)
         onTriggered: {
             if (root.syncAnchorMs > 0) {
                 const nextPos = root.syncAnchorPos + (Date.now() - root.syncAnchorMs) / 1000.0;
@@ -266,10 +266,10 @@ QtObject {
         }
     }
 
-    // Cava only runs while audio is playing (0% CPU when idle)
+    // Cava only runs while audio is playing AND not paused by Game Mode (0% CPU when idle or gaming)
     property Process cavaProc: Process {
         id: cavaProc
-        running: root.isPlaying
+        running: root.isPlaying && !ShellState.gameMode
         command: ["cava", "-p", Quickshell.env("HOME") + "/.config/quickshell/cava.conf"]
 
         stdout: SplitParser {

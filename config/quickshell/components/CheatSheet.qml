@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../services"
 
@@ -13,8 +14,26 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 820
-    implicitHeight: 560
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+    readonly property color subPillBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
+            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
+
+    implicitWidth: Math.min(820, Math.max(600, (screen ? screen.width : 1920) - 48))
+    implicitHeight: Math.min(560, Math.max(400, (screen ? screen.height : 1080) - 72))
     color: "transparent"
 
     readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - sheetWin.width) / 2)
@@ -34,12 +53,170 @@ PanelWindow {
 
     property string query: ""
     property bool entered: false
+    property var parsedSections: []
+
+    FileView {
+        id: bindsLuaFile
+        path: Quickshell.env("HOME") + "/.config/hypr/modules/binds.lua"
+        blockLoading: true
+        onLoaded: sheetWin.parsedSections = sheetWin.parseBindsLua(text())
+    }
+
+    function prettyKeyToken(tok) {
+        const k = String(tok || "").trim();
+        const map = {
+            "slash": "/", "comma": ",", "period": ".", "Escape": "Esc",
+            "Return": "↵", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt",
+            "left": "←", "right": "→", "up": "↑", "down": "↓",
+            "mouse:272": "LMB", "mouse:273": "RMB",
+            "mouse_down": "Scroll↓", "mouse_up": "Scroll↑",
+            "XF86AudioRaiseVolume": "Vol+", "XF86AudioLowerVolume": "Vol−",
+            "XF86AudioMute": "Mute", "XF86AudioMicMute": "MicMute",
+            "XF86MonBrightnessUp": "Bright+", "XF86MonBrightnessDown": "Bright−",
+            "XF86AudioNext": "Next", "XF86AudioPrev": "Prev",
+            "XF86AudioPlay": "Play", "XF86AudioPause": "Pause"
+        };
+        return map[k] || k;
+    }
+
+    function describeLuaAction(rawAct, vars) {
+        const a = String(rawAct || "").trim();
+        const knownIpc = {
+            "toggleLauncher":        I18n.t("kbLauncher"),
+            "toggleControlCenter":   I18n.t("kbControl"),
+            "toggleNotifications":   I18n.t("kbNotif"),
+            "toggleClipboard":       I18n.t("kbClip"),
+            "togglePowerMenu":       I18n.t("kbPower"),
+            "toggleCheatSheet":      I18n.t("kbSheet"),
+            "toggleAbout":           I18n.t("kbAbout"),
+            "toggleSettings":        I18n.t("kbSettings"),
+            "toggleOverview":        I18n.t("kbOverview"),
+            "altTabNext":            I18n.t("kbAltTab"),
+            "toggleEmojiPicker":     I18n.t("kbEmoji"),
+            "openFocusPopup":        I18n.t("kbPomodoro"),
+            "toggleNotes":           I18n.t("kbNotes"),
+            "openWelcome":           I18n.t("kbWelcome"),
+            "toggleMediaPopup":      I18n.t("kbIsland"),
+            "toggleWallpaperPicker": I18n.t("kbWall"),
+            "toggleMode":            I18n.t("kbThemeMode"),
+            "toggleCaptureHub":      I18n.t("kbCapture"),
+            "toggleGameMode":        I18n.t("kbGame"),
+            "toggleLiquidGlass":     I18n.t("kbGlass"),
+            "toggleLang":            "Switch Language (EN ↔ PL)",
+            "lockScreen":            I18n.t("kbLock"),
+            "stepBrightness":        "Screen Brightness"
+        };
+        const ipcMatch = a.match(/qs ipc call shell\s+([A-Za-z0-9_]+)/);
+        if (ipcMatch && knownIpc[ipcMatch[1]]) return knownIpc[ipcMatch[1]];
+        if (a.includes("qs-record start-screen")) return I18n.t("kbRec");
+        if (a.includes("qs-record start-region")) return I18n.t("kbRec") + " (Region)";
+        if (a.includes("qs-capture pick")) return I18n.t("kbPicker");
+        if (a.includes("satty")) return I18n.t("kbShot");
+        if (a.includes("hyprshutdown") || a.includes("hl.dsp.exit")) return "Exit Hyprland";
+        if (a.includes("dsp.window.close")) return I18n.t("kbCloseWin");
+        if (a.includes("dsp.window.float")) return I18n.t("kbFloat");
+        if (a.includes("dsp.window.fullscreen")) return I18n.t("kbFull");
+        if (a.includes("dsp.window.pseudo")) return "Toggle Pseudotile";
+        if (a.includes("togglesplit")) return I18n.t("kbSplit");
+        if (a.includes("dsp.window.drag")) return I18n.t("kbMouseWin") + " (Move)";
+        if (a.includes("dsp.window.resize")) return I18n.t("kbMouseWin") + " (Resize)";
+        if (a.includes("toggle_special")) return I18n.t("kbScratch");
+        if (a.includes("special:magic")) return "Send Window to Scratchpad";
+        if (a.includes("dsp.focus") && a.includes("direction")) {
+            const dm = a.match(/direction\s*=\s*["'](\w+)["']/);
+            return dm ? ("Focus " + dm[1]) : I18n.t("kbFocus");
+        }
+        if (a.includes("exec_cmd(terminal)")) return I18n.t("kbTerm");
+        if (a.includes("exec_cmd(browser)")) return I18n.t("kbBrowser");
+        if (a.includes("exec_cmd(editor)")) return I18n.t("kbEditor");
+        if (a.includes("set-volume")) return "Volume Control";
+        if (a.includes("set-mute") && a.includes("SOURCE")) return "Toggle Microphone Mute";
+        if (a.includes("set-mute")) return "Toggle Audio Mute";
+        if (a.includes("playerctl")) {
+            const pm = a.match(/playerctl\s+([a-z-]+)/);
+            return pm ? ("Media: " + pm[1]) : "Media Control";
+        }
+        const cmdM = a.match(/exec_cmd\(["']([^"']+)["']\)/);
+        if (cmdM) return cmdM[1].slice(0, 44);
+        return a.replace(/^hl\.dsp\./, "").slice(0, 44);
+    }
+
+    function sectionIconFor(title) {
+        const t = title.toLowerCase();
+        if (t.includes("app")) return "󰆍";
+        if (t.includes("quickshell") || t.includes("shell") || t.includes("ipc")) return ShellState.distroIcon;
+        if (t.includes("window") || t.includes("focus") || t.includes("workspace") || t.includes("scratch")) return "󰖲";
+        if (t.includes("util") || t.includes("game") || t.includes("glass")) return "󰂵";
+        if (t.includes("media") || t.includes("multi")) return "󰝚";
+        return "󰌌";
+    }
+
+    function parseBindsLua(src) {
+        if (!src || src.trim().length === 0) return [];
+        const vars = { mainMod: "SUPER" };
+        const lines = src.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const vm = lines[i].match(/^\s*local\s+([A-Za-z_]\w*)\s*=\s*["']([^"']+)["']/);
+            if (vm) vars[vm[1]] = vm[2];
+        }
+
+        const sectionsOut = [];
+        let curSec = { title: I18n.t("secShell"), icon: ShellState.distroIcon, items: [] };
+        let inWsLoop = false;
+        const seenCombo = {};
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.length === 0) continue;
+            if (line.startsWith("--")) {
+                const rawTitle = line.replace(/^--+\s*/, "").replace(/\s*\(.*\)\s*$/, "").trim();
+                if (rawTitle.length > 0 && i > 0) {
+                    if (curSec.items.length > 0) sectionsOut.push(curSec);
+                    curSec = { title: rawTitle, icon: sectionIconFor(rawTitle), items: [] };
+                }
+                continue;
+            }
+            if (line.startsWith("for i = 1, 10")) {
+                inWsLoop = true;
+                curSec.items.push({ keys: [vars.mainMod || "SUPER", "1..0"], desc: I18n.t("kbWs") });
+                curSec.items.push({ keys: [vars.mainMod || "SUPER", "Shift", "1..0"], desc: "Move Window to Workspace 1..10" });
+                continue;
+            }
+            if (inWsLoop) {
+                if (line === "end") inWsLoop = false;
+                continue;
+            }
+            const bm = line.match(/^hl\.bind\(([^,]+),\s*(.+)\)\s*$/);
+            if (!bm) continue;
+            let keyExpr = bm[1].trim();
+            const actExpr = bm[2].trim();
+            if (actExpr.includes("altTabConfirm") || actExpr.includes("altTabPrev")) continue;
+
+            // Resolve Lua string concatenation with mainMod/vars
+            keyExpr = keyExpr.replace(/\b([A-Za-z_]\w*)\b/g, (m) => vars[m] ? ("\"" + vars[m] + "\"") : m);
+            const parts = [];
+            const strMatches = keyExpr.match(/"([^"]+)"|'([^']+)'/g) || [];
+            const joined = strMatches.map(s => s.slice(1, -1)).join("");
+            const rawTokens = joined.split("+").map(t => t.trim()).filter(t => t.length > 0);
+            for (let t = 0; t < rawTokens.length; t++) {
+                parts.push(prettyKeyToken(rawTokens[t]));
+            }
+            if (parts.length === 0) continue;
+            const sig = parts.join("+");
+            if (seenCombo[sig]) continue;
+            seenCombo[sig] = true;
+            curSec.items.push({ keys: parts, desc: describeLuaAction(actExpr, vars) });
+        }
+        if (curSec.items.length > 0) sectionsOut.push(curSec);
+        return sectionsOut;
+    }
 
     Component.onCompleted: {
+        parsedSections = parseBindsLua(bindsLuaFile.text());
         Qt.callLater(() => { entered = true; });
     }
 
-    readonly property var sections: [
+    readonly property var fallbackSections: [
         {
             title: I18n.t("secShell"),
             icon: ShellState.distroIcon,
@@ -103,6 +280,8 @@ PanelWindow {
         }
     ]
 
+    readonly property var sections: (parsedSections && parsedSections.length > 0) ? parsedSections : fallbackSections
+
     readonly property var filteredSections: {
         const q = query.trim().toLowerCase();
         if (q.length === 0) return sections;
@@ -127,10 +306,10 @@ PanelWindow {
         screenY: sheetWin.winScreenY + y
         dropShadow: true
         shadowPad: 10
-        refractTintAlpha: Theme.isDark ? 0.32 : 0.38
+        refractTintAlpha: Theme.isDark ? 0.17 : 0.24
         anchors.centerIn: parent
-        width: 796
-        height: 540
+        width: sheetWin.width - 24
+        height: sheetWin.height - 20
         cornerRadius: 28
 
         opacity: sheetWin.entered ? 1.0 : 0.0
@@ -149,11 +328,12 @@ PanelWindow {
                 Layout.fillWidth: true
                 spacing: 12
 
-                Text {
-                    text: "󰌌"
-                    font.family: Theme.fontIcon
-                    font.pixelSize: 22
-                    color: Theme.primary
+                Rectangle {
+                    implicitWidth: 34; implicitHeight: 34; radius: 11
+                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.20 : 0.16)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36)
+                    Text { anchors.centerIn: parent; text: "󰌌"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
                 }
 
                 Text {
@@ -166,24 +346,27 @@ PanelWindow {
 
                 Item { Layout.fillWidth: true }
 
-                // Filter bar
-                GlassPill {
-                    implicitWidth: 270
+                // Unified recessed filter bar
+                Rectangle {
+                    implicitWidth: 278
                     implicitHeight: 36
-                    cornerRadius: 18
-                    active: searchBox.activeFocus
+                    radius: 13
+                    color: sheetWin.subPillBg
+                    border.width: 1
+                    border.color: searchBox.activeFocus ? Theme.primary : sheetWin.cardBorder
+                    Behavior on border.color { ColorAnimation { duration: 140 } }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 10
                         spacing: 8
 
                         Text {
                             text: "󰍉"
                             font.family: Theme.fontIcon
-                            font.pixelSize: 15
-                            color: Theme.primary
+                            font.pixelSize: 14
+                            color: searchBox.activeFocus ? Theme.primary : Theme.fgSurfaceVariant
                         }
 
                         TextInput {
@@ -209,31 +392,51 @@ PanelWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: I18n.t("searchShortcut")
                                 font.family: Theme.fontUi
-                                font.pixelSize: 13
+                                font.pixelSize: 12
                                 color: Theme.fgSurfaceVariant
-                                opacity: 0.7
+                                opacity: 0.65
                                 visible: searchBox.text.length === 0
+                            }
+                        }
+
+                        Text {
+                            visible: searchBox.text.length > 0
+                            text: "󰅖"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 12
+                            color: Theme.fgSurfaceVariant
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: searchBox.text = ""
                             }
                         }
                     }
                 }
 
-                GlassPill {
-                    implicitWidth: 36
-                    implicitHeight: 36
-                    cornerRadius: 18
-                    interactive: true
+                Rectangle {
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    radius: 17
+                    color: shClsM.containsMouse
+                        ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, sheetWin.isLiquid ? 0.28 : 0.56)
+                        : sheetWin.cardBg
+                    border.width: 1
+                    border.color: sheetWin.cardBorder
 
                     Text {
                         anchors.centerIn: parent
                         text: "󰅖"
                         font.family: Theme.fontIcon
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         color: Theme.fgSurface
                     }
 
                     MouseArea {
+                        id: shClsM
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: ShellState.closeAll()
                     }
@@ -265,9 +468,19 @@ PanelWindow {
                             Layout.alignment: Qt.AlignTop
                             implicitHeight: secCol.implicitHeight + 24
                             radius: 20
-                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34)
+                            color: sheetWin.cardBg
                             border.width: 1
-                            border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
+                            border.color: sheetWin.cardBorder
+
+                            Rectangle {
+                                visible: sheetWin.isLiquid
+                                anchors.fill: parent
+                                radius: 20
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.24) }
+                                    GradientStop { position: 0.35; color: "transparent" }
+                                }
+                            }
 
                             ColumnLayout {
                                 id: secCol

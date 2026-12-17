@@ -30,6 +30,7 @@ TARGETS=(
     "$HOME/.zshrc"
     "$BIN_DIR/rice-theme"
     "$BIN_DIR/qs-capture"
+    "$BIN_DIR/qs-display"
     "$BIN_DIR/qs-cliphist"
     "$BIN_DIR/qs-eq"
     "$BIN_DIR/qs-lyrics"
@@ -39,6 +40,7 @@ TARGETS=(
     "$BIN_DIR/qs-theme"
     "$BIN_DIR/qs-updates"
     "$BIN_DIR/qs-wallhaven"
+    "$BIN_DIR/vitrum-ctl"
     "$BIN_DIR/vitrum-update"
 )
 

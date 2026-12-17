@@ -16,6 +16,7 @@ Singleton {
     property bool btPowered: false
     property int btConnectedCount: 0
     property string btConnectedName: ""
+    property int btConnectedBattery: -1
 
     property var wifiNetworks: []
     property var btDevices: []
@@ -104,7 +105,7 @@ Singleton {
     }
 
     Timer {
-        interval: 4000
+        interval: 15000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -125,6 +126,7 @@ Singleton {
                     root.btPowered = !!d.btPowered;
                     root.btConnectedCount = d.btConnectedCount || 0;
                     root.btConnectedName = d.btConnectedName || "";
+                    root.btConnectedBattery = (d.btConnectedBattery !== undefined && d.btConnectedBattery !== null) ? Number(d.btConnectedBattery) : -1;
                 } catch (e) {}
             }
         }

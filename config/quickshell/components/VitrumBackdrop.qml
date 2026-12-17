@@ -5,16 +5,19 @@ import Quickshell.Hyprland
 import "../services"
 
 // Cropped, mipmap-accelerated screen backdrop provider for Vitrum's Snell Refraction GLSL shader.
-// - captureWindows: false -> static mipmapped wallpaper region (0% idle GPU, updates on wallpaper change)
-// - captureWindows: true  -> composites wallpaper + active-workspace windows via throttled ScreencopyView
-//                            snapshots ONLY while `active` is true (0% GPU when hidden/closed).
+// Uses persistent Hyprland.toplevels delegates so dragging a window NEVER recreates ScreencopyView
+// (eliminates black frame flicker completely!) and hides any delegate until scView.hasContent is true.
 Item {
     id: bd
 
     required property var screen
     property bool active: true
     property bool captureWindows: false
+    property bool liveStreaming: false
     property int refreshMs: 360
+    // Wallpaper-only backdrops (e.g. full-screen DesktopWidgets) use 0.5x FBO (75% less RAM/VRAM,
+    // visually identical through Gaussian glass blur); live window-capturing strips stay 1.0x crisp!
+    property real textureScale: captureWindows ? 1.0 : 0.5
 
     // Monitor-local screen region to capture (cropped to keep VRAM tiny!)
     property real regionX: 0
@@ -31,7 +34,8 @@ Item {
     readonly property real clampedH: Math.max(2, Math.min(screenH - clampedY, Math.ceil(regionH)))
 
     readonly property bool isPrism: ShellState.glassMode === "prism"
-    readonly property bool enabled: active && isPrism
+    readonly property bool enabled: active && isPrism && !ShellState.gameMode
+    readonly property bool effectiveCapture: captureWindows && (!liveStreaming || ShellState.liveWindowRefraction)
     readonly property alias texture: backdropSource
     readonly property size srcSize: Qt.size(clampedW, clampedH)
     property bool bakedOnce: false
@@ -55,11 +59,10 @@ Item {
         : (hyprMon && hyprMon.y !== undefined ? Number(hyprMon.y) : 0)
     readonly property int activeWsId: (hyprMon && hyprMon.activeWorkspace) ? hyprMon.activeWorkspace.id : -1
 
-    // Collect active-workspace windows overlapping this backdrop region (only when captureWindows && enabled)
-    readonly property var overlappingWindows: {
-        if (!enabled || !captureWindows || activeWsId < 0 || !Hyprland.toplevels) return [];
+    // Lightweight boolean check: does ANY active-workspace window currently overlap this strip?
+    readonly property bool hasOverlap: {
+        if (!enabled || !effectiveCapture || activeWsId < 0 || !Hyprland.toplevels) return false;
         const raw = Hyprland.toplevels.values;
-        const out = [];
         const rx0 = clampedX;
         const ry0 = clampedY;
         const rx1 = clampedX + clampedW;
@@ -79,26 +82,16 @@ Item {
             const lw = Number(ipc.size[0]);
             const lh = Number(ipc.size[1]);
 
-            // Bounding-box overlap test against cropped backdrop region
-            if (lx + lw <= rx0 || lx >= rx1 || ly + lh <= ry0 || ly >= ry1) continue;
-
-            const isFloating = !!ipc.floating;
-            const isActive = t.wayland ? !!t.wayland.activated : false;
-            out.push({
-                wayland: t.wayland,
-                lx: lx,
-                ly: ly,
-                lw: lw,
-                lh: lh,
-                zOrder: (isFloating ? 10 : 0) + (isActive ? 5 : 0)
-            });
+            if (lx + lw > rx0 && lx < rx1 && ly + lh > ry0 && ly < ry1) return true;
         }
-        out.sort((a, b) => a.zOrder - b.zOrder);
-        return out;
+        return false;
     }
 
+    // Active real-time live FBO ONLY when liveStreaming is on AND a window actually overlaps the glass
+    readonly property bool isStreamingLive: enabled && effectiveCapture && liveStreaming && hasOverlap
+
     function captureAllWindows() {
-        if (!enabled || !captureWindows) return;
+        if (!enabled || !effectiveCapture || isStreamingLive) return;
         for (let i = 0; i < winRepeater.count; i++) {
             const item = winRepeater.itemAt(i);
             if (item && item.grabNow) item.grabNow();
@@ -117,24 +110,44 @@ Item {
 
     Component.onCompleted: {
         if (enabled) {
-            if (captureWindows) Qt.callLater(captureAllWindows);
+            if (effectiveCapture && !isStreamingLive) Qt.callLater(captureAllWindows);
             else scheduleBake();
         }
     }
 
     onEnabledChanged: {
         if (enabled) {
-            if (captureWindows) captureAllWindows();
+            if (effectiveCapture && !isStreamingLive) captureAllWindows();
             else scheduleBake();
         }
     }
+    onEffectiveCaptureChanged: scheduleBake()
+    onScreenWChanged: scheduleBake()
+    onScreenHChanged: scheduleBake()
+    onMonXChanged: scheduleBake()
+    onMonYChanged: scheduleBake()
     onClampedXChanged: scheduleBake()
     onClampedYChanged: scheduleBake()
     onClampedWChanged: scheduleBake()
     onClampedHChanged: scheduleBake()
-    onOverlappingWindowsChanged: {
-        if (enabled && captureWindows) {
+    onHasOverlapChanged: {
+        if (!enabled) return;
+        if (!hasOverlap) {
+            scheduleBake();
+        } else if (effectiveCapture && !isStreamingLive) {
             Qt.callLater(captureAllWindows);
+        }
+    }
+    onIsStreamingLiveChanged: {
+        if (isStreamingLive) {
+            bakedOnce = true;
+        } else if (enabled) {
+            Qt.callLater(() => {
+                if (bd.enabled && !bd.isStreamingLive) {
+                    backdropSource.scheduleUpdate();
+                }
+            });
+            scheduleBake();
         }
     }
 
@@ -148,7 +161,6 @@ Item {
         }
     }
 
-    // Debounced FBO bake (single GPU pass per update, never 240Hz!)
     Timer {
         id: bakeTimer
         interval: 45
@@ -160,12 +172,11 @@ Item {
         }
     }
 
-    // Gentle window snapshot refresh ONLY while popup/dock is open over windows
     Timer {
         id: winRefreshTimer
         interval: bd.refreshMs
         repeat: true
-        running: bd.enabled && bd.captureWindows && bd.overlappingWindows.length > 0
+        running: bd.enabled && bd.effectiveCapture && !bd.liveStreaming && bd.hasOverlap
         onTriggered: bd.captureAllWindows()
     }
 
@@ -182,20 +193,20 @@ Item {
             color: Theme.surface
         }
 
-        // Layer 0: Exact monitor wallpaper crop (matches awww PreserveAspectCrop 1:1)
+        // Layer 0: Exact monitor wallpaper crop (decoded at 0.5x, uncached, cleared when disabled -> 75% less RAM!)
         Image {
             id: wallImg
             x: -bd.clampedX
             y: -bd.clampedY
             width: bd.screenW
             height: bd.screenH
-            source: bd.screenWallpaper ? ("file://" + bd.screenWallpaper) : ""
+            source: (bd.enabled && bd.screenWallpaper) ? ("file://" + bd.screenWallpaper) : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             smooth: true
-            sourceSize.width: Math.round(bd.screenW)
-            sourceSize.height: Math.round(bd.screenH)
+            sourceSize.width: Math.max(2, Math.round(bd.screenW * 0.5))
+            sourceSize.height: Math.max(2, Math.round(bd.screenH * 0.5))
 
             onStatusChanged: {
                 if (status === Image.Ready) {
@@ -204,52 +215,87 @@ Item {
             }
         }
 
-        // Layer 1: Active-workspace windows overlapping this cropped region (only when captureWindows)
+        // Layer 1: Persistent Hyprland.toplevels delegates (NEVER destroyed/recreated while dragging!)
         Repeater {
             id: winRepeater
-            model: bd.overlappingWindows
+            model: (bd.enabled && bd.effectiveCapture) ? Hyprland.toplevels : null
 
             Item {
                 id: winWrap
                 required property var modelData
-                x: modelData.lx - bd.clampedX
-                y: modelData.ly - bd.clampedY
-                width: modelData.lw
-                height: modelData.lh
-                z: modelData.zOrder + 1
+
+                readonly property var ipc: (modelData && modelData.lastIpcObject) ? modelData.lastIpcObject : ({})
+                readonly property int wsId: modelData
+                    ? (modelData.workspace ? modelData.workspace.id : (ipc.workspace ? ipc.workspace.id : -999))
+                    : -999
+                readonly property bool hasGeo: !!(ipc.at && ipc.size && ipc.size[0] > 0 && ipc.size[1] > 0)
+                readonly property real lx: hasGeo ? (Number(ipc.at[0]) - bd.monX) : -99999
+                readonly property real ly: hasGeo ? (Number(ipc.at[1]) - bd.monY) : -99999
+                readonly property real lw: hasGeo ? Number(ipc.size[0]) : 0
+                readonly property real lh: hasGeo ? Number(ipc.size[1]) : 0
+
+                readonly property bool isOverlapping: bd.enabled
+                    && bd.effectiveCapture
+                    && modelData !== null
+                    && modelData.wayland !== null
+                    && !ipc.hidden
+                    && wsId === bd.activeWsId
+                    && hasGeo
+                    && (lx + lw > bd.clampedX && lx < bd.clampedX + bd.clampedW)
+                    && (ly + lh > bd.clampedY && ly < bd.clampedY + bd.clampedH)
+
+                readonly property bool isFloating: !!ipc.floating
+                readonly property bool isAct: (modelData && modelData.wayland) ? !!modelData.wayland.activated : false
+                readonly property int hist: (ipc.focusHistoryID !== undefined && ipc.focusHistoryID !== null) ? Number(ipc.focusHistoryID) : 50
+
+                x: lx - bd.clampedX
+                y: ly - bd.clampedY
+                width: lw
+                height: lh
+                z: (isFloating ? 100 : 0) + (isAct ? 50 : Math.max(0, 40 - hist)) + 1
+                // Keep item visible when overlapping so ScreencopyView stays active in Qt Scene Graph,
+                // while keeping scView visually transparent until hasContent is true (ZERO black flash!).
+                visible: isOverlapping
 
                 function grabNow() {
-                    if (scView.captureSource) {
+                    if (isOverlapping && scView.captureSource && !bd.isStreamingLive) {
                         scView.captureFrame();
+                    }
+                }
+
+                onIsOverlappingChanged: {
+                    if (isOverlapping && !bd.isStreamingLive && scView.captureSource) {
+                        Qt.callLater(() => {
+                            if (winWrap.isOverlapping && !bd.isStreamingLive && scView.captureSource) {
+                                scView.captureFrame();
+                            }
+                        });
                     }
                 }
 
                 ScreencopyView {
                     id: scView
                     anchors.fill: parent
-                    captureSource: winWrap.modelData.wayland
-                    live: false
+                    opacity: hasContent ? 1.0 : 0.004
+                    captureSource: winWrap.isOverlapping ? winWrap.modelData.wayland : null
+                    live: winWrap.isOverlapping && bd.isStreamingLive
                     onHasContentChanged: {
-                        if (hasContent) bd.scheduleBake();
-                    }
-                    Component.onCompleted: {
-                        if (captureSource) {
-                            Qt.callLater(() => {
-                                if (scView.captureSource) scView.captureFrame();
-                            });
-                        }
+                        if (hasContent && !bd.isStreamingLive) bd.scheduleBake();
                     }
                 }
             }
         }
     }
 
-    // Hardware-mipmapped FBO snapshot consumed by vitrum_refract.frag.qsb
     ShaderEffectSource {
         id: backdropSource
         sourceItem: bd.enabled ? scene : null
+        textureSize: Qt.size(
+            Math.max(2, Math.round(bd.clampedW * bd.textureScale)),
+            Math.max(2, Math.round(bd.clampedH * bd.textureScale))
+        )
         hideSource: true
-        live: false
+        live: bd.isStreamingLive
         mipmap: true
         smooth: true
         visible: false

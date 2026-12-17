@@ -33,17 +33,20 @@ Rectangle {
     property real shadowPad: 12
     property real refractTintAlpha: -1 // < 0 tracks ShellState.glassTint directly
 
-    readonly property bool isLiquid: ShellState.glassMode !== "frosted"
+    readonly property bool isSolid: ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
     readonly property bool useRefract: ShellState.glassMode === "prism"
         && backdrop !== null
         && backdrop.ready
         && !flat
         && !borderless
 
-    // Keep fillAlpha > 0.30 in Frosted/Optical so Hyprland ignore_alpha=0.30 blurs cleanly
-    readonly property real fillAlpha: isLiquid
-        ? (Theme.isDark ? Math.max(0.31, ShellState.glassTint + 0.10) : Math.max(0.36, ShellState.glassTint + 0.14))
-        : (Theme.isDark ? Math.max(0.32, ShellState.glassTint + 0.12) : Math.max(0.42, ShellState.glassTint + 0.18))
+    // Keep fillAlpha > 0.30 in Frosted/Optical so Hyprland ignore_alpha=0.30 blurs cleanly; 1.0 in Solid mode
+    readonly property real fillAlpha: isSolid
+        ? 0.98
+        : (isLiquid
+            ? (Theme.isDark ? Math.max(0.31, ShellState.glassTint + 0.10) : Math.max(0.36, ShellState.glassTint + 0.14))
+            : (Theme.isDark ? Math.max(0.32, ShellState.glassTint + 0.12) : Math.max(0.42, ShellState.glassTint + 0.18)))
 
     // Reactive monitor-local position (re-evaluates on layout/ancestor move, 0% idle polling!)
     readonly property point resolvedScreenPos: {
@@ -58,21 +61,24 @@ Rectangle {
 
     radius: cornerRadius
     clip: !useRefract
-    color: "transparent"
-    border.width: 0
+    color: isSolid ? resolvedFill : "transparent"
+    border.width: (isSolid && !flat && !borderless) ? 1 : 0
+    border.color: active
+        ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.72)
+        : Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, Theme.isDark ? 0.55 : 0.75)
 
     property color resolvedFill: {
         if (customFill.a > 0.001) return customFill;
         if (flat) {
-            if (active) return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.50);
-            if (interactive && hoverArea.hovered) return Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.30);
+            if (active) return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, isSolid ? 0.92 : 0.50);
+            if (interactive && hoverArea.hovered) return Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, isSolid ? 0.75 : 0.30);
             return "transparent";
         }
         if (active) {
-            return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, isLiquid ? 0.50 : 0.56);
+            return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, isSolid ? 0.96 : (isLiquid ? 0.50 : 0.56));
         }
         if (interactive && hoverArea.hovered) {
-            return Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, fillAlpha + 0.10);
+            return Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, isSolid ? 0.98 : (fillAlpha + 0.10));
         }
         return Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, fillAlpha);
     }
@@ -122,10 +128,10 @@ Rectangle {
         onStopped: root.rippleProgress = 0.0
     }
 
-    // 1. TRUE OPTICAL SNELL REFRACTION SHADER (Vitrum Glass mode with backdrop)
-    ShaderEffect {
-        id: refractShader
-        visible: root.useRefract && root.width > 1 && root.height > 1
+    // 1. TRUE OPTICAL SNELL REFRACTION SHADER (loaded ONLY when backdrop refraction is active — halves ShaderEffect count!)
+    Loader {
+        id: refractLoader
+        active: root.useRefract && root.width > 1 && root.height > 1
         readonly property real padPx: root.dropShadow ? root.shadowPad : 0
         x: -padPx
         y: -padPx
@@ -133,62 +139,70 @@ Rectangle {
         height: root.height + 2 * padPx
         z: -1
 
-        property variant uBackdrop: root.backdrop ? root.backdrop.texture : null
-        property color uTintColor: root.refractTint
-        property color uAccentColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, root.active ? 0.90 : 0.0)
-        property vector4d uRadii: root.cornerRadii
-        property vector4d uAttached: root.edgeAttach
-        property vector2d uItemSize: Qt.vector2d(width, height)
-        property vector2d uGlassSize: Qt.vector2d(root.width, root.height)
-        property vector2d uSrcSize: root.backdrop
-            ? Qt.vector2d(root.backdrop.srcSize.width, root.backdrop.srcSize.height)
-            : Qt.vector2d(1920, 1080)
-        property vector2d uSrcOrigin: root.backdrop
-            ? Qt.vector2d(root.resolvedScreenPos.x - root.backdrop.clampedX,
-                          root.resolvedScreenPos.y - root.backdrop.clampedY)
-            : Qt.vector2d(0, 0)
-        property vector2d uMouse: Qt.vector2d(root.sharedMousePos.x, root.sharedMousePos.y)
-        property vector2d uRipplePos: Qt.vector2d(root.ripplePos.x, root.ripplePos.y)
-        property real uPad: padPx
-        property real uBezel: Math.min(Math.min(root.width, root.height) * 0.44, Math.max(8, ShellState.bulb))
-        property real uThickness: Math.max(0, ShellState.refraction) * 1.45
-        property real uDispersion: ShellState.glassDispersion * 0.22
-        property real uBlurPx: Math.max(0.6, ShellState.blurSize * 0.85)
-        property real uMagnify: Math.min(0.08, Math.max(0.0, ShellState.refraction * 0.0032))
-        property real uRim: ShellState.glassRim * (Theme.isDark ? 0.96 : 1.04)
-        property real uVibrancy: ShellState.glassVibrancy
-        property real uCornerRim: ShellState.glassCornerRim ? 1.0 : 0.0
-        property real uHover: root.hoverProgress
-        property real uRippleProgress: root.rippleProgress
-        property real uIsDark: Theme.isDark ? 1.0 : 0.0
-        property real uShadow: root.dropShadow ? 1.0 : 0.0
-        property real uGrain: 0.016
+        sourceComponent: ShaderEffect {
+            anchors.fill: parent
 
-        fragmentShader: Qt.resolvedUrl("../shaders/vitrum_refract.frag.qsb")
+            property variant uBackdrop: root.backdrop ? root.backdrop.texture : null
+            property color uTintColor: root.refractTint
+            property color uAccentColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, root.active ? 0.90 : 0.0)
+            property vector4d uRadii: root.cornerRadii
+            property vector4d uAttached: root.edgeAttach
+            property vector2d uItemSize: Qt.vector2d(width, height)
+            property vector2d uGlassSize: Qt.vector2d(root.width, root.height)
+            property vector2d uSrcSize: root.backdrop
+                ? Qt.vector2d(root.backdrop.srcSize.width, root.backdrop.srcSize.height)
+                : Qt.vector2d(1920, 1080)
+            property vector2d uSrcOrigin: root.backdrop
+                ? Qt.vector2d(root.resolvedScreenPos.x - root.backdrop.clampedX,
+                              root.resolvedScreenPos.y - root.backdrop.clampedY)
+                : Qt.vector2d(0, 0)
+            property vector2d uMouse: Qt.vector2d(root.sharedMousePos.x, root.sharedMousePos.y)
+            property vector2d uRipplePos: Qt.vector2d(root.ripplePos.x, root.ripplePos.y)
+            property real uPad: refractLoader.padPx
+            property real uBezel: Math.min(Math.min(root.width, root.height) * 0.44, Math.max(10, ShellState.bulb * 1.18))
+            property real uThickness: Math.max(0, ShellState.refraction) * 1.62
+            property real uDispersion: ShellState.glassDispersion * 0.25
+            property real uBlurPx: Math.max(0.60, ShellState.blurSize * 0.76)
+            property real uMagnify: Math.min(0.08, Math.max(0.0, ShellState.refraction * 0.0032))
+            property real uRim: ShellState.glassRim * (Theme.isDark ? 1.08 : 1.12)
+            property real uVibrancy: ShellState.glassVibrancy
+            property real uCornerRim: ShellState.glassCornerRim ? 1.0 : 0.0
+            property real uHover: root.hoverProgress
+            property real uRippleProgress: root.rippleProgress
+            property real uIsDark: Theme.isDark ? 1.0 : 0.0
+            property real uShadow: root.dropShadow ? 1.0 : 0.0
+            property real uGrain: 0.016
+
+            fragmentShader: Qt.resolvedUrl("../shaders/vitrum_refract.frag.qsb")
+        }
     }
 
-    // 2. FALLBACK / NESTED FRESNEL GLASS SHADER (Silk Frosted, Optical Lens, or inner controls)
-    ShaderEffect {
-        id: glassShader
+    // 2. FALLBACK / NESTED FRESNEL GLASS SHADER (0 shaders loaded in Solid / No Blur mode!)
+    Loader {
+        id: glassLoader
+        active: !root.isSolid && !root.useRefract && root.width > 1 && root.height > 1
         anchors.fill: parent
         z: -1
-        visible: !root.useRefract && root.width > 1 && root.height > 1
 
-        property color uFillColor: root.resolvedFill
-        property color uAccentColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, root.active ? 0.85 : 0.0)
-        property color uTertiaryColor: Theme.tertiary
-        property vector4d uRadii: root.borderless ? Qt.vector4d(0, 0, 0, 0) : root.cornerRadii
-        property vector2d uSize: Qt.vector2d(width, height)
-        property vector2d uMouse: Qt.vector2d(root.sharedMousePos.x, root.sharedMousePos.y)
-        property vector2d uRipplePos: Qt.vector2d(root.ripplePos.x, root.ripplePos.y)
-        property real uLiquid: root.liquidAmount
-        property real uRim: ShellState.glassRim
-        property real uHover: root.hoverProgress
-        property real uRippleProgress: root.rippleProgress
-        property real uIsDark: Theme.isDark ? 1.0 : 0.0
-        property real uFlat: (root.flat || root.borderless) ? 1.0 : 0.0
+        sourceComponent: ShaderEffect {
+            anchors.fill: parent
 
-        fragmentShader: Qt.resolvedUrl("../shaders/vitrum_glass.frag.qsb")
+            property color uFillColor: root.resolvedFill
+            property color uAccentColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, root.active ? 0.85 : 0.0)
+            property color uTertiaryColor: Theme.tertiary
+            property vector4d uRadii: root.borderless ? Qt.vector4d(0, 0, 0, 0) : root.cornerRadii
+            property vector2d uSize: Qt.vector2d(width, height)
+            property vector2d uMouse: Qt.vector2d(root.sharedMousePos.x, root.sharedMousePos.y)
+            property vector2d uRipplePos: Qt.vector2d(root.ripplePos.x, root.ripplePos.y)
+            property real uLiquid: root.liquidAmount
+            property real uRim: ShellState.glassRim
+            property real uHover: root.hoverProgress
+            property real uRippleProgress: root.rippleProgress
+            property real uIsDark: Theme.isDark ? 1.0 : 0.0
+            property real uFlat: (root.flat || root.borderless) ? 1.0 : 0.0
+
+            fragmentShader: Qt.resolvedUrl("../shaders/vitrum_glass.frag.qsb")
+        }
     }
 
     HoverHandler {

@@ -76,6 +76,11 @@ QtObject {
         osdHideTimer.restart();
     }
 
+    function showExternalBrightnessOsd(pctVal) {
+        brightness = Math.max(0.0, Math.min(1.0, pctVal / 100.0));
+        showBrightnessOsd();
+    }
+
     function setBrightness(val) {
         const clamped = Math.max(0.05, Math.min(1.0, val));
         brightness = clamped;

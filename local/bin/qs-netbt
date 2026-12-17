@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 
@@ -51,6 +53,29 @@ def get_saved_ssids():
     return saved
 
 
+def get_bt_battery(mac):
+    """Read Bluetooth device battery % from BlueZ (`bluetoothctl info`) with UPower fallback."""
+    if not mac:
+        return -1
+    info = run(["bluetoothctl", "info", mac], timeout=3).stdout
+    m = re.search(r"Battery Percentage:\s*0x[0-9a-fA-F]+\s*\((\d+)\)", info)
+    if m:
+        return max(0, min(100, int(m.group(1))))
+    if shutil.which("upower"):
+        mac_u = mac.upper().replace(":", "_")
+        up = run(["upower", "-d"], timeout=3).stdout
+        in_block = False
+        for line in up.splitlines():
+            s = line.strip()
+            if s.startswith("Device:"):
+                in_block = (mac_u in s.upper())
+            elif in_block and s.startswith("percentage:"):
+                mp = re.search(r"(\d+)", s)
+                if mp:
+                    return max(0, min(100, int(mp.group(1))))
+    return -1
+
+
 def cmd_status():
     wifi_enabled = run(["nmcli", "radio", "wifi"]).stdout.strip() == "enabled"
     wifi_ssid = ""
@@ -82,6 +107,7 @@ def cmd_status():
     bt_show = run(["bluetoothctl", "show"], timeout=4).stdout
     bt_powered = "Powered: yes" in bt_show
     bt_conn_names = []
+    bt_conn_macs = []
     if bt_powered:
         bt_c = run(["bluetoothctl", "devices", "Connected"], timeout=4)
         if bt_c.returncode == 0:
@@ -89,7 +115,10 @@ def cmd_status():
                 if line.startswith("Device "):
                     parts = line.split(" ", 2)
                     if len(parts) >= 3:
+                        bt_conn_macs.append(parts[1].strip())
                         bt_conn_names.append(parts[2].strip())
+
+    bt_battery = get_bt_battery(bt_conn_macs[0]) if bt_conn_macs else -1
 
     print(json.dumps({
         "wifiEnabled": wifi_enabled,
@@ -99,6 +128,7 @@ def cmd_status():
         "btPowered": bt_powered,
         "btConnectedCount": len(bt_conn_names),
         "btConnectedName": bt_conn_names[0] if bt_conn_names else "",
+        "btConnectedBattery": bt_battery,
     }, ensure_ascii=False))
 
 
@@ -185,11 +215,13 @@ def cmd_bt_list():
         # Skip raw unnamed MAC addresses unless paired or connected
         if mac.replace(":", "-") == name and mac not in paired and mac not in connected:
             continue
+        is_conn = mac in connected
         items.append({
             "mac": mac,
             "name": name,
             "paired": mac in paired,
-            "connected": mac in connected,
+            "connected": is_conn,
+            "battery": get_bt_battery(mac) if is_conn else -1,
         })
     items.sort(key=lambda x: (not x["connected"], not x["paired"], x["name"].lower()))
     print(json.dumps(items, ensure_ascii=False))

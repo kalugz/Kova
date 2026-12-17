@@ -118,15 +118,45 @@ ShellRoot {
         function toggleSysMon(): void {
             ShellState.toggleSysMon();
         }
+
+        function syncRecorder(): void {
+            RecorderService.notifyExternalEvent();
+        }
+
+        function toggleGameMode(): void {
+            ShellState.toggleGameMode();
+        }
+
+        function showCapturePreview(filePath: string): void {
+            ShellState.showCapturePreview(filePath);
+        }
+
+        function setGlassMode(mode: string): void {
+            ShellState.setGlassMode(mode);
+        }
+
+        function setColorPreset(preset: string): void {
+            ShellState.setColorPreset(preset);
+        }
     }
 
-    // Invisible Desktop Click Catcher (WlrLayer.Bottom, behind Desktop Widgets: RMB = Desktop Context Menu)
+    // Invisible Desktop Click Catcher (ONLY mounted on monitors where DesktopWidgets is NOT active
+    // AND the desktop is actually visible — i.e., no tiled window covers the screen — saving ~35-70MB of empty 1080p EGL swapchains!)
     Variants {
         model: Quickshell.screens
 
-        DesktopClickCatcher {
+        Loader {
             required property var modelData
-            screen: modelData
+            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch
+            readonly property bool widgetsOnThisScreen: ShellState.showDesktopWidgets && anyWidgetEnabled
+                && (ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
+            readonly property bool desktopCovered: ShellState.hasTiledWindowOnScreen(modelData.name)
+            readonly property bool popupNeedsDismiss: ShellState.desktopMenuOpen || ShellState.controlCenterOpen
+                || ShellState.mediaPopupOpen || ShellState.audioPopupOpen || ShellState.sysMonOpen
+            active: !widgetsOnThisScreen && (!desktopCovered || popupNeedsDismiss)
+            sourceComponent: DesktopClickCatcher {
+                screen: modelData
+            }
         }
     }
 
@@ -136,7 +166,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar
+            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch
             readonly property bool onThisScreen: ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
             active: ShellState.showDesktopWidgets && anyWidgetEnabled && onThisScreen
             sourceComponent: DesktopWidgets {
@@ -171,13 +201,16 @@ ShellRoot {
         }
     }
 
-    // Smart auto-hide Liquid Glass Dock at the bottom of each monitor
+    // Smart auto-hide Liquid Glass Dock (primary monitor by default to save ~40MB Mesa GL context on multi-monitor)
     Variants {
         model: Quickshell.screens
 
-        Dock {
+        Loader {
             required property var modelData
-            screen: modelData
+            active: ShellState.dockAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
+            sourceComponent: Dock {
+                screen: modelData
+            }
         }
     }
 
@@ -187,7 +220,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.controlCenterVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.controlCenterVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: ControlCenter {
                 screen: modelData
             }
@@ -200,7 +233,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.audioPopupVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.audioPopupVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: AudioPopup {
                 screen: modelData
             }
@@ -213,7 +246,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.wallpaperPickerOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.wallpaperPickerOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: WallpaperPicker {
                 screen: modelData
             }
@@ -226,7 +259,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.launcherOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.launcherOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: AppLauncher {
                 screen: modelData
             }
@@ -239,7 +272,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.clipboardOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.clipboardOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: ClipboardPopup {
                 screen: modelData
             }
@@ -252,7 +285,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.powerMenuOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.powerMenuOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: PowerMenu {
                 screen: modelData
             }
@@ -265,7 +298,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.cheatSheetOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.cheatSheetOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: CheatSheet {
                 screen: modelData
             }
@@ -278,7 +311,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.aboutOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.aboutOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: AboutPopup {
                 screen: modelData
             }
@@ -291,7 +324,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.settingsOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.settingsOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: SettingsWindow {
                 screen: modelData
             }
@@ -304,7 +337,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.overviewOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.overviewOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: WindowOverview {
                 screen: modelData
             }
@@ -317,7 +350,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.mediaPopupVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.mediaPopupVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: MediaPopup {
                 screen: modelData
             }
@@ -344,8 +377,21 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.captureHubOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.captureHubOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: CaptureHub {
+                screen: modelData
+            }
+        }
+    }
+
+    // Post-Capture Liquid Glass Preview Toast (lazy-loaded: 0 MB idle; Copy / Edit in Satty / Delete)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.lastCapturePath.length > 0 && (ShellState.lastCaptureScreen === "" || ShellState.lastCaptureScreen === modelData.name)
+            sourceComponent: CapturePreviewToast {
                 screen: modelData
             }
         }
@@ -357,7 +403,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.notesOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.notesOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: QuickNotes {
                 screen: modelData
             }
@@ -370,7 +416,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.welcomeOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.welcomeOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: WelcomeWizard {
                 screen: modelData
             }
@@ -401,7 +447,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.altTabOpen && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.altTabOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: AltTabSwitcher {
                 screen: modelData
             }
@@ -414,7 +460,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.sysMonVisible && (ShellState.activeScreen === "" || ShellState.activeScreen === modelData.name)
+            active: ShellState.sysMonVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: SystemMonitorPopup {
                 screen: modelData
             }

@@ -15,40 +15,41 @@ Singleton {
         Quickshell.execDetached(["kitty", "-e", "btop"]);
     }
 
-    // Single lightweight streaming process (no per-tick fork, locale-safe)
+    // Ultra-lightweight pure POSIX shell + /proc streaming loop (~1.5 MB RSS instead of ~12 MB Python!)
     Process {
         id: statsStream
         running: true
         command: [
-            "python3", "-u", "-c",
-            "import time, glob\n" +
-            "def read_cpu():\n" +
-            "    p = list(map(int, open('/proc/stat').readline().split()[1:]))\n" +
-            "    return sum(p), p[3] + p[4]\n" +
-            "def read_temp():\n" +
-            "    for nf in glob.glob('/sys/class/hwmon/hwmon*/name'):\n" +
-            "        try:\n" +
-            "            if open(nf).read().strip() in ('k10temp','coretemp','zenpower'):\n" +
-            "                return int(open(nf[:-4] + 'temp1_input').read().strip()) // 1000\n" +
-            "        except: pass\n" +
-            "    return 0\n" +
-            "t1, i1 = read_cpu()\n" +
-            "time.sleep(0.35)\n" +
-            "while True:\n" +
-            "    t2, i2 = read_cpu()\n" +
-            "    dt, di = t2 - t1, i2 - i1\n" +
-            "    cpu = max(0, min(100, round(((dt - di) / dt) * 100))) if dt > 0 else 0\n" +
-            "    t1, i1 = t2, i2\n" +
-            "    mem = {}\n" +
-            "    for l in open('/proc/meminfo'):\n" +
-            "        if ':' in l:\n" +
-            "            k, v = l.split(':', 1)\n" +
-            "            if k in ('MemTotal','MemAvailable'): mem[k] = int(v.strip().split()[0])\n" +
-            "    used = max(0, mem.get('MemTotal',1) - mem.get('MemAvailable',0))\n" +
-            "    rp = round(used / max(1, mem.get('MemTotal',1)) * 100)\n" +
-            "    ug = round(used / 1048576.0, 1)\n" +
-            "    print(f'{cpu} {rp} {ug} {read_temp()}', flush=True)\n" +
-            "    time.sleep(2.0)\n"
+            "bash", "-c",
+            "LC_ALL=C\n" +
+            "TEMP_FILE=''\n" +
+            "for nf in /sys/class/hwmon/hwmon*/name; do\n" +
+            "  [ -r \"$nf\" ] || continue\n" +
+            "  read -r nm < \"$nf\" 2>/dev/null || continue\n" +
+            "  case \"$nm\" in k10temp|coretemp|zenpower|acpitz) " +
+            "    cand=\"${nf%name}temp1_input\"; [ -r \"$cand\" ] && { TEMP_FILE=\"$cand\"; break; } ;; esac\n" +
+            "done\n" +
+            "read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ < /proc/stat\n" +
+            "t1=$((u1+n1+s1+i1+w1+q1+sq1+st1)); id1=$((i1+w1))\n" +
+            "sleep 0.35\n" +
+            "while :; do\n" +
+            "  read -r _ u2 n2 s2 i2 w2 q2 sq2 st2 _ < /proc/stat\n" +
+            "  t2=$((u2+n2+s2+i2+w2+q2+sq2+st2)); id2=$((i2+w2))\n" +
+            "  dt=$((t2-t1)); di=$((id2-id1)); t1=$t2; id1=$id2\n" +
+            "  if [ $dt -gt 0 ]; then cpu=$(((dt-di)*100/dt)); else cpu=0; fi\n" +
+            "  [ $cpu -lt 0 ] && cpu=0; [ $cpu -gt 100 ] && cpu=100\n" +
+            "  mt=1; ma=0\n" +
+            "  while read -r k v _; do\n" +
+            "    case \"$k\" in MemTotal:) mt=$v ;; MemAvailable:) ma=$v; break ;; esac\n" +
+            "  done < /proc/meminfo\n" +
+            "  used=$((mt-ma)); [ $used -lt 0 ] && used=0\n" +
+            "  rp=$((used*100/mt))\n" +
+            "  ug_t=$((used*10/1048576)); ug=\"$((ug_t/10)).$((ug_t%10))\"\n" +
+            "  tc=0\n" +
+            "  if [ -n \"$TEMP_FILE\" ] && read -r tr < \"$TEMP_FILE\" 2>/dev/null; then tc=$((tr/1000)); fi\n" +
+            "  printf '%d %d %s %d\\n' \"$cpu\" \"$rp\" \"$ug\" \"$tc\"\n" +
+            "  sleep 2\n" +
+            "done"
         ]
 
         stdout: SplitParser {

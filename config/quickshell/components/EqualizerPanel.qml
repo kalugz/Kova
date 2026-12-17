@@ -2,12 +2,32 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Serpantinum-inspired 10-Band PipeWire Equalizer with smooth spline curve, vertical capsule faders & 2x4 presets
+// Vitrum 10-Band PipeWire Equalizer Studio
+// Features smooth Catmull-Rom spline curve, vertical capsule faders with lazy GLSL lens droplets,
+// per-device auto-profiles, JSON import/export, and 3-mode Liquid Glass / Frosted / Solid framing.
 ColumnLayout {
     id: eqRoot
 
     property bool compact: false
     spacing: compact ? 8 : 10
+
+    readonly property bool isSolid:  ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color cardBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
+            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
+    readonly property color cardBorder: isSolid
+        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
+        : (isLiquid
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
+    readonly property color subPillBg: isSolid
+        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.90)
+        : (isLiquid
+            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.15 : 0.24)
+            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.36 : 0.46))
 
     readonly property var freqLabels: ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
     readonly property var presets: [
@@ -21,60 +41,115 @@ ColumnLayout {
         { name: "Gaming",     vals: [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1] }
     ]
 
-    // Header: Power Toggle + Active Preset + Reset Flat
+    // Header: Tactile Power Toggle + Active Preset Chip + Reset Flat
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: 7
 
-        GlassPill {
+        Rectangle {
             Layout.fillWidth: true
-            implicitHeight: eqRoot.compact ? 38 : 44
-            cornerRadius: 15
-            interactive: true
-            active: ShellState.eqEnabled
+            implicitHeight: eqRoot.compact ? 42 : 46
+            radius: 15
+            color: ShellState.eqEnabled
+                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, eqRoot.isSolid ? 0.90 : (eqRoot.isLiquid ? 0.44 : 0.66))
+                : (eqPwrM.containsMouse
+                    ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, eqRoot.isLiquid ? 0.24 : 0.50)
+                    : eqRoot.cardBg)
+            border.width: 1
+            border.color: ShellState.eqEnabled
+                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.62)
+                : eqRoot.cardBorder
+            Behavior on color { ColorAnimation { duration: ShellState.animMs(160) } }
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 8
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 9
 
-                Text {
-                    text: "󰺢"
-                    font.family: Theme.fontIcon
-                    font.pixelSize: 16
-                    color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                Rectangle {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    radius: 9
+                    color: ShellState.eqEnabled
+                        ? Theme.primary
+                        : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.16)
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰺢"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 15
+                        color: ShellState.eqEnabled ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                    }
                 }
-                Text {
-                    text: eqRoot.compact ? "Equalizer" : I18n.t("eqTitle")
-                    font.family: Theme.fontUi
-                    font.pixelSize: eqRoot.compact ? 12 : 13
-                    font.weight: Font.DemiBold
-                    color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
+
+                ColumnLayout {
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
+                    spacing: 0
+                    Text {
+                        text: eqRoot.compact ? "Equalizer" : I18n.t("eqTitle")
+                        font.family: Theme.fontUi
+                        font.pixelSize: eqRoot.compact ? 12 : 13
+                        font.weight: Font.DemiBold
+                        color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: ShellState.eqEnabled ? ShellState.eqPreset : "Bypass"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        color: ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                        opacity: 0.80
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
                 }
-                Text {
-                    text: ShellState.eqEnabled ? ("ON • " + ShellState.eqPreset) : "OFF"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 10
-                    font.bold: true
-                    color: ShellState.eqEnabled ? Theme.primary : Theme.outline
+
+                // Spring pill switch matching VitrumToggle
+                Rectangle {
+                    id: eqTrack
+                    implicitWidth: 40
+                    implicitHeight: 22
+                    radius: 11
+                    color: ShellState.eqEnabled
+                        ? Theme.primary
+                        : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.30)
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(170) } }
+
+                    Rectangle {
+                        width: eqPwrM.pressed ? 20 : 16
+                        height: 16
+                        radius: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: ShellState.eqEnabled ? (eqTrack.width - width - 3) : 3
+                        color: ShellState.eqEnabled ? Theme.fgPrimary : "#ffffff"
+                        Behavior on x { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+                        Behavior on width { NumberAnimation { duration: ShellState.animMs(110) } }
+                    }
                 }
             }
 
             MouseArea {
+                id: eqPwrM
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: ShellState.toggleEq()
             }
         }
 
-        GlassPill {
+        Rectangle {
             implicitWidth: flatLbl.implicitWidth + 22
-            implicitHeight: eqRoot.compact ? 38 : 44
-            cornerRadius: 15
-            interactive: true
+            implicitHeight: eqRoot.compact ? 42 : 46
+            radius: 15
+            scale: flatM.pressed ? 0.95 : 1.0
+            Behavior on scale { NumberAnimation { duration: 110 } }
+            color: flatM.containsMouse
+                ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, eqRoot.isLiquid ? 0.24 : 0.50)
+                : eqRoot.cardBg
+            border.width: 1
+            border.color: eqRoot.cardBorder
 
             Text {
                 id: flatLbl
@@ -82,27 +157,165 @@ ColumnLayout {
                 text: "󰑐 " + (eqRoot.compact ? "Reset" : I18n.t("eqResetFlat"))
                 font.family: Theme.fontUi
                 font.pixelSize: 11
+                font.weight: Font.Medium
                 color: Theme.fgSurface
             }
 
             MouseArea {
+                id: flatM
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: ShellState.applyEqPreset("Flat", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
             }
         }
     }
 
-    // 10-Band Spline Curve + Vertical Capsule Faders Card
+    // Hardware Device Auto-Profile Bar + JSON Export/Import
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: eqRoot.compact ? 32 : 34
+            radius: 13
+            color: ShellState.eqAutoProfile
+                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, eqRoot.isSolid ? 0.84 : (eqRoot.isLiquid ? 0.36 : 0.54))
+                : eqRoot.subPillBg
+            border.width: 1
+            border.color: ShellState.eqAutoProfile
+                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.52)
+                : eqRoot.cardBorder
+            Behavior on color { ColorAnimation { duration: 150 } }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 6
+
+                Text {
+                    text: AudioService.hardwareSinkIcon
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 13
+                    color: ShellState.eqAutoProfile ? Theme.fgPrimaryContainer : Theme.primary
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: AudioService.nodeLabel(AudioService.activeHardwareSink, I18n.t("outputFallback"))
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: ShellState.eqAutoProfile ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    elide: Text.ElideRight
+                }
+                Text {
+                    text: I18n.t("eqAutoProfile") + (ShellState.eqAutoProfile ? " • ON" : " • OFF")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 9
+                    font.bold: true
+                    color: ShellState.eqAutoProfile ? Theme.primary : Theme.outline
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.toggleEqAutoProfile()
+            }
+        }
+
+        // Export JSON
+        Rectangle {
+            implicitWidth: eqRoot.compact ? 32 : (expLbl.implicitWidth + 18)
+            implicitHeight: eqRoot.compact ? 32 : 34
+            radius: 13
+            color: expM.containsMouse
+                ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, eqRoot.isLiquid ? 0.26 : 0.52)
+                : eqRoot.subPillBg
+            border.width: 1
+            border.color: eqRoot.cardBorder
+
+            Text {
+                id: expLbl
+                anchors.centerIn: parent
+                text: eqRoot.compact ? "󰈇" : ("󰈇 " + I18n.t("eqExportJson"))
+                font.family: eqRoot.compact ? Theme.fontIcon : Theme.fontUi
+                font.pixelSize: eqRoot.compact ? 14 : 10
+                color: Theme.fgSurface
+            }
+
+            MouseArea { id: expM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.exportEqJson() }
+        }
+
+        // Import JSON
+        Rectangle {
+            implicitWidth: eqRoot.compact ? 32 : (impLbl.implicitWidth + 18)
+            implicitHeight: eqRoot.compact ? 32 : 34
+            radius: 13
+            color: impM.containsMouse
+                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+                : eqRoot.subPillBg
+            border.width: 1
+            border.color: impM.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.50) : eqRoot.cardBorder
+
+            Text {
+                id: impLbl
+                anchors.centerIn: parent
+                text: eqRoot.compact ? "󰋺" : ("󰋺 " + I18n.t("eqImportJson"))
+                font.family: eqRoot.compact ? Theme.fontIcon : Theme.fontUi
+                font.pixelSize: eqRoot.compact ? 14 : 10
+                color: Theme.primary
+            }
+
+            MouseArea { id: impM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.importEqFromClipboard() }
+        }
+    }
+
+    // Inline feedback toast for JSON Export/Import or Auto-Profile switch
+    Rectangle {
+        visible: ShellState.eqStatusMessage.length > 0
+        Layout.fillWidth: true
+        implicitHeight: 26
+        radius: 12
+        color: ShellState.eqStatusError
+            ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22)
+            : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.45)
+        border.width: 1
+        border.color: ShellState.eqStatusError ? Theme.errorColor : Theme.primary
+
+        Text {
+            anchors.centerIn: parent
+            text: ShellState.eqStatusMessage
+            font.family: Theme.fontUi
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            color: ShellState.eqStatusError ? Theme.errorColor : Theme.fgPrimaryContainer
+            elide: Text.ElideRight
+        }
+    }
+
+    // 10-Band Spline Curve + Vertical Capsule Faders Bento Card
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: eqRoot.compact ? 192 : 216
+        implicitHeight: eqRoot.compact ? 194 : 220
         radius: 20
-        color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.36)
+        color: eqRoot.cardBg
         border.width: 1
         border.color: ShellState.eqEnabled
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
+            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.52)
+            : eqRoot.cardBorder
+
+        Rectangle {
+            visible: eqRoot.isLiquid
+            anchors.fill: parent
+            radius: 20
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.24) }
+                GradientStop { position: 0.32; color: "transparent" }
+            }
+        }
 
         // Smooth spline curve canvas behind sliders
         Canvas {
@@ -147,8 +360,8 @@ ColumnLayout {
                     ctx.lineTo(width, gy);
                     ctx.lineWidth = (g === 2) ? 1.1 : 0.6;
                     ctx.strokeStyle = (g === 2)
-                        ? Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.32)
-                        : Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.12);
+                        ? Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.34)
+                        : Qt.rgba(colMuted.r, colMuted.g, colMuted.b, 0.13);
                     ctx.stroke();
                 }
 
@@ -199,8 +412,8 @@ ColumnLayout {
                 ctx.closePath();
 
                 const fillGrad = ctx.createLinearGradient(0, 0, width, 0);
-                fillGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.20 * alphaMul));
-                fillGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.20 * alphaMul));
+                fillGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.22 * alphaMul));
+                fillGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.22 * alphaMul));
                 ctx.fillStyle = fillGrad;
                 ctx.fill();
 
@@ -208,15 +421,15 @@ ColumnLayout {
                 ctx.beginPath();
                 traceCurve();
                 const strokeGrad = ctx.createLinearGradient(0, 0, width, 0);
-                strokeGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.90 * alphaMul));
-                strokeGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.90 * alphaMul));
-                ctx.lineWidth = 2.2;
+                strokeGrad.addColorStop(0.0, Qt.rgba(colPrim.r, colPrim.g, colPrim.b, 0.94 * alphaMul));
+                strokeGrad.addColorStop(1.0, Qt.rgba(colTert.r, colTert.g, colTert.b, 0.94 * alphaMul));
+                ctx.lineWidth = 2.4;
                 ctx.strokeStyle = strokeGrad;
                 ctx.stroke();
             }
         }
 
-        // Left dB axis labels (shown in full mode)
+        // Left dB axis labels (shown in full Settings mode)
         ColumnLayout {
             visible: !eqRoot.compact
             anchors.left: parent.left
@@ -281,10 +494,10 @@ ColumnLayout {
                             width: 6
                             height: trackArea.usableH
                             radius: 3
-                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.55 : 0.35)
+                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.50 : 0.30)
                         }
 
-                        // Filled bottom-to-thumb accent capsule (Serpantinum style!)
+                        // Filled bottom-to-thumb accent capsule
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: trackArea.thumbCenterY
@@ -295,10 +508,10 @@ ColumnLayout {
                                 GradientStop { position: 0.0; color: bandCol.index < 5 ? Theme.primary : Theme.tertiary }
                                 GradientStop { position: 1.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85) }
                             }
-                            opacity: ShellState.eqEnabled ? 0.92 : 0.42
+                            opacity: ShellState.eqEnabled ? 0.94 : 0.42
                         }
 
-                        // Precision crystal fader thumb (clean circle at rest, real GLSL glass lens while dragging!)
+                        // Precision crystal fader thumb (lazy GLSL droplet only while dragging in Glass modes!)
                         Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: trackArea.thumbCenterY - height / 2
@@ -309,34 +522,33 @@ ColumnLayout {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: width / 2
-                                opacity: bandDrag.pressed ? 0.0 : 1.0
+                                opacity: (!eqRoot.isSolid && bandDrag.pressed) ? 0.0 : 1.0
                                 color: ShellState.eqEnabled ? "#ffffff" : Theme.fgSurfaceVariant
                                 border.width: 2
                                 border.color: bandCol.index < 5 ? Theme.primary : Theme.tertiary
                                 Behavior on opacity { NumberAnimation { duration: 110 } }
                             }
 
-                            ShaderEffect {
+                            Loader {
                                 anchors.fill: parent
-                                visible: opacity > 0.01 && width > 2
-                                opacity: bandDrag.pressed ? 1.0 : 0.0
-                                Behavior on opacity { NumberAnimation { duration: 110 } }
-
-                                property color uFillColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.30)
-                                property color uAccentColor: Qt.rgba(bandCol.index < 5 ? Theme.primary.r : Theme.tertiary.r, bandCol.index < 5 ? Theme.primary.g : Theme.tertiary.g, bandCol.index < 5 ? Theme.primary.b : Theme.tertiary.b, 0.55)
-                                property color uTertiaryColor: Theme.tertiary
-                                property vector4d uRadii: Qt.vector4d(width / 2, width / 2, width / 2, width / 2)
-                                property vector2d uSize: Qt.vector2d(width, height)
-                                property vector2d uMouse: Qt.vector2d(width * 0.3, height * 0.3)
-                                property vector2d uRipplePos: Qt.vector2d(width * 0.5, height * 0.5)
-                                property real uLiquid: 1.0
-                                property real uRim: 1.45
-                                property real uHover: 0.5
-                                property real uRippleProgress: 0.0
-                                property real uIsDark: Theme.isDark ? 1.0 : 0.0
-                                property real uFlat: 0.0
-
-                                fragmentShader: Qt.resolvedUrl("../shaders/vitrum_glass.frag.qsb")
+                                active: !eqRoot.isSolid && bandDrag.pressed && width > 2 && height > 2
+                                sourceComponent: ShaderEffect {
+                                    anchors.fill: parent
+                                    property color uFillColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.30)
+                                    property color uAccentColor: Qt.rgba(bandCol.index < 5 ? Theme.primary.r : Theme.tertiary.r, bandCol.index < 5 ? Theme.primary.g : Theme.tertiary.g, bandCol.index < 5 ? Theme.primary.b : Theme.tertiary.b, 0.55)
+                                    property color uTertiaryColor: Theme.tertiary
+                                    property vector4d uRadii: Qt.vector4d(width / 2, width / 2, width / 2, width / 2)
+                                    property vector2d uSize: Qt.vector2d(width, height)
+                                    property vector2d uMouse: Qt.vector2d(width * 0.3, height * 0.3)
+                                    property vector2d uRipplePos: Qt.vector2d(width * 0.5, height * 0.5)
+                                    property real uLiquid: 1.0
+                                    property real uRim: 1.45
+                                    property real uHover: 0.5
+                                    property real uRippleProgress: 0.0
+                                    property real uIsDark: Theme.isDark ? 1.0 : 0.0
+                                    property real uFlat: 0.0
+                                    fragmentShader: Qt.resolvedUrl("../shaders/vitrum_glass.frag.qsb")
+                                }
                             }
                         }
 
@@ -374,7 +586,7 @@ ColumnLayout {
         }
     }
 
-    // 2x4 Preset Grid (Serpantinum layout!)
+    // 2x4 Preset Grid
     GridLayout {
         Layout.fillWidth: true
         columns: 4
@@ -384,27 +596,104 @@ ColumnLayout {
         Repeater {
             model: eqRoot.presets
 
-            GlassPill {
+            Rectangle {
+                id: prBtn
                 required property var modelData
+                readonly property bool isActive: ShellState.eqPreset === modelData.name
+
                 Layout.fillWidth: true
-                implicitHeight: eqRoot.compact ? 28 : 32
-                cornerRadius: 14
-                interactive: true
-                active: ShellState.eqPreset === modelData.name
+                implicitHeight: eqRoot.compact ? 30 : 34
+                radius: 13
+                scale: prM.pressed ? 0.95 : 1.0
+                Behavior on scale { NumberAnimation { duration: 110 } }
+                color: isActive
+                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, eqRoot.isSolid ? 0.92 : (eqRoot.isLiquid ? 0.52 : 0.76))
+                    : (prM.containsMouse
+                        ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, eqRoot.isLiquid ? 0.24 : 0.50)
+                        : eqRoot.cardBg)
+                border.width: 1
+                border.color: isActive
+                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
+                    : eqRoot.cardBorder
+                Behavior on color { ColorAnimation { duration: 140 } }
 
                 Text {
                     anchors.centerIn: parent
-                    text: parent.modelData.name
+                    text: prBtn.modelData.name
                     font.family: Theme.fontUi
                     font.pixelSize: 11
-                    font.weight: parent.active ? Font.DemiBold : Font.Normal
-                    color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    font.weight: prBtn.isActive ? Font.DemiBold : Font.Medium
+                    color: prBtn.isActive ? Theme.fgPrimaryContainer : Theme.fgSurface
+                }
+
+                MouseArea {
+                    id: prM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.applyEqPreset(prBtn.modelData.name, prBtn.modelData.vals)
+                }
+            }
+        }
+    }
+
+    // Custom / Imported JSON Presets row
+    Flow {
+        visible: ShellState.eqCustomPresets.length > 0
+        Layout.fillWidth: true
+        spacing: 6
+
+        Repeater {
+            model: ShellState.eqCustomPresets
+
+            Rectangle {
+                id: custPill
+                required property var modelData
+                readonly property bool isActive: ShellState.eqPreset === modelData.name
+                implicitWidth: custRow.implicitWidth + 18
+                implicitHeight: 28
+                radius: 13
+                color: isActive
+                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, eqRoot.isLiquid ? 0.52 : 0.76)
+                    : eqRoot.cardBg
+                border.width: 1
+                border.color: isActive ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65) : eqRoot.cardBorder
+
+                RowLayout {
+                    id: custRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        text: "󰎈 " + custPill.modelData.name
+                        font.family: Theme.fontUi
+                        font.pixelSize: 10
+                        font.weight: custPill.isActive ? Font.DemiBold : Font.Medium
+                        color: custPill.isActive ? Theme.fgPrimaryContainer : Theme.fgSurface
+                    }
+
+                    Text {
+                        text: "×"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: Theme.errorColor
+                        opacity: 0.78
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.removeCustomEqPreset(custPill.modelData.name)
+                        }
+                    }
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    z: -1
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.applyEqPreset(parent.modelData.name, parent.modelData.vals)
+                    onClicked: ShellState.applyEqPreset(custPill.modelData.name, custPill.modelData.vals)
                 }
             }
         }
@@ -416,6 +705,6 @@ ColumnLayout {
         font.family: Theme.fontMono
         font.pixelSize: 10
         color: Theme.fgSurfaceVariant
-        opacity: 0.8
+        opacity: 0.80
     }
 }

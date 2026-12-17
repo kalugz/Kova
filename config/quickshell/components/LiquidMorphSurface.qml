@@ -24,14 +24,17 @@ Rectangle {
     property real screenX: 0
     property real screenY: 0
 
-    readonly property bool isLiquid: ShellState.glassMode !== "frosted"
+    readonly property bool isSolid: ShellState.glassMode === "solid"
+    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
     readonly property bool useRefract: ShellState.glassMode === "prism"
         && backdrop !== null
         && backdrop.ready
 
-    readonly property real fillAlpha: isLiquid
-        ? (Theme.isDark ? Math.max(0.32, ShellState.glassTint + 0.12) : Math.max(0.38, ShellState.glassTint + 0.16))
-        : (Theme.isDark ? Math.max(0.35, ShellState.glassTint + 0.14) : Math.max(0.45, ShellState.glassTint + 0.20))
+    readonly property real fillAlpha: isSolid
+        ? 0.98
+        : (isLiquid
+            ? (Theme.isDark ? Math.max(0.32, ShellState.glassTint + 0.12) : Math.max(0.38, ShellState.glassTint + 0.16))
+            : (Theme.isDark ? Math.max(0.35, ShellState.glassTint + 0.14) : Math.max(0.45, ShellState.glassTint + 0.20)))
 
     // Reactive monitor-local position (tracks spring-morphing center/right anchors smoothly!)
     readonly property point resolvedScreenPos: {
@@ -56,8 +59,9 @@ Rectangle {
     height: expanded ? targetHeight : startHeight
     radius: expanded ? targetRadius : startRadius
     clip: true
-    color: "transparent"
-    border.width: 0
+    color: isSolid ? resolvedFill : "transparent"
+    border.width: isSolid ? 1 : 0
+    border.color: Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, Theme.isDark ? 0.55 : 0.78)
 
     Behavior on width {
         NumberAnimation {
@@ -87,7 +91,7 @@ Rectangle {
 
     readonly property color refractTint: {
         const c = Theme.isDark ? Theme.surfaceContainer : Qt.rgba(1, 1, 1, 1);
-        const alpha = Math.max(0.08, Math.min(0.68, ShellState.glassTint + (Theme.isDark ? 0.06 : 0.12)));
+        const alpha = Math.max(0.06, Math.min(0.62, ShellState.glassTint + (Theme.isDark ? -0.02 : 0.04)));
         return Qt.rgba(c.r, c.g, c.b, alpha);
     }
 
@@ -123,12 +127,12 @@ Rectangle {
         property vector2d uMouse: Qt.vector2d(root.sharedMousePos.x, root.sharedMousePos.y)
         property vector2d uRipplePos: Qt.vector2d(width * 0.5, height * 0.5)
         property real uPad: 0.0
-        property real uBezel: Math.min(Math.min(width, height) * 0.38, Math.max(10, ShellState.bulb * 1.15))
-        property real uThickness: Math.max(0, ShellState.refraction) * 1.45
-        property real uDispersion: ShellState.glassDispersion * 0.22
-        property real uBlurPx: Math.max(1.0, ShellState.blurSize * 1.05)
-        property real uMagnify: Math.min(0.06, Math.max(0.0, ShellState.refraction * 0.0026))
-        property real uRim: ShellState.glassRim * (Theme.isDark ? 0.94 : 1.00)
+        property real uBezel: Math.min(Math.min(width, height) * 0.40, Math.max(14, ShellState.bulb * 1.32))
+        property real uThickness: Math.max(0, ShellState.refraction) * 1.68
+        property real uDispersion: ShellState.glassDispersion * 0.26
+        property real uBlurPx: Math.max(0.65, ShellState.blurSize * 0.78)
+        property real uMagnify: Math.min(0.07, Math.max(0.0, ShellState.refraction * 0.0030))
+        property real uRim: ShellState.glassRim * (Theme.isDark ? 1.12 : 1.16)
         property real uVibrancy: ShellState.glassVibrancy
         property real uCornerRim: ShellState.glassCornerRim ? 1.0 : 0.0
         property real uHover: root.hoverProgress * 0.65
@@ -140,12 +144,12 @@ Rectangle {
         fragmentShader: Qt.resolvedUrl("../shaders/vitrum_refract.frag.qsb")
     }
 
-    // 2. FALLBACK FRESNEL SHADER (Silk Frosted / Optical Lens / before backdrop bake completes)
+    // 2. FALLBACK FRESNEL SHADER (disabled in Solid / No Blur mode — 0 GPU shader cost!)
     ShaderEffect {
         id: morphShader
         anchors.fill: parent
         z: -1
-        visible: !root.useRefract && root.width > 1 && root.height > 1
+        visible: !root.isSolid && !root.useRefract && root.width > 1 && root.height > 1
 
         property color uFillColor: root.resolvedFill
         property color uAccentColor: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.0)

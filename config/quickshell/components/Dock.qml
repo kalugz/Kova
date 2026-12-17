@@ -33,13 +33,13 @@ PanelWindow {
     readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - dockWin.width) / 2)
     readonly property real winScreenY: (screen ? screen.height : 1080) - dockMarginBottom - dockWin.height
 
-    // Cropped bottom-edge live backdrop (Wallpaper + overlapping active-workspace windows ONLY while dock is shown)
+    // Cropped bottom-edge live backdrop (0% idle GPU on empty desktop; streams live window refraction when overlapped!)
     VitrumBackdrop {
         id: dockBackdrop
         screen: dockWin.screen
         active: dockWin.dockShown
         captureWindows: true
-        refreshMs: 360
+        liveStreaming: true
         regionX: 0
         regionY: Math.max(0, (dockWin.screen ? dockWin.screen.height : 1080) - dockWin.dockMarginBottom - dockWin.iconBox - 130)
         regionW: dockWin.screen ? dockWin.screen.width : 1920

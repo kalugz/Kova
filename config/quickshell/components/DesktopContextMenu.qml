@@ -57,7 +57,7 @@ PanelWindow {
         { id: "capture",   icon: "󰄀", label: I18n.t("ctxCapture"),   hint: "Print",   danger: false },
         { id: "notes",     icon: "󰠮", label: I18n.t("ctxNotes"),     hint: "Super+G", danger: false },
         { id: "sep1" },
-        { id: "glass",     icon: ShellState.glassMode === "frosted" ? "󰂵" : "󰖨", label: ShellState.glassMode === "frosted" ? I18n.t("glassPrism") : I18n.t("glassSilk"), hint: "Super+F2", danger: false },
+        { id: "glass",     icon: ShellState.glassMode === "solid" ? "󰆢" : (ShellState.glassMode === "frosted" ? "󰂵" : "󰖨"), label: ShellState.glassMode === "solid" ? I18n.t("glassPrism") : (ShellState.glassMode === "frosted" ? I18n.t("glassSolid") : I18n.t("glassSilk")), hint: "Super+F2", danger: false },
         { id: "theme",     icon: ShellState.mode === "dark" ? "󰖨" : "󰖔", label: ShellState.mode === "dark" ? I18n.t("lightMode") : I18n.t("darkMode"), hint: "Super+Shift+T", danger: false },
         { id: "settings",  icon: "󰒓", label: I18n.t("settingsTitle"), hint: "Super+,", danger: false },
         { id: "about",     icon: "󰋼", label: I18n.t("aboutTitle"),    hint: "Super+I", danger: false },
@@ -70,7 +70,7 @@ PanelWindow {
         switch (actionId) {
             case "wallpaper": ShellState.toggleWallpaperPicker(); break;
             case "widgets":
-                if (!ShellState.wClock && !ShellState.wWeather && !ShellState.wStats && !ShellState.wMedia && !ShellState.wCalendar) {
+                if (!ShellState.wClock && !ShellState.wWeather && !ShellState.wStats && !ShellState.wMedia && !ShellState.wCalendar && !ShellState.wFocus && !ShellState.wNotes && !ShellState.wQuickLaunch) {
                     ShellState.setSetting("showDesktopWidgets", true);
                     ShellState.setSetting("wClock", true);
                     ShellState.setSetting("wWeather", true);
