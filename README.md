@@ -123,9 +123,9 @@ https://github.com/user-attachments/assets/f155d662-f362-411c-b06c-55cc94222a2f
 | **EndeavourOS / Garuda / Manjaro / Artix** | ✅ Tested | Automatic (`pacman` + `paru`/`yay`) |
 | **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
 | **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages via `apt` + dependency audit |
-| **Void Linux** | Supported | Base packages via `xbps-install` + audit |
 | **NixOS / Gentoo / Fedora Atomic** | Supported | Declarative packages + `./install.sh --skip-deps` |
-| **Fedora** | Experimental | Base packages via `dnf` + audit |
+| **Fedora** | ⁉️ Experimental | Base packages via `dnf` + audit |
+| **Void Linux** | ⁉️ Experimental | Base packages via `xbps-install` + audit |
 
 ### Install
 
