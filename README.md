@@ -14,7 +14,7 @@
 
 <br />
 
-https://github.com/user-attachments/assets/f155d662-f362-411c-b06c-55cc94222a2f)
+https://github.com/user-attachments/assets/f155d662-f362-411c-b06c-55cc94222a2f
 <sub>If Vitrum looks good on your setup, consider leaving a ⭐ so others can find it.</sub>
 
 </div>
