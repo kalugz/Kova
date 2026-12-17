@@ -24,25 +24,64 @@ https://github.com/user-attachments/assets/f155d662-f362-411c-b06c-55cc94222a2f
 
 ## Gallery
 
-| Control Center (Liquid Glass) | Control Center (Frosted Blur) |
-| :---: | :---: |
-| ![Control Center Liquid Glass](screenshots/desktop7.png) | ![Control Center Frosted Blur](screenshots/desktop2.png) |
-
-| Mission Control Overview | 3D Wallpaper Carousel & Wallhaven |
-| :---: | :---: |
-| ![Workspace Overview](screenshots/desktop11.png) | ![3D Wallpaper Carousel](screenshots/desktop8.png) |
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>Control Center (Liquid Glass)</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop7.png?v=330" width="100%" alt="Control Center Liquid Glass" />
+    </td>
+    <td width="50%" align="center">
+      <b>Control Center (Frosted Blur)</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop2.png?v=330" width="100%" alt="Control Center Frosted Blur" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Mission Control Overview</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop11.png?v=330" width="100%" alt="Workspace Overview" />
+    </td>
+    <td width="50%" align="center">
+      <b>3D Wallpaper Carousel &amp; Wallhaven</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop8.png?v=330" width="100%" alt="3D Wallpaper Carousel" />
+    </td>
+  </tr>
+</table>
 
 <details>
 <summary><b>More Screenshots (Welcome Wizard, Settings, Dynamic Island, Launcher, Dock)</b></summary>
-
-| Welcome Wizard | 10-Tab Vitrum Settings |
-| :---: | :---: |
-| ![Welcome Wizard](screenshots/desktop10.png) | ![Vitrum Settings](screenshots/desktop9.png) |
-| **Dynamic Island — Media & Cava** | **Dynamic Island — Calendar & Weather** |
-| ![Dynamic Island Media](screenshots/desktop4.png) | ![Calendar & Weather](screenshots/desktop5.png) |
-| **Connected App Launcher** | **Live Karaoke Bar & Glass Dock** |
-| ![App Launcher](screenshots/desktop3.png) | ![Clean Desktop & Karaoke Bar](screenshots/desktop.png) |
-
+<br />
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>Welcome Wizard</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop10.png?v=330" width="100%" alt="Welcome Wizard" />
+    </td>
+    <td width="50%" align="center">
+      <b>10-Tab Vitrum Settings</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop9.png?v=330" width="100%" alt="Vitrum Settings" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Dynamic Island — Media &amp; Cava</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop4.png?v=330" width="100%" alt="Dynamic Island Media" />
+    </td>
+    <td width="50%" align="center">
+      <b>Dynamic Island — Calendar &amp; Weather</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop5.png?v=330" width="100%" alt="Calendar and Weather" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Connected App Launcher</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop3.png?v=330" width="100%" alt="App Launcher" />
+    </td>
+    <td width="50%" align="center">
+      <b>Live Karaoke Bar &amp; Glass Dock</b><br /><br />
+      <img src="https://raw.githubusercontent.com/kalugz/Vitrum/main/screenshots/desktop.png?v=330" width="100%" alt="Clean Desktop and Karaoke Bar" />
+    </td>
+  </tr>
+</table>
 </details>
 
 ---
