@@ -1,350 +1,294 @@
 #!/usr/bin/env bash
-# Vitrum Multi-Distro Installer (Hyprland 0.57+ Lua + Quickshell + Matugen v4)
-# Supports: Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Artix, Fedora, Nobara,
-#           openSUSE Tumbleweed/Slowroll, Debian, Ubuntu, Pop!_OS, Mint, Void,
-#           NixOS, Gentoo, Bazzite/Silverblue (--configs-only).
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKUP_DIR="$HOME/.config-backup-$(date +%Y%m%d-%H%M%S)"
-CONFIGS_ONLY=0
-DEVICE_TYPE=""
+# Vitrum Symlink Installer with Timestamped Backups & Idempotent State Tracking
 
-for arg in "$@"; do
-    case "$arg" in
-        --configs-only|--skip-deps|-c) CONFIGS_ONLY=1 ;;
-        --desktop|--pc)                DEVICE_TYPE="desktop" ;;
-        --laptop)                      DEVICE_TYPE="laptop" ;;
-        --help|-h)
-            cat <<'EOF'
-Vitrum Multi-Distro Installer
-Usage: ./install.sh [options]
-  --desktop, --pc               Configure for Desktop PC (hides battery/brightness/power-profile UI)
-  --laptop                      Configure for Laptop (installs brightnessctl & power-profiles-daemon)
-  --configs-only, --skip-deps   Skip package installation and only deploy configs/scripts
-  --help, -h                    Show this help
+# --- Configuration ---
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR_CANON="$(readlink -f "$REPO_DIR")"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+BIN_DIR="$HOME/.local/bin"
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/vitrum"
+STATE_FILE="$STATE_DIR/install.state"
+BACKUP_ROOT="$STATE_DIR/backups"
+TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
+BACKUP_DIR="$BACKUP_ROOT/backup-$TIMESTAMP"
+
+HYPR_CONF="$CONFIG_DIR/hypr/hyprland.conf"
+HYPR_MARKER="# vitrum-managed"
+HYPR_SOURCE_LINE="source = $CONFIG_DIR/hypr/vitrum.conf $HYPR_MARKER"
+
+# Format: "repo_relative_path|target_path"
+# Matches the exact Vitrum repository layout
+LINKS=(
+    "config/hypr|$CONFIG_DIR/hypr"
+    "config/quickshell|$CONFIG_DIR/quickshell"
+    "config/matugen|$CONFIG_DIR/matugen"
+    "config/kitty|$CONFIG_DIR/kitty"
+    "config/nvim|$CONFIG_DIR/nvim"
+    "config/fastfetch|$CONFIG_DIR/fastfetch"
+    "config/btop|$CONFIG_DIR/btop"
+    "config/qt6ct|$CONFIG_DIR/qt6ct"
+    "config/gtk-3.0|$CONFIG_DIR/gtk-3.0"
+    "config/gtk-4.0|$CONFIG_DIR/gtk-4.0"
+    "config/starship.toml|$CONFIG_DIR/starship.toml"
+    "zshrc|$HOME/.zshrc"
+    "local/bin/rice-theme|$BIN_DIR/rice-theme"
+    "local/bin/qs-capture|$BIN_DIR/qs-capture"
+    "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
+    "local/bin/qs-eq|$BIN_DIR/qs-eq"
+    "local/bin/qs-lyrics|$BIN_DIR/qs-lyrics"
+    "local/bin/qs-netbt|$BIN_DIR/qs-netbt"
+    "local/bin/qs-record|$BIN_DIR/qs-record"
+    "local/bin/qs-sysmon|$BIN_DIR/qs-sysmon"
+    "local/bin/qs-theme|$BIN_DIR/qs-theme"
+    "local/bin/qs-updates|$BIN_DIR/qs-updates"
+    "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
+    "local/bin/vitrum-update|$BIN_DIR/vitrum-update"
+)
+
+DRY_RUN=false
+SKIP_DEPS=false
+DEVICE_TYPE=""
+BACKUP_CREATED=false
+
+C_BLUE='\033[1;34m'
+C_GREEN='\033[1;32m'
+C_YELLOW='\033[1;33m'
+C_RED='\033[1;31m'
+C_RESET='\033[0m'
+
+info() { printf "${C_BLUE}[INFO]${C_RESET} %s\n" "$1"; }
+ok()   { printf "${C_GREEN}[OK]${C_RESET}   %s\n" "$1"; }
+warn() { printf "${C_YELLOW}[WARN]${C_RESET} %s\n" "$1"; }
+err()  { printf "${C_RED}[ERR]${C_RESET}  %s\n" "$1" >&2; }
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [OPTIONS]
+
+Install Vitrum shell using symlinks with automatic timestamped config backups.
+
+Options:
+  --skip-deps    Skip running deps.sh (symlink configs and scripts only)
+  --dry-run      Preview all actions without modifying any files
+  --desktop      Pass Desktop PC profile to deps.sh
+  --laptop       Pass Laptop profile to deps.sh
+  -h, --help     Show this help message
 EOF
-            exit 0
-            ;;
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run)             DRY_RUN=true; shift ;;
+        --skip-deps|--configs-only) SKIP_DEPS=true; shift ;;
+        --desktop|--pc)        DEVICE_TYPE="desktop"; shift ;;
+        --laptop)              DEVICE_TYPE="laptop"; shift ;;
+        -h|--help)             usage; exit 0 ;;
+        *)                     err "Unknown option: $1"; usage; exit 1 ;;
     esac
 done
 
-# ----------------------------------------------------------------------------
-# 0. Choose Device Profile (Desktop PC vs Laptop) with auto-detection default
-# ----------------------------------------------------------------------------
-if [[ -z "$DEVICE_TYPE" ]]; then
-    HAS_BAT=0
-    compgen -G "/sys/class/power_supply/BAT*" >/dev/null 2>&1 && HAS_BAT=1
-    if [[ -t 0 ]]; then
-        echo ""
-        echo "==> Select your device type:"
-        if [[ "$HAS_BAT" == "1" ]]; then
-            echo "    [1] Desktop PC  (hides battery, backlight & power-profile UI)"
-            echo "    [2] Laptop      (enables battery HUD, brightness OSD & power profiles) [default]"
-            read -rp "Choose [1/2] (Enter for 2): " dev_choice
-            if [[ "$dev_choice" == "1" ]]; then DEVICE_TYPE="desktop"; else DEVICE_TYPE="laptop"; fi
-        else
-            echo "    [1] Desktop PC  (hides battery, backlight & power-profile UI) [default]"
-            echo "    [2] Laptop      (enables battery HUD, brightness OSD & power profiles)"
-            read -rp "Choose [1/2] (Enter for 1): " dev_choice
-            if [[ "$dev_choice" == "2" ]]; then DEVICE_TYPE="laptop"; else DEVICE_TYPE="desktop"; fi
-        fi
+if [[ "$EUID" -eq 0 ]]; then
+    err "Do not run this script as root or with sudo/doas. Run it as your normal user."
+    exit 1
+fi
+
+run() {
+    if $DRY_RUN; then
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} %s\n" "$*"
     else
-        if [[ "$HAS_BAT" == "1" ]]; then DEVICE_TYPE="laptop"; else DEVICE_TYPE="desktop"; fi
-    fi
-fi
-echo "==> Device profile selected: $DEVICE_TYPE"
-
-# ----------------------------------------------------------------------------
-# 1. Detect Linux distribution from /etc/os-release
-# ----------------------------------------------------------------------------
-DISTRO_ID="unknown"
-DISTRO_LIKE=""
-DISTRO_PRETTY="Linux"
-
-if [[ -f /etc/os-release ]]; then
-    # shellcheck disable=SC1091
-    source /etc/os-release
-    DISTRO_ID="${ID:-unknown}"
-    DISTRO_LIKE="${ID_LIKE:-}"
-    DISTRO_PRETTY="${PRETTY_NAME:-${NAME:-Linux}}"
-fi
-
-echo "==> Detected distribution: $DISTRO_PRETTY (ID=$DISTRO_ID)"
-
-install_nerd_font_fallback() {
-    if fc-list | grep -qi "JetBrainsMono.*Nerd"; then
-        return 0
-    fi
-    echo "==> Installing JetBrainsMono Nerd Font into ~/.local/share/fonts..."
-    mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerd"
-    if command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
-        curl -fLsS "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" \
-            | tar -xJ -C "$HOME/.local/share/fonts/JetBrainsMonoNerd" || \
-            echo "Warning: Could not download JetBrainsMono Nerd Font automatically."
+        "$@"
     fi
 }
 
-install_deps_arch() {
-    local pkgs=(
-        hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-        quickshell matugen awww
-        kitty firefox neovim
-        zsh starship zsh-autosuggestions zsh-syntax-highlighting fastfetch eza zoxide fzf
-        grim slurp satty wf-recorder cliphist wl-clipboard
-        playerctl btop cava qt6ct adw-gtk-theme
-        inter-font ttf-jetbrains-mono-nerd vimix-cursors ripgrep fd pacman-contrib
-        networkmanager bluez bluez-utils pipewire wireplumber
-    )
-    if [[ "$DEVICE_TYPE" == "laptop" ]]; then
-        pkgs+=(brightnessctl power-profiles-daemon)
+backup_existing() {
+    local target="$1"
+    local backup_target
+
+    if [[ "$target" == "$CONFIG_DIR/"* ]]; then
+        backup_target="$BACKUP_DIR/config/${target#"$CONFIG_DIR/"}"
+    elif [[ "$target" == "$HOME/"* ]]; then
+        backup_target="$BACKUP_DIR/home/${target#"$HOME/"}"
+    else
+        backup_target="$BACKUP_DIR/other/${target#/}"
     fi
-    echo "==> Installing packages via pacman ($DISTRO_PRETTY)..."
-    if ! sudo pacman -Syu --needed "${pkgs[@]}"; then
-        echo "==> Some packages were not found in pacman repos; installing available ones individually..."
-        local missing=()
-        for p in "${pkgs[@]}"; do
-            if pacman -Si "$p" >/dev/null 2>&1; then
-                sudo pacman -S --needed --noconfirm "$p" || missing+=("$p")
-            else
-                missing+=("$p")
+
+    if ! $BACKUP_CREATED; then
+        run mkdir -p "$BACKUP_DIR"
+        BACKUP_CREATED=true
+    fi
+
+    run mkdir -p "$(dirname "$backup_target")"
+    run mv "$target" "$backup_target"
+    warn "Backed up existing path: $target -> $backup_target"
+}
+
+link_configs() {
+    info "Linking Vitrum configuration files and helper scripts..."
+
+    local entry rel_src dst src current_target expected_target
+    for entry in "${LINKS[@]}"; do
+        IFS='|' read -r rel_src dst <<< "$entry"
+        src="$REPO_DIR/$rel_src"
+
+        if [[ ! -e "$src" ]]; then
+            err "Missing source path in repository: $src (skipping)"
+            continue
+        fi
+
+        expected_target="$(readlink -f "$src")"
+        if [[ -L "$dst" ]]; then
+            current_target="$(readlink -f "$dst" || true)"
+            if [[ "$current_target" == "$expected_target" ]]; then
+                ok "Already linked: $dst"
+                continue
+            fi
+        fi
+
+        if [[ -e "$dst" || -L "$dst" ]]; then
+            backup_existing "$dst"
+        fi
+
+        run mkdir -p "$(dirname "$dst")"
+        run ln -sfn "$src" "$dst"
+        ok "Linked: $dst -> $src"
+    done
+}
+
+patch_hyprland() {
+    local hypr_dir="$CONFIG_DIR/hypr"
+    local repo_hypr="$REPO_DIR_CANON/config/hypr"
+
+    # Vitrum uses Hyprland 0.57+ native Lua (config/hypr/hyprland.lua).
+    # When ~/.config/hypr is symlinked directly to the Vitrum repo, do not create
+    # a conflicting hyprland.conf inside the repository.
+    if [[ -L "$hypr_dir" && "$(readlink -f "$hypr_dir" || true)" == "$repo_hypr" ]]; then
+        ok "Hyprland Lua config linked directly ($hypr_dir/hyprland.lua)."
+        return
+    fi
+
+    if $DRY_RUN && [[ -f "$REPO_DIR/config/hypr/hyprland.lua" ]]; then
+        ok "Hyprland Lua config will be linked directly ($hypr_dir/hyprland.lua)."
+        return
+    fi
+
+    # Fallback: if a user keeps a custom non-symlinked hypr directory with vitrum.conf,
+    # manage a single idempotent source line in hyprland.conf.
+    if [[ ! -f "$CONFIG_DIR/hypr/vitrum.conf" ]]; then
+        info "Skipping hyprland.conf source patch (using Hyprland Lua entry point)."
+        return
+    fi
+
+    info "Checking $HYPR_CONF..."
+    if [[ ! -f "$HYPR_CONF" ]]; then
+        warn "$HYPR_CONF not found - creating a new file."
+        run mkdir -p "$(dirname "$HYPR_CONF")"
+        run touch "$HYPR_CONF"
+    fi
+
+    if [[ -f "$HYPR_CONF" ]] && grep -Fq "$HYPR_MARKER" "$HYPR_CONF"; then
+        ok "Vitrum source line already exists in hyprland.conf."
+        return
+    fi
+
+    if $DRY_RUN; then
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} Append to %s: %s\n" "$HYPR_CONF" "$HYPR_SOURCE_LINE"
+    else
+        printf '\n%s\n' "$HYPR_SOURCE_LINE" >> "$HYPR_CONF"
+    fi
+    ok "Added Vitrum source line to hyprland.conf."
+}
+
+finalize_environment() {
+    info "Preparing runtime directories and script permissions..."
+
+    run mkdir -p \
+        "$HOME/Pictures/Wallpapers" \
+        "$HOME/Videos/Recordings" \
+        "$BIN_DIR" \
+        "$REPO_DIR/config/matugen/generated" \
+        "$REPO_DIR/config/btop/themes" \
+        "$REPO_DIR/config/qt6ct/colors"
+
+    run chmod +x "$REPO_DIR/local/bin/"*
+
+    # Adapt default repository template paths when installing for another username
+    if [[ "$HOME" != "/home/kalugz" ]]; then
+        info "Adapting absolute template paths for user $USER ($HOME)..."
+        local path_files=(
+            "$REPO_DIR/config/matugen/config.toml"
+            "$REPO_DIR/config/btop/btop.conf"
+            "$REPO_DIR/config/qt6ct/qt6ct.conf"
+        )
+        local pf
+        for pf in "${path_files[@]}"; do
+            if [[ -f "$pf" ]] && grep -q "/home/kalugz" "$pf"; then
+                run sed -i "s|/home/kalugz|$HOME|g" "$pf"
             fi
         done
-        if [[ ${#missing[@]} -gt 0 ]]; then
-            local aur=""
-            command -v paru >/dev/null 2>&1 && aur="paru"
-            command -v yay >/dev/null 2>&1 && [[ -z "$aur" ]] && aur="yay"
-            if [[ -n "$aur" ]]; then
-                echo "==> Installing remaining packages via $aur: ${missing[*]}"
-                "$aur" -S --needed "${missing[@]}" || true
-            else
-                echo "==> Note: Install these remaining packages manually (or via AUR helper): ${missing[*]}"
-            fi
+    fi
+
+    # Provide 'fd' shim on distros shipping 'fdfind' (Debian/Ubuntu/Fedora)
+    if ! command -v fd >/dev/null 2>&1 && command -v fdfind >/dev/null 2>&1; then
+        run ln -sfn "$(command -v fdfind)" "$BIN_DIR/fd"
+        ok "Linked $BIN_DIR/fd -> $(command -v fdfind)"
+    fi
+
+    # Note if dunst is active (Quickshell provides org.freedesktop.Notifications)
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet dunst.service 2>/dev/null; then
+        warn "dunst.service is active and may conflict with Quickshell notifications."
+        warn "Disable it with: systemctl --user disable --now dunst.service && systemctl --user mask dunst.service"
+    fi
+}
+
+save_state() {
+    local prev_backup=""
+    if [[ -f "$STATE_FILE" ]]; then
+        # shellcheck disable=SC1090
+        source "$STATE_FILE"
+        prev_backup="${LAST_BACKUP:-}"
+    fi
+
+    local final_backup="$prev_backup"
+    if $BACKUP_CREATED; then
+        final_backup="$BACKUP_DIR"
+    fi
+
+    if $DRY_RUN; then
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} Save install state to %s (REPO_DIR=%s)\n" "$STATE_FILE" "$REPO_DIR_CANON"
+        return
+    fi
+
+    mkdir -p "$STATE_DIR"
+    {
+        printf 'REPO_DIR=%q\n' "$REPO_DIR_CANON"
+        printf 'LAST_BACKUP=%q\n' "$final_backup"
+    } > "$STATE_FILE"
+    ok "Saved install state to $STATE_FILE"
+}
+
+main() {
+    $DRY_RUN && warn "DRY-RUN mode active - no files will be modified."
+
+    if ! $SKIP_DEPS; then
+        if [[ -x "$REPO_DIR/deps.sh" ]]; then
+            info "Running dependency manager..."
+            local deps_args=()
+            $DRY_RUN && deps_args+=(--dry-run)
+            [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
+            "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
+        else
+            warn "deps.sh is missing or not executable at $REPO_DIR/deps.sh (skipping)."
         fi
     fi
+
+    link_configs
+    patch_hyprland
+    finalize_environment
+    save_state
+
+    ok "Vitrum installation complete. Run 'hyprctl reload' or log back in."
 }
 
-install_deps_fedora() {
-    if command -v rpm-ostree >/dev/null 2>&1 && ! command -v dnf >/dev/null 2>&1; then
-        echo "==> Immutable Fedora Atomic / Bazzite / Silverblue detected."
-        echo "    Skipping system package install; layer hyprland, quickshell, matugen, awww/swww via rpm-ostree or Distrobox."
-        install_nerd_font_fallback
-        return 0
-    fi
-
-    echo "==> Installing packages via dnf ($DISTRO_PRETTY)..."
-    # Enable community COPR repos for Hyprland, Quickshell & Starship on Fedora
-    if sudo dnf copr --help >/dev/null 2>&1; then
-        sudo dnf copr enable -y solopasha/hyprland 2>/dev/null || true
-        sudo dnf copr enable -y errornointernet/quickshell 2>/dev/null || true
-        sudo dnf copr enable -y atim/starship 2>/dev/null || true
-    fi
-
-    local pkgs=(
-        hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-        quickshell matugen awww swww
-        kitty firefox neovim
-        zsh starship zsh-autosuggestions zsh-syntax-highlighting fastfetch eza zoxide fzf
-        grim slurp satty wf-recorder cliphist wl-clipboard
-        playerctl btop cava qt6ct adw-gtk3-theme
-        rsms-inter-fonts ripgrep fd-find NetworkManager bluez pipewire-utils python3
-    )
-    if [[ "$DEVICE_TYPE" == "laptop" ]]; then
-        pkgs+=(brightnessctl power-profiles-daemon)
-    fi
-    sudo dnf install -y --skip-unavailable "${pkgs[@]}" || true
-    install_nerd_font_fallback
-}
-
-install_deps_opensuse() {
-    echo "==> Installing packages via zypper ($DISTRO_PRETTY)..."
-    local pkgs=(
-        hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-        quickshell matugen swww
-        kitty MozillaFirefox neovim
-        zsh starship zsh-autosuggestions zsh-syntax-highlighting fastfetch eza zoxide fzf
-        grim slurp satty wf-recorder cliphist wl-clipboard
-        playerctl btop cava qt6ct adw-gtk3-theme
-        inter-fonts ripgrep fd NetworkManager bluez pipewire-tools python3
-    )
-    if [[ "$DEVICE_TYPE" == "laptop" ]]; then
-        pkgs+=(brightnessctl power-profiles-daemon)
-    fi
-    for p in "${pkgs[@]}"; do
-        sudo zypper --non-interactive install --no-recommends "$p" 2>/dev/null || true
-    done
-    install_nerd_font_fallback
-}
-
-install_deps_debian_ubuntu() {
-    echo "==> Installing base packages via apt ($DISTRO_PRETTY)..."
-    sudo apt-get update
-    local pkgs=(
-        kitty firefox neovim zsh zsh-autosuggestions zsh-syntax-highlighting fzf
-        grim slurp wf-recorder wl-clipboard playerctl btop cava
-        qt6ct ripgrep fd-find fonts-inter curl git python3 network-manager bluez
-    )
-    if [[ "$DEVICE_TYPE" == "laptop" ]]; then
-        pkgs+=(brightnessctl power-profiles-daemon)
-    fi
-    for p in "${pkgs[@]}"; do
-        sudo apt-get install -y "$p" 2>/dev/null || true
-    done
-    install_nerd_font_fallback
-    cat <<'EOF'
-==> Note for Debian/Ubuntu/Pop!_OS/Mint users:
-    Hyprland 0.57+ (Lua), Quickshell, Matugen v4, awww/swww, cliphist, satty,
-    starship, eza, zoxide, and fastfetch may require newer PPAs, Cargo, or source builds.
-EOF
-}
-
-install_deps_void() {
-    echo "==> Installing packages via xbps-install ($DISTRO_PRETTY)..."
-    local pkgs=(
-        kitty firefox neovim zsh starship zsh-autosuggestions zsh-syntax-highlighting
-        fastfetch eza zoxide fzf grim slurp wf-recorder wl-clipboard
-        playerctl brightnessctl btop cava qt6ct ripgrep fd curl git python3
-        NetworkManager bluez pipewire wireplumber
-    )
-    sudo xbps-install -Sy "${pkgs[@]}" || true
-    install_nerd_font_fallback
-    echo "==> Note: Install Hyprland 0.57+, Quickshell, Matugen v4, awww/swww, cliphist & satty via xbps-src or Cargo."
-}
-
-# ----------------------------------------------------------------------------
-# 2. Package installation dispatch
-# ----------------------------------------------------------------------------
-if [[ "$CONFIGS_ONLY" == "1" ]]; then
-    echo "==> --configs-only set: skipping package installation."
-else
-    case "$DISTRO_ID" in
-        arch|archlinux|cachyos|endeavouros|manjaro|garuda|artix|archcraft|arcolinux|xerolinux|rebornos|blackarch|omarchy)
-            install_deps_arch
-            ;;
-        fedora|nobara|ultramarine|bazzite|silverblue|kinoite)
-            install_deps_fedora
-            ;;
-        opensuse*|suse*)
-            install_deps_opensuse
-            ;;
-        debian|ubuntu|kubuntu|pop|linuxmint|mint|zorin|kali|elementary|neon|devuan|mx)
-            install_deps_debian_ubuntu
-            ;;
-        void)
-            install_deps_void
-            ;;
-        nixos)
-            echo "==> NixOS detected: skipping imperative package install."
-            echo "    Add hyprland (0.57+), quickshell, matugen, awww/swww, kitty, neovim, cava, cliphist, starship & fastfetch to your Nix config."
-            ;;
-        gentoo)
-            echo "==> Gentoo detected: install hyprland (0.57+), quickshell, matugen, awww/swww & tools via emerge (GURU overlay)."
-            ;;
-        *)
-            if [[ "$DISTRO_LIKE" == *arch* ]] && command -v pacman >/dev/null 2>&1; then
-                install_deps_arch
-            elif [[ "$DISTRO_LIKE" == *fedora* || "$DISTRO_LIKE" == *rhel* ]] && command -v dnf >/dev/null 2>&1; then
-                install_deps_fedora
-            elif [[ "$DISTRO_LIKE" == *suse* ]] && command -v zypper >/dev/null 2>&1; then
-                install_deps_opensuse
-            elif [[ "$DISTRO_LIKE" == *debian* || "$DISTRO_LIKE" == *ubuntu* ]] && command -v apt-get >/dev/null 2>&1; then
-                install_deps_debian_ubuntu
-            elif command -v pacman >/dev/null 2>&1; then
-                install_deps_arch
-            elif command -v dnf >/dev/null 2>&1; then
-                install_deps_fedora
-            elif command -v zypper >/dev/null 2>&1; then
-                install_deps_opensuse
-            elif command -v apt-get >/dev/null 2>&1; then
-                install_deps_debian_ubuntu
-            elif command -v xbps-install >/dev/null 2>&1; then
-                install_deps_void
-            else
-                echo "==> Unknown package manager for $DISTRO_PRETTY — deploying configs only."
-            fi
-            ;;
-    esac
-fi
-
-# ----------------------------------------------------------------------------
-# 3. Backup & deploy Vitrum configs and scripts
-# ----------------------------------------------------------------------------
-echo "==> Backing up existing configs to $BACKUP_DIR..."
-mkdir -p "$BACKUP_DIR" "$HOME/.config" "$HOME/.local/bin" "$HOME/Pictures/Wallpapers" "$HOME/Videos/Recordings"
-
-for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
-    if [[ -e "$HOME/.config/$dir" ]]; then
-        cp -a "$HOME/.config/$dir" "$BACKUP_DIR/"
-    fi
-    rm -rf "$HOME/.config/$dir"
-    cp -a "$REPO_DIR/config/$dir" "$HOME/.config/$dir"
-done
-
-cp -a "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
-cp -a "$REPO_DIR/zshrc" "$HOME/.zshrc"
-cp -a "$REPO_DIR/local/bin/"* "$HOME/.local/bin/"
-chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,vitrum-update}
-
-# Save chosen deviceType (desktop/laptop) & arm First-Run Welcome Wizard
-if [[ -f "$HOME/.config/quickshell/state.json" ]] && command -v python3 >/dev/null 2>&1; then
-    python3 - "$HOME/.config/quickshell/state.json" "$DEVICE_TYPE" <<'PY'
-import json, sys
-path, dev = sys.argv[1:3]
-with open(path, "r", encoding="utf-8") as f:
-    data = json.load(f)
-data["deviceType"] = dev
-data["firstRunDone"] = False
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-PY
-fi
-
-if [[ "$DEVICE_TYPE" == "laptop" ]] && command -v systemctl >/dev/null 2>&1; then
-    sudo systemctl enable --now power-profiles-daemon.service 2>/dev/null || true
-fi
-
-# Provide 'fd' symlink on Debian/Ubuntu/Fedora where the package installs 'fdfind'
-if ! command -v fd >/dev/null 2>&1 && command -v fdfind >/dev/null 2>&1; then
-    ln -sf "$(command -v fdfind)" "$HOME/.local/bin/fd"
-fi
-
-echo "==> Adapting absolute paths for user: $USER ($HOME)..."
-sed -i "s|/home/kalugz|$HOME|g" \
-    "$HOME/.config/matugen/config.toml" \
-    "$HOME/.config/btop/btop.conf" \
-    "$HOME/.config/qt6ct/qt6ct.conf"
-
-mkdir -p "$HOME/.config/matugen/generated" "$HOME/.config/btop/themes" "$HOME/.config/qt6ct/colors"
-
-# Mask dunst if present so Quickshell owns org.freedesktop.Notifications
-if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user stop dunst.service 2>/dev/null || true
-    systemctl --user mask dunst.service 2>/dev/null || true
-fi
-
-command -v fc-cache >/dev/null 2>&1 && fc-cache -fv >/dev/null 2>&1 || true
-
-# ----------------------------------------------------------------------------
-# 4. Dependency readiness report
-# ----------------------------------------------------------------------------
-echo ""
-echo "==> Vitrum readiness check:"
-for bin in hyprland quickshell matugen kitty nvim zsh starship fastfetch cava cliphist wf-recorder playerctl; do
-    if command -v "$bin" >/dev/null 2>&1; then
-        printf "  [OK]      %s\n" "$bin"
-    else
-        printf "  [MISSING] %s\n" "$bin"
-    fi
-done
-if command -v awww >/dev/null 2>&1 || command -v swww >/dev/null 2>&1; then
-    printf "  [OK]      wallpaper daemon (%s)\n" "$(command -v awww >/dev/null 2>&1 && echo awww || echo swww)"
-else
-    printf "  [MISSING] awww (or swww)\n"
-fi
-
-ZSH_BIN="$(command -v zsh 2>/dev/null || echo /usr/bin/zsh)"
-echo ""
-echo "==> Done! Next steps:"
-echo "    1) chsh -s $ZSH_BIN"
-echo "    2) Drop wallpapers in ~/Pictures/Wallpapers and run: rice-theme <path/to/wallpaper>"
-echo "    3) Log into Hyprland and press SUPER + , to customize Vitrum!"
+main
