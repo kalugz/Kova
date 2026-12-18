@@ -12,7 +12,7 @@ if [[ -z "$QSB" ]]; then
     exit 1
 fi
 
-for SHADER in vitrum_glass.frag vitrum_refract.frag; do
+for SHADER in vitrum_loupe.frag; do
     if [[ -f "$DIR/$SHADER" ]]; then
         "$QSB" --glsl "150,300 es,330" --hlsl 50 --msl 12 \
             -o "$DIR/${SHADER}.qsb" "$DIR/$SHADER"

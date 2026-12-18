@@ -117,15 +117,7 @@ PanelWindow {
         id: deskCanvas
         anchors.fill: parent
 
-        // Shared full-screen wallpaper backdrop for true 240Hz Snell refraction on all 5 desktop widgets (0% idle GPU!)
-        VitrumBackdrop {
-            id: deskBackdrop
-            screen: deskWin.screen
-            active: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch || ShellState.desktopEditMode
-            captureWindows: false
-        }
-
-        // Integrated empty-desktop click handler (RMB = Glass Context Menu, LMB = dismiss open popups)
+        // Integrated empty-desktop click handler (RMB = Context Menu, LMB = dismiss open popups)
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -146,7 +138,6 @@ PanelWindow {
         DraggableCard {
             id: clockCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wClock
             widgetKey: "wClock"
             normX: ShellState.wClockX
@@ -189,12 +180,13 @@ PanelWindow {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 2
 
-                    Text {
+                    RollingClock {
                         text: deskWin.hoursStr
-                        font.family: Theme.fontUi
-                        font.pixelSize: 74
-                        font.weight: Font.Bold
-                        color: Theme.fgSurface
+                        fontFamily: Theme.fontUi
+                        pixelSize: 74
+                        fontWeight: Font.Bold
+                        textColor: Theme.fgSurface
+                        animDuration: 360
                     }
 
                     Text {
@@ -206,12 +198,13 @@ PanelWindow {
                         Layout.bottomMargin: 6
                     }
 
-                    Text {
+                    RollingClock {
                         text: deskWin.minsStr
-                        font.family: Theme.fontUi
-                        font.pixelSize: 74
-                        font.weight: Font.Light
-                        color: Theme.fgSurface
+                        fontFamily: Theme.fontUi
+                        pixelSize: 74
+                        fontWeight: Font.Light
+                        textColor: Theme.fgSurface
+                        animDuration: 360
                     }
 
                     ColumnLayout {
@@ -229,13 +222,14 @@ PanelWindow {
                             font.bold: true
                             color: Theme.tertiary
                         }
-                        Text {
+                        RollingClock {
                             visible: ShellState.showClockSeconds
                             text: deskWin.secsStr
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                            font.bold: true
-                            color: Theme.primary
+                            fontFamily: Theme.fontMono
+                            pixelSize: 18
+                            fontWeight: Font.Bold
+                            textColor: Theme.primary
+                            animDuration: 220
                         }
                     }
                 }
@@ -248,7 +242,6 @@ PanelWindow {
         DraggableCard {
             id: weatherCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wWeather
             widgetKey: "wWeather"
             normX: ShellState.wWeatherX
@@ -324,7 +317,7 @@ PanelWindow {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.glassBorder; opacity: 0.35 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.tonalHigh }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -359,7 +352,6 @@ PanelWindow {
         DraggableCard {
             id: statsCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wStats
             widgetKey: "wStats"
             normX: ShellState.wStatsX
@@ -495,7 +487,6 @@ PanelWindow {
         DraggableCard {
             id: mediaCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wMedia && (MediaService.hasPlayer || ShellState.desktopEditMode)
             widgetKey: "wMedia"
             normX: ShellState.wMediaX
@@ -526,7 +517,7 @@ PanelWindow {
                         radius: 16
                         color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.50)
                         border.width: 1
-                        border.color: MediaService.isPlaying ? Theme.primary : Theme.glassBorder
+                        border.color: MediaService.isPlaying ? Theme.primary : Theme.tonalHigh
                     }
 
                     RoundedImage {
@@ -634,7 +625,6 @@ PanelWindow {
         DraggableCard {
             id: calCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wCalendar
             widgetKey: "wCalendar"
             normX: ShellState.wCalendarX
@@ -749,7 +739,6 @@ PanelWindow {
         DraggableCard {
             id: focusCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wFocus
             widgetKey: "wFocus"
             normX: ShellState.wFocusX
@@ -851,7 +840,6 @@ PanelWindow {
         DraggableCard {
             id: notesCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wNotes
             widgetKey: "wNotes"
             normX: ShellState.wNotesX
@@ -907,7 +895,6 @@ PanelWindow {
         DraggableCard {
             id: launchCard
             canvasItem: deskCanvas
-            backdrop: deskBackdrop
             visible: ShellState.wQuickLaunch
             widgetKey: "wQuickLaunch"
             normX: ShellState.wQuickLaunchX
@@ -986,7 +973,6 @@ PanelWindow {
         GlassPill {
             id: editBar
             visible: ShellState.desktopEditMode
-            backdrop: deskBackdrop
             screenX: x
             screenY: y
             dropShadow: true

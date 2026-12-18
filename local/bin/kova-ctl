@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""kova-ctl — Lightweight CLI control & diagnostic doctor for Kova Shell (v4.0).
+Usage:
+  kova-ctl --doctor [--copy]                Generate GitHub Issue diagnostic report
+  kova-ctl surface <frosted|solid|toggle>   Switch Frosted Kawase Blur <-> Solid Matte
+  kova-ctl bar <crown|attached|floating|pills>
+  kova-ctl pos <top|bottom|left|right>      Move bar edge live
+  kova-ctl theme <preset|list>              Switch Matugen or built-in color theme
+  kova-ctl mode <dark|light|toggle>         Switch Dark/Light mode
+  kova-ctl gamemode [toggle]                Toggle synced Hyprland + Quickshell Game Mode
+  kova-ctl monitor <list|save|...>          Manage Hyprland monitors & Hz (qs-display)
+  kova-ctl eq <status|on|off|export|target> Manage 10-band PipeWire Equalizer
+  kova-ctl restart                          Cleanly restart Quickshell with low-RAM tuning
+"""
+import glob
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+
+ENV = {**os.environ, "LC_ALL": "C"}
+BIN_DIR = os.path.expanduser("~/.local/bin")
+STATE_FILE = os.path.expanduser("~/.config/quickshell/state.json")
+
+THEMES = [
+    "matugen",
+    "catppuccin-mocha",
+    "catppuccin-latte",
+    "tokyo-night",
+    "gruvbox-dark",
+    "nord",
+    "rose-pine",
+    "dracula",
+    "everforest",
+    "kanagawa",
+]
+
+
+def run(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV)
+    except Exception as e:
+        class R:
+            returncode = 1
+            stdout = ""
+            stderr = str(e)
+        return R()
+
+
+def qs_ipc(*args):
+    if not shutil.which("qs"):
+        print("Error: 'qs' binary not found in PATH.", file=sys.stderr)
+        sys.exit(1)
+    r = run(["qs", "ipc", "call", "shell", *args], timeout=4)
+    if r.returncode != 0:
+        err = (r.stderr or r.stdout or "IPC call failed").strip()
+        print(f"Error: {err}", file=sys.stderr)
+        sys.exit(r.returncode)
+
+
+def read_os_release():
+    name = platform.system()
+    try:
+        for line in open("/etc/os-release", encoding="utf-8"):
+            if line.startswith("PRETTY_NAME="):
+                name = line.split("=", 1)[1].strip().strip('"')
+                break
+    except OSError:
+        pass
+    return name
+
+
+def get_quickshell_mem():
+    r = run(["pgrep", "-x", "quickshell"])
+    pid = r.stdout.strip().splitlines()[0] if r.returncode == 0 and r.stdout.strip() else ""
+    if not pid:
+        return "not running"
+    pss = rss = 0
+    try:
+        for line in open(f"/proc/{pid}/smaps_rollup", encoding="utf-8"):
+            if line.startswith("Pss:"):
+                pss += int(line.split()[1])
+            elif line.startswith("Rss:"):
+                rss += int(line.split()[1])
+        return f"running (PID {pid}, PSS {pss/1024:.1f} MB, RSS {rss/1024:.1f} MB)"
+    except OSError:
+        return f"running (PID {pid})"
+
+
+def get_gpu_busy():
+    vals = []
+    for p in sorted(glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")):
+        try:
+            vals.append(open(p).read().strip() + "%")
+        except OSError:
+            pass
+    return ", ".join(vals) if vals else "n/a"
+
+
+def check_version(cmd):
+    if not shutil.which(cmd[0]):
+        return "MISSING"
+    r = run(cmd, timeout=3)
+    out = (r.stdout or r.stderr or "").strip()
+    if not out:
+        return "installed"
+    return out.splitlines()[0][:80]
+
+
+def cmd_doctor(copy_clip=False):
+    distro = read_os_release()
+    kernel = platform.release()
+    hypr_v = check_version(["hyprctl", "version"])
+    if "Hyprland" in hypr_v:
+        r = run(["hyprctl", "version"])
+        for l in r.stdout.splitlines():
+            if l.strip().startswith("Hyprland "):
+                hypr_v = l.strip().split(" built")[0]
+                break
+    qs_v = check_version(["quickshell", "--version"])
+    mat_v = check_version(["matugen", "--version"])
+    pw_v = check_version(["pipewire", "--version"])
+    qs_mem = get_quickshell_mem()
+    gpu_busy = get_gpu_busy()
+
+    mon_lines = []
+    mr = run(["hyprctl", "monitors", "all", "-j"])
+    if mr.returncode == 0 and mr.stdout.strip():
+        try:
+            for m in json.loads(mr.stdout):
+                st = "disabled" if m.get("disabled") else f"{m.get('width')}x{m.get('height')}@{round(float(m.get('refreshRate', 0)), 1)}Hz scale={m.get('scale')} vrr={m.get('vrr')}"
+                mon_lines.append(f"  - `{m.get('name')}` ({m.get('model') or 'unknown'}): {st}")
+        except Exception:
+            pass
+    if not mon_lines:
+        mon_lines.append("  - (unable to query hyprctl monitors)")
+
+    dsp_found = any(
+        os.path.exists(p)
+        for p in glob.glob("/usr/lib*/pipewire-*/libpipewire-module-filter-chain.so")
+        + glob.glob("/usr/lib*/spa-*/**/libpipewire-module-filter-chain.so", recursive=True)
+    )
+    eq_status = run([os.path.join(BIN_DIR, "qs-eq"), "status"]).stdout.strip() or "unknown"
+    eq_target = run([os.path.join(BIN_DIR, "qs-eq"), "target"]).stdout.strip() or "none"
+
+    state_summary = "missing"
+    if os.path.exists(STATE_FILE):
+        try:
+            st = json.load(open(STATE_FILE, encoding="utf-8"))
+            keys = (
+                "glassMode", "blurPreset", "colorPreset", "mode",
+                "barPosition", "barStyle", "popupStyle", "workspaceStyle",
+                "screenFrame", "uiDensity", "cornerProfile", "animSpeed",
+                "gameModeAutoFullscreen", "eqEnabled", "eqAutoProfile",
+            )
+            state_summary = ", ".join(f"{k}={st.get(k)}" for k in keys if k in st)
+        except Exception:
+            state_summary = "parse error"
+
+    bins = [
+        ("Core", ["Hyprland", "quickshell", "python3", "pipewire", "wpctl", "pw-cli", "pw-dump", "matugen"]),
+        ("Wallpaper & Capture", ["awww", "swww", "grim", "slurp", "satty", "wf-recorder", "wl-screenrec", "hyprpicker"]),
+        ("Utilities", ["cliphist", "wl-copy", "hyprsunset", "hypridle", "ddcutil", "playerctl", "cava", "nmcli", "bluetoothctl", "brightnessctl", "fd", "notify-send"]),
+    ]
+    bin_rows = []
+    for grp, names in bins:
+        present = [n for n in names if shutil.which(n)]
+        missing = [n for n in names if not shutil.which(n)]
+        bin_rows.append(f"- **{grp}:** OK ({', '.join(present) or 'none'})" + (f" | Missing: `{', '.join(missing)}`" if missing else ""))
+
+    fonts_out = run(["fc-list", ":", "family"]).stdout if shutil.which("fc-list") else ""
+    has_jb = "jetbrainsmono" in fonts_out.lower()
+    has_inter = any(l.strip().lower() in ("inter", "inter variable") for l in fonts_out.splitlines())
+
+    report = "\n".join([
+        "### Kova v4.0 Doctor Diagnostic Report",
+        "",
+        f"- **Distro / Kernel:** {distro} (`{kernel}`)",
+        f"- **Hyprland:** {hypr_v}",
+        f"- **Quickshell:** {qs_v} — {qs_mem}",
+        f"- **Matugen:** {mat_v}",
+        f"- **PipeWire:** {pw_v} | filter-chain DSP: `{'OK' if dsp_found else 'MISSING'}` | EQ: `{eq_status}` (target: `{eq_target}`)",
+        f"- **GPU Busy:** {gpu_busy}",
+        f"- **Fonts:** Inter=`{'OK' if has_inter else 'MISSING'}`, JetBrainsMono Nerd=`{'OK' if has_jb else 'MISSING'}`",
+        f"- **Kova State:** `{state_summary}`",
+        "- **Monitors:**",
+        *mon_lines,
+        "",
+        "#### Binaries",
+        *bin_rows,
+    ])
+    print(report)
+
+    if copy_clip and shutil.which("wl-copy"):
+        try:
+            p = subprocess.Popen(["wl-copy"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV)
+            p.stdin.write((report + "\n").encode("utf-8"))
+            p.stdin.close()
+            print("\n[Copied diagnostic report to clipboard]", file=sys.stderr)
+        except Exception:
+            pass
+
+
+def cmd_restart():
+    run(["pkill", "-x", "quickshell"])
+    import time
+    time.sleep(0.45)
+    subprocess.Popen(
+        ["env", "mesa_glthread=false", "MALLOC_ARENA_MAX=2", "QSG_ATLAS_WIDTH=1024", "QSG_ATLAS_HEIGHT=1024", "quickshell"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        env=os.environ.copy(),
+    )
+    print("Kova (Quickshell) restarted.")
+
+
+def usage():
+    print(__doc__.strip())
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        usage()
+        return
+
+    cmd = args[0]
+    if cmd in ("--doctor", "doctor"):
+        cmd_doctor(copy_clip=("--copy" in args))
+    elif cmd in ("surface", "glass"):
+        sub = args[1] if len(args) >= 2 else "toggle"
+        if sub == "toggle":
+            qs_ipc("toggleLiquidGlass")
+        elif sub in ("solid", "frosted"):
+            qs_ipc("setGlassMode", sub)
+        else:
+            print(f"Unknown surface mode '{sub}'. Use: frosted | solid | toggle", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "bar":
+        sub = args[1] if len(args) >= 2 else ""
+        if sub in ("crown", "attached", "floating", "pills"):
+            qs_ipc("setBarStyle", sub)
+        else:
+            print("Use: kova-ctl bar <crown|attached|floating|pills>", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "pos":
+        sub = args[1] if len(args) >= 2 else ""
+        if sub in ("top", "bottom", "left", "right"):
+            qs_ipc("setBarPosition", sub)
+        else:
+            print("Use: kova-ctl pos <top|bottom|left|right>", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "theme":
+        sub = args[1] if len(args) >= 2 else "list"
+        if sub == "list":
+            print("\n".join(THEMES))
+        elif sub in THEMES or sub == "gruvbox":
+            qs_ipc("setColorPreset", "gruvbox-dark" if sub == "gruvbox" else sub)
+        else:
+            print(f"Unknown theme '{sub}'. Run 'kova-ctl theme list'.", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "mode":
+        sub = args[1] if len(args) >= 2 else "toggle"
+        if sub == "toggle":
+            qs_ipc("toggleMode")
+        elif sub in ("dark", "light"):
+            subprocess.run([os.path.join(BIN_DIR, "rice-theme"), "--mode", sub], env=ENV)
+        else:
+            print("Use: kova-ctl mode <dark|light|toggle>", file=sys.stderr)
+            sys.exit(1)
+    elif cmd == "gamemode":
+        qs_ipc("toggleGameMode")
+    elif cmd == "monitor":
+        os.execv(os.path.join(BIN_DIR, "qs-display"), ["qs-display", *args[1:]])
+    elif cmd == "eq":
+        os.execv(os.path.join(BIN_DIR, "qs-eq"), ["qs-eq", *args[1:]])
+    elif cmd == "restart":
+        cmd_restart()
+    else:
+        print(f"Unknown command: {cmd}", file=sys.stderr)
+        usage()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

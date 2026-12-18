@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: osd
 
-    // Floating OSD capsule at the bottom of the screen — never steals keyboard focus
+    // Kova Floating OSD Capsule (Volume / Mic / Brightness) — never steals keyboard focus
     WlrLayershell.namespace: "quickshell-glass-osd"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -23,23 +23,8 @@ PanelWindow {
     }
 
     implicitWidth: 288
-    implicitHeight: 74
+    implicitHeight: 70
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - osd.width) / 2)
-    readonly property real winScreenY: (screen ? screen.height : 1080) - osdMarginBottom - osd.height
-
-    VitrumBackdrop {
-        id: osdBackdrop
-        screen: osd.screen
-        active: osd.shown || AudioService.osdVisible || PowerService.osdVisible
-        captureWindows: true
-        refreshMs: 400
-        regionX: osd.winScreenX - 40
-        regionY: osd.winScreenY - 40
-        regionW: osd.width + 80
-        regionH: osd.height + 80
-    }
 
     readonly property bool isBright: PowerService.osdOpen || (PowerService.osdVisible && !AudioService.osdOpen)
     readonly property bool isMic: !isBright && AudioService.osdKind === "mic"
@@ -52,49 +37,30 @@ PanelWindow {
 
     Connections {
         target: AudioService
-        function onOsdOpenChanged() {
-            osd.shown = AudioService.osdOpen || PowerService.osdOpen;
-        }
+        function onOsdOpenChanged() { osd.shown = AudioService.osdOpen || PowerService.osdOpen; }
     }
 
     Connections {
         target: PowerService
-        function onOsdOpenChanged() {
-            osd.shown = AudioService.osdOpen || PowerService.osdOpen;
-        }
+        function onOsdOpenChanged() { osd.shown = AudioService.osdOpen || PowerService.osdOpen; }
     }
 
-    GlassPill {
+    Rectangle {
         id: pill
-        backdrop: osdBackdrop
-        screenX: osd.winScreenX + x
-        screenY: osd.winScreenY + y
-        dropShadow: true
-        shadowPad: 8
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: shown ? 10 : -8
+        anchors.bottomMargin: osd.shown ? 8 : -10
         width: 268
-        height: 54
-        cornerRadius: 27
+        height: 52
+        radius: Theme.cornerProfile === "sharp" ? Theme.rMd : 26
+        color: Theme.panelBg
 
-        opacity: shown ? 1.0 : 0.0
-        scale: shown ? 1.0 : 0.90
+        opacity: osd.shown ? 1.0 : 0.0
+        scale: osd.shown ? 1.0 : 0.94
 
-        Behavior on anchors.bottomMargin {
-            NumberAnimation {
-                duration: ShellState.animMs(osd.shown ? 260 : 180)
-                easing.type: osd.shown ? Easing.OutBack : Easing.OutExpo
-                easing.overshoot: 0.78
-            }
-        }
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(osd.shown ? 170 : 150) } }
-        Behavior on scale {
-            NumberAnimation {
-                duration: ShellState.animMs(osd.shown ? 260 : 170)
-                easing.type: osd.shown ? Easing.OutBack : Easing.OutExpo
-            }
-        }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(osd.shown ? 180 : 120); easing.type: Easing.OutExpo } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(osd.shown ? 130 : 100) } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(osd.shown ? 180 : 120); easing.type: Easing.OutExpo } }
 
         RowLayout {
             anchors.fill: parent
@@ -105,16 +71,16 @@ PanelWindow {
             Text {
                 text: osd.icon
                 font.family: Theme.fontIcon
-                font.pixelSize: 20
+                font.pixelSize: 19
                 color: osd.isMuted ? Theme.errorColor : Theme.primary
             }
 
-            // Level bar in Material You accent colors
+            // M3 Expressive level track
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 8
+                implicitHeight: 7
                 radius: 4
-                color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.24)
+                color: Theme.tonalHigh
 
                 Rectangle {
                     anchors.left: parent.left
@@ -122,14 +88,8 @@ PanelWindow {
                     anchors.bottom: parent.bottom
                     width: parent.width * (osd.isMuted ? 0.0 : Math.min(1.0, osd.level))
                     radius: 4
-
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: osd.isMuted ? Theme.errorColor : Theme.primary }
-                        GradientStop { position: 1.0; color: osd.isMuted ? Theme.errorColor : Theme.tertiary }
-                    }
-
-                    Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    color: osd.isMuted ? Theme.errorColor : Theme.primary
+                    Behavior on width { NumberAnimation { duration: ShellState.animMs(80); easing.type: Easing.OutCubic } }
                 }
             }
 

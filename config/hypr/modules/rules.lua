@@ -1,4 +1,4 @@
--- Window and layer rules (Quickshell Liquid Glass blur & custom animations)
+-- Kova Window and layer rules (Frosted Kawase blur, seamless xray docking & snappy springs)
 
 -- Ignore forced maximize requests from apps
 hl.window_rule({
@@ -44,7 +44,7 @@ hl.window_rule({
     center = true,
 })
 
--- Enable Liquid Glass / Frosted blur on all Quickshell surfaces (ignore_alpha=0.30 keeps soft optical drop shadows crisp)
+-- Enable true live Frosted Kawase blur on all Kova Quickshell surfaces (blurs real windows underneath)
 hl.layer_rule({
     name         = "quickshell-liquid-glass",
     match        = { namespace = "^quickshell-glass.*$" },
@@ -56,11 +56,11 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|capture-preview|notes|welcome|alttab|sysmon|desktop-menu)$" },
+    match   = { namespace = "^quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|capture-preview|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe)$" },
     no_anim = true,
 })
 
--- Subtle background dimming behind modal Vitrum overlays
+-- Subtle background dimming behind modal Kova overlays
 hl.layer_rule({
     name       = "quickshell-power-dim",
     match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|overview|notes|welcome)$" },

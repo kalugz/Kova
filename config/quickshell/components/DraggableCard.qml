@@ -1,7 +1,7 @@
 import QtQuick
 import "../services"
 
-// Reusable draggable Liquid Glass card wrapper for DesktopWidgets
+// Kova Reusable Draggable M3 Tonal Card Wrapper for DesktopWidgets
 GlassPill {
     id: card
 
@@ -21,20 +21,13 @@ GlassPill {
     y: isDragging ? liveY : Math.round((68 + normY * availH) / 8) * 8
     z: isDragging ? 50 : 1
     scale: isDragging ? 1.03 : 1.0
-    screenX: card.x
-    screenY: card.y
-    dropShadow: true
-    shadowPad: 12
-    refractTintAlpha: Theme.isDark ? 0.18 : 0.24
-    customFill: ShellState.glassMode === "prism"
-        ? "transparent"
-        : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, Theme.isDark ? 0.50 : 0.62)
+    customFill: Theme.panelBg
     interactive: true
     active: isDragging || ShellState.desktopEditMode
 
-    Behavior on x { enabled: !card.isDragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-    Behavior on y { enabled: !card.isDragging; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    Behavior on x { enabled: !card.isDragging; NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+    Behavior on y { enabled: !card.isDragging; NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
 
     // Background drag surface (interactive child buttons sit above in sibling order)
     MouseArea {

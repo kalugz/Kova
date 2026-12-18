@@ -1,5 +1,5 @@
--- Appearance: Material You (Matugen) + Native Liquid Glass (Hyprland 0.57 Acrylic Blur)
--- Reads persisted appearance sliders directly from ~/.config/quickshell/state.json.
+-- Kova Appearance: Material You (Matugen v4) + Pure Kawase Frosted or Solid Matte
+-- Reads persisted appearance settings directly from ~/.config/quickshell/state.json.
 
 local colors = require("colors")
 
@@ -14,13 +14,6 @@ end
 
 local state = read_state_file()
 
-local function get_bool(key, default)
-    local val = state:match('"' .. key .. '"%s*:%s*(%a+)')
-    if val == "true" then return true end
-    if val == "false" then return false end
-    return default
-end
-
 local function get_num(key, default)
     local val = state:match('"' .. key .. '"%s*:%s*([%d%.%-]+)')
     return tonumber(val) or default
@@ -31,22 +24,27 @@ local function get_str(key, default)
     return val or default
 end
 
-local liquid_glass   = get_bool("liquidGlass", true)
-local glass_mode     = get_str("glassMode", liquid_glass and "prism" or "frosted")
-local is_solid       = (glass_mode == "solid")
-local is_optical     = (glass_mode == "optical")
-local refraction     = get_num("refraction", 14)
-local bulb           = get_num("bulb", 22)
-local blur_size      = get_num("blurSize", 5)
-local rounding       = get_num("rounding", 18)
+local glass_mode      = get_str("glassMode", "frosted")
+local is_solid        = (glass_mode == "solid")
+local blur_size       = get_num("blurSize", 6)
+local blur_passes     = math.max(1, math.min(5, math.floor(get_num("blurPasses", 3) + 0.5)))
+local blur_vibrancy   = math.max(0.0, math.min(0.60, get_num("blurVibrancy", 0.22)))
+local blur_contrast   = math.max(0.80, math.min(1.40, get_num("blurContrast", 1.04)))
+local blur_brightness = math.max(0.70, math.min(1.25, get_num("blurBrightness", 1.00)))
+local blur_noise      = math.max(0.0, math.min(0.06, get_num("blurNoise", 0.012)))
+local rounding        = get_num("rounding", 16)
 local gaps_in        = get_num("gapsIn", 6)
 local gaps_out       = get_num("gapsOut", 12)
 local active_opacity = get_num("activeOpacity", 0.94)
 local inactive_op    = math.max(0.65, active_opacity - 0.06)
-local anim_speed     = get_str("animSpeed", "normal")
-local anim_mult      = (anim_speed == "fast") and 0.70 or ((anim_speed == "relaxed") and 1.38 or 1.0)
-local spring_stiff   = (anim_speed == "fast") and 340 or ((anim_speed == "relaxed") and 195 or 275)
-local spring_damp    = (anim_speed == "fast") and 27  or ((anim_speed == "relaxed") and 21  or 25)
+
+-- Kova snappy motion profiles: "instant" | "snappy" (default) | "smooth"
+local anim_speed     = get_str("animSpeed", "snappy")
+local anim_enabled   = (anim_speed ~= "instant")
+local is_smooth      = (anim_speed == "smooth" or anim_speed == "relaxed")
+local anim_mult      = is_smooth and 0.92 or 0.62
+local spring_stiff   = is_smooth and 300  or 420
+local spring_damp    = is_smooth and 26   or 31
 local function aspd(v) return math.max(0.8, math.floor(v * anim_mult * 10 + 0.5) / 10) end
 
 hl.config({
@@ -74,34 +72,24 @@ hl.config({
 
         shadow = {
             enabled      = true,
-            range        = 20,
+            range        = 18,
             render_power = 3,
             color        = colors.shadow,
         },
 
         blur = {
             enabled            = not is_solid,
+            variant            = 0, -- Pure Kawase Frosted blur (zero acrylic distortion)
             size               = blur_size,
-            passes             = 3,
-            vibrancy           = (glass_mode == "frosted") and 0.24 or 0.30,
+            passes             = blur_passes,
+            vibrancy           = blur_vibrancy,
             vibrancy_darkness  = 0.12,
-            contrast           = 1.04,
-            brightness         = 1.0,
-            noise              = 0.014,
+            contrast           = blur_contrast,
+            brightness         = blur_brightness,
+            noise              = blur_noise,
             new_optimizations  = true,
             popups             = true,
             popups_ignorealpha = 0.1,
-
-            -- Variant 0 = silky 3-pass Kawase (paired with Vitrum's custom Snell Refraction GLSL shader),
-            -- Variant 8 = optional refined low-bulb Acrylic optical lens (when glassMode == "optical")
-            variant = is_optical and 8 or 0,
-            acrylic = {
-                refraction = math.min(8, math.max(1, math.floor(refraction * 0.45 + 0.5))),
-                bulb       = math.min(16, math.max(4, math.floor(bulb * 0.55 + 0.5))),
-                clarity    = 0.28,
-                aberration = 0.015,
-                tint       = colors.acrylic_tint,
-            },
         },
     },
 
@@ -132,32 +120,30 @@ hl.config({
     },
 
     animations = {
-        enabled = true,
+        enabled = anim_enabled,
     },
 })
 
--- Curves and springs (scaled dynamically by Vitrum animSpeed setting)
+-- Snappy Kova curves & springs
 hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.22, 1 },    { 0.36, 1 }    } })
 hl.curve("easeOutExpo",    { type = "bezier", points = { { 0.16, 1 },    { 0.30, 1 }    } })
-hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 }    } })
-hl.curve("linear",         { type = "bezier", points = { { 0, 0 },       { 1, 1 }       } })
 hl.curve("almostLinear",   { type = "bezier", points = { { 0.5, 0.5 },   { 0.75, 1 }    } })
 hl.curve("quick",          { type = "bezier", points = { { 0.15, 0 },    { 0.1, 1 }     } })
-hl.curve("fluidSpring",    { type = "spring", mass = 1, stiffness = spring_stiff,       damping = spring_damp })
-hl.curve("snappySpring",   { type = "spring", mass = 1, stiffness = spring_stiff + 55,  damping = spring_damp + 2 })
+hl.curve("fluidSpring",    { type = "spring", mass = 1, stiffness = spring_stiff,      damping = spring_damp })
+hl.curve("snappySpring",   { type = "spring", mass = 1, stiffness = spring_stiff + 60, damping = spring_damp + 2 })
 
-hl.animation({ leaf = "global",        enabled = true, speed = aspd(9.0), bezier = "easeOutQuint" })
-hl.animation({ leaf = "border",        enabled = true, speed = aspd(4.6), bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",       enabled = true, speed = aspd(4.4), spring = "fluidSpring" })
-hl.animation({ leaf = "windowsIn",     enabled = true, speed = aspd(3.8), spring = "snappySpring", style = "popin 90%" })
-hl.animation({ leaf = "windowsOut",    enabled = true, speed = aspd(2.0), bezier = "easeOutExpo",  style = "popin 90%" })
-hl.animation({ leaf = "windowsMove",   enabled = true, speed = aspd(4.0), spring = "fluidSpring" })
-hl.animation({ leaf = "fadeIn",        enabled = true, speed = aspd(1.8), bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut",       enabled = true, speed = aspd(1.5), bezier = "almostLinear" })
-hl.animation({ leaf = "fade",          enabled = true, speed = aspd(2.8), bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true, speed = aspd(3.4), bezier = "easeOutExpo" })
-hl.animation({ leaf = "layersIn",      enabled = true, speed = aspd(3.2), spring = "snappySpring", style = "popin 92%" })
-hl.animation({ leaf = "layersOut",     enabled = true, speed = aspd(1.8), bezier = "easeOutExpo",  style = "fade" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = aspd(3.0), spring = "snappySpring", style = "slide" })
-hl.animation({ leaf = "specialWorkspace", enabled = true, speed = aspd(3.2), spring = "fluidSpring", style = "slidevert" })
-hl.animation({ leaf = "zoomFactor",    enabled = true, speed = aspd(6.0), bezier = "quick" })
+hl.animation({ leaf = "global",           enabled = anim_enabled, speed = aspd(9.0), bezier = "easeOutQuint" })
+hl.animation({ leaf = "border",           enabled = anim_enabled, speed = aspd(4.2), bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows",          enabled = anim_enabled, speed = aspd(4.0), spring = "fluidSpring" })
+hl.animation({ leaf = "windowsIn",        enabled = anim_enabled, speed = aspd(3.4), spring = "snappySpring", style = "popin 92%" })
+hl.animation({ leaf = "windowsOut",       enabled = anim_enabled, speed = aspd(1.8), bezier = "easeOutExpo",  style = "popin 92%" })
+hl.animation({ leaf = "windowsMove",      enabled = anim_enabled, speed = aspd(3.6), spring = "fluidSpring" })
+hl.animation({ leaf = "fadeIn",           enabled = anim_enabled, speed = aspd(1.6), bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut",          enabled = anim_enabled, speed = aspd(1.4), bezier = "almostLinear" })
+hl.animation({ leaf = "fade",             enabled = anim_enabled, speed = aspd(2.4), bezier = "quick" })
+hl.animation({ leaf = "layers",           enabled = anim_enabled, speed = aspd(2.8), bezier = "easeOutExpo" })
+hl.animation({ leaf = "layersIn",         enabled = anim_enabled, speed = aspd(2.6), spring = "snappySpring", style = "popin 94%" })
+hl.animation({ leaf = "layersOut",        enabled = anim_enabled, speed = aspd(1.6), bezier = "easeOutExpo",  style = "fade" })
+hl.animation({ leaf = "workspaces",       enabled = anim_enabled, speed = aspd(2.6), spring = "snappySpring", style = "slide" })
+hl.animation({ leaf = "specialWorkspace", enabled = anim_enabled, speed = aspd(2.8), spring = "fluidSpring",  style = "slidevert" })
+hl.animation({ leaf = "zoomFactor",       enabled = anim_enabled, speed = aspd(5.0), bezier = "quick" })

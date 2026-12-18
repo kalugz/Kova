@@ -15,24 +15,9 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 1060
-    implicitHeight: 620
+    implicitWidth: 1052
+    implicitHeight: 612
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - overWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - overWin.height) / 2)
-
-    // Wallpaper-only cropped backdrop (avoids duplicating active ScreencopyView streams already in Mission Control grid!)
-    VitrumBackdrop {
-        id: overBackdrop
-        screen: overWin.screen
-        active: true
-        captureWindows: false
-        regionX: Math.max(0, overWin.winScreenX - 44)
-        regionY: Math.max(0, overWin.winScreenY - 44)
-        regionW: overWin.width + 88
-        regionH: overWin.height + 88
-    }
 
     property string query: ""
     property int filterWs: 0 // 0 = All workspaces
@@ -160,23 +145,18 @@ PanelWindow {
         focus: true
         Keys.onEscapePressed: ShellState.closeAll()
 
-        GlassPill {
-            backdrop: overBackdrop
-            screenX: overWin.winScreenX + x
-            screenY: overWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 12
-            refractTintAlpha: Theme.isDark ? 0.30 : 0.36
+        Rectangle {
             anchors.centerIn: parent
             width: 1036
             height: 596
-            cornerRadius: 30
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: overWin.entered ? 1.0 : 0.0
-            scale: overWin.entered ? 1.0 : 0.93
+            scale: overWin.entered ? 1.0 : 0.95
 
-            Behavior on opacity { NumberAnimation { duration: 180 } }
-            Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130) } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -373,22 +353,16 @@ PanelWindow {
                             id: winCard
                             anchors.fill: parent
                             anchors.margins: 6
-                            radius: 20
+                            radius: Theme.rLg
                             color: cellWrap.isSelected
-                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.56 : 0.72)
-                                : (cardMouse.containsMouse
-                                    ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.45)
-                                    : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.34))
-                            border.width: cellWrap.isSelected ? 1.8 : 1
-                            border.color: cellWrap.isSelected
-                                ? Theme.primary
-                                : (cellWrap.modelData.isActive
-                                    ? Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.55)
-                                    : Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.38))
+                                ? Theme.primaryContainer
+                                : (cardMouse.containsMouse ? Theme.tonalHover : Theme.tonalLow)
+                            border.width: cellWrap.isSelected ? 2 : 0
+                            border.color: Theme.primary
 
                             scale: cellWrap.isSelected ? 1.02 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                             MouseArea {
                                 id: cardMouse
@@ -483,9 +457,7 @@ PanelWindow {
                                         implicitWidth: wsBadgeRow.implicitWidth + 14
                                         implicitHeight: 20
                                         radius: 10
-                                        color: Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.80)
-                                        border.width: 1
-                                        border.color: Qt.rgba(1, 1, 1, 0.16)
+                                        color: Theme.panelBg
 
                                         RowLayout {
                                             id: wsBadgeRow

@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: clipWin
 
-    // Floating centered Clipboard Manager (text + image previews)
+    // Kova Clipboard Manager (text + image previews + live HEX color swatches)
     WlrLayershell.namespace: "quickshell-glass-clipboard"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -17,25 +17,10 @@ PanelWindow {
     implicitHeight: 480
     color: "transparent"
 
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - clipWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - clipWin.height) / 2)
-
-    VitrumBackdrop {
-        id: clipBackdrop
-        screen: clipWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 420
-        regionX: Math.max(0, clipWin.winScreenX - 44)
-        regionY: Math.max(0, clipWin.winScreenY - 44)
-        regionW: clipWin.width + 88
-        regionH: clipWin.height + 88
-    }
-
     property string query: ""
     property int selectedIndex: 0
+    property bool entered: false
 
-    // Detect standalone or embedded HEX color codes (#RGB, #RRGGBB, #RRGGBBAA) for live swatch preview
     function extractHexColor(txt) {
         if (!txt) return "";
         const m = String(txt).trim().match(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3})$/)
@@ -81,33 +66,38 @@ PanelWindow {
         }
     }
 
-    GlassPill {
-        backdrop: clipBackdrop
-        screenX: clipWin.winScreenX + x
-        screenY: clipWin.winScreenY + y
-        refractTintAlpha: Theme.isDark ? 0.30 : 0.36
+    Component.onCompleted: Qt.callLater(() => { entered = true; })
+
+    Rectangle {
         anchors.fill: parent
-        cornerRadius: 26
+        radius: Theme.rXl
+        color: Theme.panelBg
+        opacity: clipWin.entered ? 1.0 : 0.0
+        scale: clipWin.entered ? 1.0 : 0.96
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutExpo } }
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
             spacing: 12
 
-            // Top row: search bar + Clear All button
+            // Top row: Search field + Wipe All
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                GlassPill {
+                Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 48
-                    cornerRadius: 24
-                    active: searchInput.activeFocus
+                    implicitHeight: 46
+                    radius: Theme.rLg
+                    color: Theme.tonalMid
+                    border.width: searchInput.activeFocus ? 2 : 0
+                    border.color: Theme.primary
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
+                        anchors.leftMargin: 15
                         anchors.rightMargin: 14
                         spacing: 10
 
@@ -161,7 +151,7 @@ PanelWindow {
                                 font.family: Theme.fontUi
                                 font.pixelSize: 14
                                 color: Theme.fgSurfaceVariant
-                                opacity: 0.72
+                                opacity: 0.70
                                 visible: searchInput.text.length === 0
                             }
                         }
@@ -176,12 +166,14 @@ PanelWindow {
                     }
                 }
 
-                // Wipe entire clipboard history
-                GlassPill {
-                    implicitWidth: 48
-                    implicitHeight: 48
-                    cornerRadius: 24
-                    interactive: (ShellState.clipboardItems || []).length > 0
+                Rectangle {
+                    implicitWidth: 46
+                    implicitHeight: 46
+                    radius: Theme.rLg
+                    color: wipeM.containsMouse && wipeM.enabled
+                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22)
+                        : Theme.tonalMid
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                     Text {
                         anchors.centerIn: parent
@@ -192,7 +184,9 @@ PanelWindow {
                     }
 
                     MouseArea {
+                        id: wipeM
                         anchors.fill: parent
+                        hoverEnabled: true
                         enabled: (ShellState.clipboardItems || []).length > 0
                         cursorShape: Qt.PointingHandCursor
                         onClicked: ShellState.wipeClipboard()
@@ -205,7 +199,7 @@ PanelWindow {
                 id: clipList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 7
+                spacing: 6
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: clipWin.filteredItems
@@ -218,18 +212,13 @@ PanelWindow {
                     readonly property bool isSelected: index === clipWin.selectedIndex
 
                     width: ListView.view.width
-                    height: modelData.isImage ? 92 : Math.max(50, previewText.implicitHeight + 24)
-                    radius: 16
+                    height: modelData.isImage ? 92 : Math.max(48, previewText.implicitHeight + 22)
+                    radius: Theme.rMd
 
                     color: isSelected
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, ShellState.liquidGlass ? 0.58 : 0.72)
-                        : (rowMouse.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.40)
-                            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.22))
-
-                    border.width: isSelected ? 1 : 0
-                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-                    Behavior on color { ColorAnimation { duration: 130 } }
+                        ? Theme.primaryContainer
+                        : (rowMouse.containsMouse ? Theme.tonalHover : Theme.tonalLow)
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                     MouseArea {
                         id: rowMouse
@@ -246,48 +235,38 @@ PanelWindow {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        // Image preview OR live HEX color swatch OR text icon
+                        // Image preview OR live HEX color swatch OR clean glyph (no boxed icon slop)
                         Item {
                             readonly property string hexSwatch: !rowItem.modelData.isImage ? clipWin.extractHexColor(rowItem.modelData.preview) : ""
-                            implicitWidth: rowItem.modelData.isImage ? 120 : 30
-                            implicitHeight: rowItem.modelData.isImage ? 72 : 30
+                            implicitWidth: rowItem.modelData.isImage ? 120 : 24
+                            implicitHeight: rowItem.modelData.isImage ? 72 : 24
 
                             RoundedImage {
                                 visible: rowItem.modelData.isImage && rowItem.modelData.imagePath.length > 0
                                 anchors.fill: parent
-                                radius: 12
+                                radius: Theme.rSm
                                 source: rowItem.modelData.imagePath.length > 0 ? ("file://" + rowItem.modelData.imagePath) : ""
                                 sourceWidth: 240
                                 sourceHeight: 144
                             }
 
-                            // Live HEX color swatch preview (#RRGGBB / #RGB)
                             Rectangle {
                                 visible: !rowItem.modelData.isImage && parent.hexSwatch.length > 0
                                 anchors.fill: parent
-                                radius: 9
+                                radius: Theme.rXs
                                 color: parent.hexSwatch.length > 0 ? parent.hexSwatch : "transparent"
-                                border.width: 1.5
-                                border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.45 : 0.75)
                             }
 
-                            Rectangle {
+                            Text {
                                 visible: !rowItem.modelData.isImage && parent.hexSwatch.length === 0
-                                anchors.fill: parent
-                                radius: 9
-                                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "󰆏"
-                                    font.family: Theme.fontIcon
-                                    font.pixelSize: 15
-                                    color: Theme.primary
-                                }
+                                anchors.centerIn: parent
+                                text: "󰆏"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 16
+                                color: rowItem.isSelected ? Theme.fgPrimaryContainer : Theme.primary
                             }
                         }
 
-                        // Text / image metadata
                         Text {
                             id: previewText
                             Layout.fillWidth: true
@@ -302,12 +281,13 @@ PanelWindow {
                             elide: Text.ElideRight
                         }
 
-                        // Single-entry delete button
-                        GlassPill {
+                        Rectangle {
                             implicitWidth: 28
                             implicitHeight: 28
-                            cornerRadius: 14
-                            interactive: true
+                            radius: 14
+                            color: delM.containsMouse
+                                ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.24)
+                                : "transparent"
                             opacity: rowItem.isSelected || rowMouse.containsMouse ? 1.0 : 0.45
 
                             Text {
@@ -319,7 +299,9 @@ PanelWindow {
                             }
 
                             MouseArea {
+                                id: delM
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: ShellState.deleteClipboardItem(rowItem.modelData.id)
                             }
@@ -327,7 +309,6 @@ PanelWindow {
                     }
                 }
 
-                // Empty state
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: clipWin.filteredItems.length === 0
@@ -351,36 +332,15 @@ PanelWindow {
                 }
             }
 
-            // Footer
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 14
 
-                Text {
-                    text: I18n.t("navHint")
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
-                Text {
-                    text: "↵ Copy"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
-                Text {
-                    text: "Del Delete"
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
+                Text { text: I18n.t("navHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                Text { text: "↵ Copy"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                Text { text: "Del Delete"; font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
                 Item { Layout.fillWidth: true }
-                Text {
-                    text: I18n.t("closeHint")
-                    font.family: Theme.fontMono
-                    font.pixelSize: 11
-                    color: Theme.fgSurfaceVariant
-                }
+                Text { text: I18n.t("closeHint"); font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
             }
         }
     }

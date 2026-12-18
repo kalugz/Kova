@@ -5,7 +5,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../services"
 
-// Instant Liquid Glass Alt+Tab MRU Window Switcher (hold Alt + tap Tab, release Alt to switch!)
+// Kova Instant Alt+Tab MRU Window Switcher (hold Alt + tap Tab, release Alt to switch)
 PanelWindow {
     id: altWin
 
@@ -48,12 +48,9 @@ PanelWindow {
     readonly property real cardWidth: Math.min(1080, Math.max(320, winCount * 194 + 36))
     readonly property real cardHeight: 222
 
-    implicitWidth: cardWidth + 24
-    implicitHeight: cardHeight + 24
+    implicitWidth: cardWidth + 16
+    implicitHeight: cardHeight + 16
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - altWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - altWin.height) / 2)
 
     property bool entered: false
     Component.onCompleted: {
@@ -109,18 +106,6 @@ PanelWindow {
         }
     }
 
-    // Wallpaper-only cropped backdrop (keeps live ScreencopyView thumbnails crisp & zero double-capture!)
-    VitrumBackdrop {
-        id: altBackdrop
-        screen: altWin.screen
-        active: true
-        captureWindows: false
-        regionX: Math.max(0, altWin.winScreenX - 44)
-        regionY: Math.max(0, altWin.winScreenY - 44)
-        regionW: altWin.width + 88
-        regionH: altWin.height + 88
-    }
-
     FocusScope {
         anchors.fill: parent
         focus: true
@@ -146,22 +131,17 @@ PanelWindow {
             }
         }
 
-        GlassPill {
-            backdrop: altBackdrop
-            screenX: altWin.winScreenX + x
-            screenY: altWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 12
-            refractTintAlpha: Theme.isDark ? 0.28 : 0.36
+        Rectangle {
             anchors.centerIn: parent
             width: altWin.cardWidth
             height: altWin.cardHeight
-            cornerRadius: 28
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: altWin.entered ? 1.0 : 0.0
-            scale: altWin.entered ? 1.0 : 0.92
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(200); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+            scale: altWin.entered ? 1.0 : 0.95
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(115); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -193,15 +173,13 @@ PanelWindow {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 18
-                            color: tile.isSel
-                                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, Theme.isDark ? 0.42 : 0.65)
-                                : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.24 : 0.36)
-                            border.width: tile.isSel ? 2 : 1
-                            border.color: tile.isSel ? Theme.primary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.35)
-                            scale: tile.isSel ? 1.0 : 0.96
-                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: 120 } }
+                            radius: Theme.rMd
+                            color: tile.isSel ? Theme.primaryContainer : Theme.tonalLow
+                            border.width: tile.isSel ? 2 : 0
+                            border.color: Theme.primary
+                            scale: tile.isSel ? 1.0 : 0.97
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                             ColumnLayout {
                                 anchors.fill: parent

@@ -8,48 +8,15 @@ import "../services"
 PanelWindow {
     id: sheetWin
 
-    // Centered keybindings cheat sheet in Liquid Glass style (with search and dim_around)
+    // Kova Keybindings Cheat Sheet (live-parsed from ~/.config/hypr/modules/binds.lua)
     WlrLayershell.namespace: "quickshell-glass-cheatsheet"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    readonly property bool isSolid:  ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-    readonly property color subPillBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
-
     implicitWidth: Math.min(820, Math.max(600, (screen ? screen.width : 1920) - 48))
     implicitHeight: Math.min(560, Math.max(400, (screen ? screen.height : 1080) - 72))
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - sheetWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - sheetWin.height) / 2)
-
-    VitrumBackdrop {
-        id: sheetBackdrop
-        screen: sheetWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: sheetWin.winScreenX - 44
-        regionY: sheetWin.winScreenY - 44
-        regionW: sheetWin.width + 88
-        regionH: sheetWin.height + 88
-    }
 
     property string query: ""
     property bool entered: false
@@ -95,6 +62,8 @@ PanelWindow {
             "toggleEmojiPicker":     I18n.t("kbEmoji"),
             "openFocusPopup":        I18n.t("kbPomodoro"),
             "toggleNotes":           I18n.t("kbNotes"),
+            "togglePrismWheel":      I18n.t("kbPrismWheel"),
+            "toggleOpticalLoupe":    I18n.t("kbOpticalLoupe"),
             "openWelcome":           I18n.t("kbWelcome"),
             "toggleMediaPopup":      I18n.t("kbIsland"),
             "toggleWallpaperPicker": I18n.t("kbWall"),
@@ -226,6 +195,8 @@ PanelWindow {
                 { keys: ["SUPER", "A"],            desc: I18n.t("kbIsland") },
                 { keys: ["SUPER", "W"],            desc: I18n.t("kbWall") },
                 { keys: ["SUPER", "G"],            desc: I18n.t("kbNotes") },
+                { keys: ["SUPER", "X"],            desc: I18n.t("kbPrismWheel") },
+                { keys: ["SUPER", "Z"],            desc: I18n.t("kbOpticalLoupe") },
                 { keys: ["Print"],                 desc: I18n.t("kbCapture") },
                 { keys: ["SUPER", "Shift", "N"],   desc: I18n.t("kbNotif") },
                 { keys: ["SUPER", "Shift", "V"],   desc: I18n.t("kbClip") },
@@ -300,41 +271,29 @@ PanelWindow {
         return out;
     }
 
-    GlassPill {
-        backdrop: sheetBackdrop
-        screenX: sheetWin.winScreenX + x
-        screenY: sheetWin.winScreenY + y
-        dropShadow: true
-        shadowPad: 10
-        refractTintAlpha: Theme.isDark ? 0.17 : 0.24
+    Rectangle {
         anchors.centerIn: parent
-        width: sheetWin.width - 24
-        height: sheetWin.height - 20
-        cornerRadius: 28
+        width: sheetWin.width - 16
+        height: sheetWin.height - 16
+        radius: Theme.rXl
+        color: Theme.panelBg
 
         opacity: sheetWin.entered ? 1.0 : 0.0
-        scale: sheetWin.entered ? 1.0 : 0.93
-
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
+        scale: sheetWin.entered ? 1.0 : 0.95
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 20
             spacing: 14
 
-            // Header + search bar
+            // Header + search bar (zero icon box slop)
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                spacing: 10
 
-                Rectangle {
-                    implicitWidth: 34; implicitHeight: 34; radius: 11
-                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.20 : 0.16)
-                    border.width: 1
-                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36)
-                    Text { anchors.centerIn: parent; text: "󰌌"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.primary }
-                }
+                Text { text: "󰌌"; font.family: Theme.fontIcon; font.pixelSize: 20; color: Theme.primary }
 
                 Text {
                     text: I18n.t("cheatTitle")
@@ -346,19 +305,17 @@ PanelWindow {
 
                 Item { Layout.fillWidth: true }
 
-                // Unified recessed filter bar
                 Rectangle {
                     implicitWidth: 278
                     implicitHeight: 36
-                    radius: 13
-                    color: sheetWin.subPillBg
-                    border.width: 1
-                    border.color: searchBox.activeFocus ? Theme.primary : sheetWin.cardBorder
-                    Behavior on border.color { ColorAnimation { duration: 140 } }
+                    radius: Theme.rMd
+                    color: Theme.tonalMid
+                    border.width: searchBox.activeFocus ? 2 : 0
+                    border.color: Theme.primary
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 11
+                        anchors.leftMargin: 12
                         anchors.rightMargin: 10
                         spacing: 8
 
@@ -419,11 +376,8 @@ PanelWindow {
                     implicitWidth: 34
                     implicitHeight: 34
                     radius: 17
-                    color: shClsM.containsMouse
-                        ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, sheetWin.isLiquid ? 0.28 : 0.56)
-                        : sheetWin.cardBg
-                    border.width: 1
-                    border.color: sheetWin.cardBorder
+                    color: shClsM.containsMouse ? Theme.tonalHover : Theme.tonalMid
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                     Text {
                         anchors.centerIn: parent
@@ -467,20 +421,8 @@ PanelWindow {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignTop
                             implicitHeight: secCol.implicitHeight + 24
-                            radius: 20
-                            color: sheetWin.cardBg
-                            border.width: 1
-                            border.color: sheetWin.cardBorder
-
-                            Rectangle {
-                                visible: sheetWin.isLiquid
-                                anchors.fill: parent
-                                radius: 20
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.24) }
-                                    GradientStop { position: 0.35; color: "transparent" }
-                                }
-                            }
+                            radius: Theme.rLg
+                            color: Theme.tonalLow
 
                             ColumnLayout {
                                 id: secCol
@@ -490,7 +432,6 @@ PanelWindow {
                                 anchors.margins: 12
                                 spacing: 8
 
-                                // Category title
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
@@ -511,7 +452,6 @@ PanelWindow {
                                     }
                                 }
 
-                                // Keybinding rows
                                 Repeater {
                                     model: modelData.items
 
@@ -520,7 +460,6 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 8
 
-                                        // Keycap pills
                                         Row {
                                             spacing: 4
 
@@ -531,10 +470,8 @@ PanelWindow {
                                                     required property string modelData
                                                     implicitWidth: keyLbl.implicitWidth + 12
                                                     implicitHeight: 22
-                                                    radius: 7
-                                                    color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
-                                                    border.width: 1
-                                                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
+                                                    radius: Theme.rXs
+                                                    color: Theme.primaryContainer
 
                                                     Text {
                                                         id: keyLbl

@@ -14,24 +14,6 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    readonly property bool isSolid:  ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-    readonly property color subPillBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
-
     readonly property var monitorTargetModel: {
         const arr = [{ id: "", icon: "󰍺", label: I18n.t("wallAllMonitors") }];
         const sc = Quickshell.screens || [];
@@ -44,21 +26,6 @@ PanelWindow {
     implicitWidth: Math.min(1180, Math.max(640, (screen ? screen.width : 1920) - 48))
     implicitHeight: Math.min((activeTab === 0 && !localGridMode) ? 416 : 566, Math.max(360, (screen ? screen.height : 1080) - 72))
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - picker.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - picker.height) / 2)
-
-    VitrumBackdrop {
-        id: wallPickerBackdrop
-        screen: picker.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: Math.max(0, picker.winScreenX - 44)
-        regionY: Math.max(0, picker.winScreenY - 44)
-        regionW: picker.width + 88
-        regionH: picker.height + 88
-    }
 
     property bool entered: false
     property int activeTab: 0         // 0 = Local, 1 = Wallhaven Online
@@ -279,24 +246,19 @@ PanelWindow {
             }
         }
 
-        GlassPill {
-            backdrop: wallPickerBackdrop
-            screenX: picker.winScreenX + x
-            screenY: picker.winScreenY + y
-            dropShadow: true
-            shadowPad: 12
-            refractTintAlpha: Theme.isDark ? 0.17 : 0.24
+        Rectangle {
             anchors.centerIn: parent
             width: 1152
             height: (picker.activeTab === 0 && !picker.localGridMode) ? 392 : 542
-            cornerRadius: 30
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: picker.entered ? 1.0 : 0.0
-            scale: picker.entered ? 1.0 : 0.92
+            scale: picker.entered ? 1.0 : 0.95
 
-            Behavior on height { NumberAnimation { duration: ShellState.animMs(220); easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(190) } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(300); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
+            Behavior on height { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130) } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -353,11 +315,10 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.maximumWidth: 310
                         implicitHeight: 34
-                        radius: 13
-                        color: picker.subPillBg
-                        border.width: 1
-                        border.color: localSearchInput.activeFocus ? Theme.primary : picker.cardBorder
-                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        radius: Theme.rSm
+                        color: Theme.tonalMid
+                        border.width: localSearchInput.activeFocus ? 2 : 0
+                        border.color: Theme.primary
 
                         MouseArea {
                             anchors.fill: parent
@@ -439,10 +400,8 @@ PanelWindow {
                         visible: picker.activeTab === 0 && !picker.localGridMode && picker.filteredWallpapers.length > 0
                         implicitWidth: Math.min(220, nameLbl.implicitWidth + 20)
                         implicitHeight: 30
-                        radius: 13
-                        color: picker.cardBg
-                        border.width: 1
-                        border.color: picker.cardBorder
+                        radius: Theme.rSm
+                        color: Theme.tonalLow
 
                         Text {
                             id: nameLbl
@@ -463,11 +422,10 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.maximumWidth: 380
                         implicitHeight: 34
-                        radius: 13
-                        color: picker.subPillBg
-                        border.width: 1
-                        border.color: whSearchInput.activeFocus ? Theme.primary : picker.cardBorder
-                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        radius: Theme.rSm
+                        color: Theme.tonalMid
+                        border.width: whSearchInput.activeFocus ? 2 : 0
+                        border.color: Theme.primary
 
                         MouseArea {
                             anchors.fill: parent
@@ -857,18 +815,6 @@ PanelWindow {
                                         font.pixelSize: 10
                                         font.bold: true
                                         color: Theme.fgPrimary
-                                    }
-                                }
-
-                                // Subtle glass top sheen on current card
-                                Rectangle {
-                                    visible: cardWrap.isCurrent && ShellState.liquidGlass
-                                    anchors.fill: parent
-                                    radius: 22
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0.22) }
-                                        GradientStop { position: 0.25; color: "transparent" }
-                                        GradientStop { position: 1.0;  color: "transparent" }
                                     }
                                 }
 

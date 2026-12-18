@@ -1,18 +1,69 @@
+# Kova v4.0.0
+
+**Complete Material 3 Expressive Architectural Redesign — Seamless 4-Edge Docking, Pure Frosted/Solid Engine, Deep Studio Customization & `kova-ctl`**
+
+## Highlights in v4.0.0
+
+### Zero Liquid Glass — Pure Frosted (Kawase) & Solid Matte Engine
+- **Removed all Liquid Glass refraction shaders & `VitrumBackdrop` FBO capture** (`vitrum_refract`, `vitrum_glass`, `vitrum_crown`, `vitrum_crown_bar`, `vitrum_prism_ring`, plus the 32ms `liveGeoTracker` polling loop). Retained only `vitrum_loupe.frag.qsb` for **Kova Loupe (`SUPER + Z`)**.
+- **6 Curated Surface & Blur Presets + Full Kawase Controls:** Switch live between **Airy**, **Silk**, **Velvet**, **Smoked**, **Vivid**, and **Solid Matte** (`0%` blur GPU), or fine-tune Frosted Opacity, Radius, Passes (`1–5`), Vibrancy, Contrast, Brightness, Grain, and Window Opacity live via native Hyprland `variant = 0`.
+- **Measured Cold-Start Footprint:** **`223.6 MB PSS`** and **`0%` idle GPU** on dual high-refresh monitors (240Hz + 144Hz) with **0 QML/Lua warnings**.
+
+### Seamless 4-Edge Sculpted Bar & Zero-Seam Docking
+- **4-Edge Concave Drawer Fusion (`Top / Bottom / Left / Right`):** Upgraded `CrownSurface` and `LiquidMorphSurface` to canonical 4-edge C1 concave attachment so Control Center, Kova Hub, Audio/EQ, and System Monitor extrude seamlessly from both horizontal (`Bar.qml`) and vertical (`VerticalBar.qml`) bars.
+- **0.0px Blur Seam + True Live Window Blur (Unified Single-Surface Bar & Drawers):** Hosted `ControlCenter`, `MediaPopup`, `AudioPopup`, and `SystemMonitorPopup` directly inside `Bar.qml` and `VerticalBar.qml` via lazy `Loader`s + multi-region `mask: Region` click-through so Hyprland executes one single live Kawase blur pass across the merged bar+drawer silhouette (0px seam, zero wallpaper bleed-through, 0 MB extra idle RAM).
+- **Architectural Screen-Frame Corners & Morphing Workspaces:** Added click-through (`mask: Region`) concave screen-frame outer corners on both horizontal and vertical bars, **Morphing Bars / Roman / Numbers** workspace capsules, CPU/RAM micro-meters, and a two-tone mono clock.
+
+### Material 3 Expressive Redesign & Deep Customization
+- **Kova Studio (`SUPER + ,`):** Completely rebuilt without icon boxes or wireframe borders — adds live **UI Density** (`Compact / Comfortable`), **Corner Geometry** (`Sharp / Soft / Pill`), live **UI & Mono Font** pickers, **Custom Accent HEX + Vibrancy (`65–135%`)**, **Bar Left/Center/Right Module Slot Editor**, **Custom Control Center Quick Actions Editor** (up to 6 from 12 actions), independent **Popup Style** (`Attached` vs `Floating`), and synced **Instant (0ms) / Snappy / Smooth** motion curves.
+- **Asymmetric Control Center (`SUPER + Space`):** Hero Wi-Fi/BT duo, 5 shape-morphing Circle↔Squircle toggles, adaptive Now-Playing / live CPU-RAM strip, Audio/EQ studio, and customizable quick actions footer.
+- **Unified Kova Overlays:** Rebuilt `MediaPopup`, `AudioPopup`, `EqualizerPanel`, `SystemMonitorPopup`, `PrismWheel` (zero-shader 2D Canvas), `AppLauncher`, `Dock`, `PowerMenu`, `CheatSheet`, `WelcomeWizard`, `LockScreen` (auto-detected distro badge), `AboutPopup` (auto-detected distro quote), `WallpaperPicker`, `WindowOverview`, `AltTabSwitcher`, `CaptureHub`, `CapturePreviewToast`, `ClipboardPopup`, `QuickNotes`, `DesktopWidgets`, `DesktopContextMenu`, `NotificationToasts`, `OsdPopup`, and `OpticalLoupe` (**Kova Loupe**).
+- **`kova-ctl` & `kova-update`:** New CLI control & diagnostic doctor (`kova-ctl --doctor`, `surface`, `bar`, `pos`, `theme`, `mode`, `gamemode`, `restart`) with `vitrum-ctl` / `vitrum-update` compatibility symlinks.
+
+---
+
+# Vitrum v3.4.0
+
+**Signature Optical Identity — Vitrum Crown, Prism Wheel, Optical Loupe, Audio-Reactive Prism Glass & Quiet Glass UI**
+
+## Highlights in v3.4.0
+
+### Vitrum Crown (`barStyle = "crown"`) & Zero-Seam Extruded Panels
+- **Monolithic Full-Width Optical Glass Bar (`vitrum_crown_bar.frag.qsb`):** Fuses the left cluster, deeper center Crown, and right cluster (including System Tray and controls) into one edge-to-edge optical glass surface (`x = 0, y = 0`) with C1-continuous concave S-curve shoulders and a matching zero-shader Canvas fallback for Frosted and Solid modes.
+- **Corner-Fused Zero-Seam Popups (`vitrum_crown.frag.qsb`):** Control Center and 10-Band Equalizer attach flush to the right monitor edge with a single inward concave Crown wing on the left; System & GPU Monitor mirrors this flush on the left edge; Dynamic Island extrudes centered with dual concave wings. Live bar rim cutouts (`uCutoutStart..uCutoutEnd`) erase the junction line cleanly so bar and panel read as one continuous piece of glass.
+- **Wayland Layer-Margin Fix:** Enabled synchronous `blockLoading: true` on `state.json` and moved floating bar spacing inside `Bar.qml` (keeping Wayland layer margins at `0`) so live switching between `Pills / Crown / Floating / Attached` never hits stale compositor margin commits.
+
+### Vitrum Prism Wheel (`SUPER + X`)
+- **Custom Optical Torus Shader (`vitrum_prism_ring.frag.qsb`):** Cursor-centered Snell-refracting 3D glass ring with an air moat, floating crystal center hub, etched radial dividers, live cursor-angle light beam, and zero-shader Solid mode Canvas fallback.
+- **8 Radial Actions:** Capture Studio, Control Center, Audio/EQ, Surface Mode (RMB cycles Glass/Frosted/Solid live without closing), Power, Notes, Wallpapers, and Overview — navigable by mouse flick, `1–8` keys, or arrows + `Enter`. Lazy-loaded (`0 MB` idle RAM).
+
+### Vitrum Optical Loupe (`SUPER + Z`)
+- **Physical Magnifying Lens (`vitrum_loupe.frag.qsb`):** Pre-captures the active monitor (`grim`) and magnifies `2× / 4× / 8× / 12×` through a convex refracting glass lens with subtle RGB rim dispersion, toggleable etched pixel grid (`G`), and adaptive 1-pixel target crosshair.
+- **Live Pixel Inspector & 2-Point Ruler:** Instant `HEX / RGB / OKLCH` readout (`Tab` cycles format, LMB copies, `Shift + LMB` copies without closing), plus RMB / `Space` 2-point pixel distance, bounding-box (`W×H px`), and angle (`°`) ruler. Temp snapshots are removed immediately on close (`0 MB` idle RAM).
+
+### Audio-Reactive Prism Glass & Quiet Glass UI Polish
+- **Sub-Bass Optical Pulse:** Smoothly extracts low-frequency energy from `cava` (only while playing) to subtly modulate glass Fresnel rim glow and chromatic RGB dispersion across `CrownBarSurface`, `CrownSurface`, `GlassPill`, and `LiquidMorphSurface` — strict `0%` GPU when paused, silent, in Solid mode, or in Game Mode.
+- **Quiet Glass UI Declutter:** Removed nested inner wireframe borders from `BentoTile`, `SettingsCard`, `SegmentedControl`, `VitrumToggle`, `GlassSlider`, `SettingSlider`, `ControlCenter`, `AudioPopup`, `MediaPopup`, `SettingsWindow`, `AppLauncher`, and `CheatSheet`, leaving calm tonal fills inside the outer optical glass rim.
+- **Kinetic Micro-Interactions & Expressive Physics:** Added elastic two-speed stretching `LiquidWorkspaces` indicator, per-digit vertical `RollingClock` (Bar & Hero Desktop Clock), gliding luminous hover bead + animated bar icons (180° sun/moon spin, ringing notification bell, pulsing volume icon), cursor-origin `StateLayer` click ripples & radius morph on tiles/toggles, directional tab slides, cosine wave-magnification Dock with launch bounce & gliding tooltip, and M3 Emphasized Bezier spring curves (`0%` idle GPU).
+- **Measured Footprint:** `~252 MB PSS` cold start and `0%` idle GPU on dual high-refresh monitors (240Hz + 144Hz), with zero QML/GLSL warnings.
+
+---
+
 # Vitrum v3.3.0
 
 **Performance Hardening, Live Window Refraction, PipeWire EQ v2, Game Mode v2, Display/ddcutil Manager, 8 Desktop Widgets, Solid Mode & `vitrum-ctl`**
 
 ## Highlights in v3.3.0
 
-### Complete Vitrum Design System & Full UI Overhaul (macOS Tahoe / Material 3 Expressive)
-- **Unified Design System Primitives:** Added reusable `SettingsCard`, `BentoTile`, `VitrumToggle`, and gliding-pill `SegmentedControl` components with full Material 3 tonal surface tokens (`surfaceContainerLow` → `surfaceContainerHighest`) and crystal 3-mode adaptation (**Vitrum Liquid Glass** / **Silk Frosted** / **Solid No-Blur**).
+### Complete Vitrum Design System & Full UI Overhaul
+- **Unified Design System Primitives:** Added reusable `SettingsCard`, `BentoTile`, `VitrumToggle`, and gliding-pill `SegmentedControl` components with tonal surface tokens (`surfaceContainerLow` → `surfaceContainerHighest`) and 3-mode adaptation (**Vitrum Liquid Glass** / **Silk Frosted** / **Solid No-Blur**).
 - **Redesigned Vitrum Settings (`SUPER + ,`):** Categorized 4-group sidebar with tinted squircle icon badges, live instant Settings search jumping directly to tabs and sub-tabs, sticky context header with live status pills, and card-based layouts across all 10 tabs.
 - **Bento Control Center (`SUPER + Space`):** Distro/user identity header with quick Settings/Lock/Power trio, 2-line live status Bento tiles (including Bluetooth battery % and RMB quick-jump to Settings), gliding segmented tab/palette/profile controls, and grouped Audio & Palette cards.
-- **Polished Dynamic Island, Audio Studio & Overlays:** Unified gliding tabs, draggable Media seek bar, spring-switch 10-band EQ with lazy drag-droplet shaders, clickable prefix mode bar (`= > ? ~ @`) in App Launcher, Solid-mode onboarding card in Welcome Wizard, Bento Power Menu with keycaps, and crystal Liquid Glass clarity across Wallpaper Picker, About, and Keybinds Cheat Sheet.
+- **Polished Dynamic Island, Audio Studio & Overlays:** Unified gliding tabs, draggable Media seek bar, spring-switch 10-band EQ with lazy drag-droplet shaders, clickable prefix mode bar (`= > ? ~ @`) in App Launcher, Solid-mode onboarding card in Welcome Wizard, Power Menu with keycaps, and crystal Liquid Glass clarity across Wallpaper Picker, About, and Keybinds Cheat Sheet.
 
 ### Live Window Refraction & Solid (No Blur) Mode
 - **Real-Time Live Window Refraction:** Windows sliding underneath the Bar and Dock refract live through Vitrum's Snell's Law GLSL shader with persistent `Hyprland.toplevels` delegates (zero flicker, 0% idle GPU) + an ON/OFF toggle in Settings.
-- **New Solid (No Blur / No Glass) Mode:** Zero blur, zero GLSL shader passes, and zero backdrop RAM — clean opaque Material You surfaces across all 10 color themes (`SUPER + F2` cycles `Vitrum Glass → Silk Frosted → Solid`, or via Settings / `vitrum-ctl glass solid`).
+- **New Solid (No Blur / No Glass) Mode:** Zero blur, zero GLSL shader passes, and zero backdrop RAM — clean opaque surfaces across all 10 color themes (`SUPER + F2` cycles `Vitrum Glass → Silk Frosted → Solid`, or via Settings / `vitrum-ctl glass solid`).
 - **~60% Faster GLSL Shader (`vitrum_refract.frag.qsb`):** Adaptive interior sampling (16 taps instead of 48 where dispersion is sub-pixel) while keeping full 3-channel RGB prismatic dispersion along curved bezels.
 
 ### RAM, CPU & Multi-Monitor Hardening (~235 MB PSS on Dual Monitors)
@@ -36,7 +87,7 @@
 
 # Vitrum v3.0.0
 
-**Material You & Native Liquid Glass desktop shell for Hyprland 0.57+ (Lua) + Quickshell + Matugen v4**
+**Optical Liquid Glass desktop shell for Hyprland 0.57+ (Lua) + Quickshell + Matugen v4**
 
 ## Highlights in v3.0.0
 
@@ -59,15 +110,15 @@
 - Applies live across Quickshell, Hyprland, Hyprlock, Kitty, Neovim, Cava, btop, GTK3/4, Qt6, and Firefox.
 
 ### New Interactive Overlays & Utilities
-- **Interactive Welcome Wizard (`SUPER + Shift + W`):** VisionOS-style 3-step onboarding tour on fresh installs with live wireframe bar preview, glass mode, device profile, and color themes.
-- **Capture & Color Studio HUD (`Print` / `SUPER + Shift + P`):** macOS `Cmd+Shift+5`-style toolbar for Region / Window / Full / 3s Delay screenshots (Satty or Copy), screen/region recording, and `hyprpicker` with recent 6 HEX history.
+- **Interactive Welcome Wizard (`SUPER + Shift + W`):** 3-step onboarding tour on fresh installs with live wireframe bar preview, glass mode, device profile, and color themes.
+- **Capture & Color Studio HUD (`Print` / `SUPER + Shift + P`):** Toolbar for Region / Window / Full / 3s Delay screenshots (Satty or Copy), screen/region recording, and `hyprpicker` with recent 6 HEX history.
 - **Quick Glass Scratchpad (`SUPER + G`):** Auto-saving translucent quick notes drawer.
 - **Mission Control Workspace Overview (`SUPER + Tab`):** Real-time `ScreencopyView` live window thumbnails.
 - **3D Wallpaper Carousel & Wallhaven Online Browser (`SUPER + W`)** + **Native Lockscreen (`SUPER + L`)**.
 
 ### Multi-Distro Support, PC/Laptop Profiles & Updater
-- **Multi-distro `install.sh`:** Auto-detects **Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Artix, Fedora, Nobara, openSUSE Tumbleweed, Debian, Ubuntu, Pop!_OS, Mint, Void, NixOS, Gentoo** (`--configs-only` supported).
+- **Multi-distro `install.sh`:** Auto-detects **Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Artix, Fedora, Nobara, openSUSE Tumbleweed, Debian, Ubuntu, Pop!_OS, Mint, Void, NixOS, Gentoo** (`--configs-only` / `--skip-deps` supported).
 - **Desktop PC vs Laptop Profile:** Interactive choice in `install.sh` (or `--desktop` / `--laptop`); laptops get Battery HUD + low-battery alerts, Display Brightness slider + OSD, and Power Profiles.
 - **Auto-Detected Distro Logos (50+ distros):** Automatic logo in About (`SUPER + I`), Panel, Dock, Settings, and Fastfetch.
 - **Multi-Distro System Updates Pill** (`pacman`/`dnf`/`zypper`/`apt`/`xbps`) & safe **`vitrum-update`** updater preserving `state.json`, `todos.json`, `notes.txt`, and `monitors.lua`.
-- **Performance & Stability:** Tuned for low RAM (~200 MB PSS) and minimal idle GPU usage (`vfr`, `direct_scanout`, `passes = 2`), plus global **Fast / Normal / Relaxed** spring animation speed.
+- **Performance & Stability:** Tuned for low RAM (~200–250 MB PSS) and minimal idle GPU usage (`vfr`, `direct_scanout`), plus global **Fast / Normal / Relaxed** spring animation speed.

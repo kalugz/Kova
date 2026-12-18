@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Vitrum Dependency Installer & Runtime Verifier
+# Kova Dependency Installer & Runtime Verifier
 # Supports: Arch-based (Arch, CachyOS, EndeavourOS, Manjaro, Garuda, Artix, ...),
 #           Debian/Ubuntu/Devuan-based, Fedora/Nobara/Atomic, openSUSE, Gentoo, Void, NixOS.
 
@@ -24,7 +24,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Install and verify system dependencies for Vitrum (Hyprland Lua + Quickshell + Matugen v4).
+Install and verify system dependencies for Kova (Hyprland Lua + Quickshell + Matugen v4).
 
 Options:
   --check-only   Only verify installed binaries, DSP modules, and fonts (no installs)
@@ -398,7 +398,7 @@ verify_runtime() {
     if command -v python3 >/dev/null 2>&1; then
         ok "Python 3 found"
     else
-        err "python3 is NOT installed (required by Vitrum helper scripts)"
+        err "python3 is NOT installed (required by Kova helper scripts)"
         missing=1
     fi
 
@@ -424,7 +424,7 @@ verify_runtime() {
         if [[ "$mat_major" =~ ^[0-9]+$ ]] && [[ "$mat_major" -ge 4 ]]; then
             ok "Matugen v$mat_ver found (>= v4)"
         else
-            warn "Matugen v$mat_ver found, but Vitrum requires Matugen v4+ for dynamic themes (built-in presets still work)"
+            warn "Matugen v$mat_ver found, but Kova requires Matugen v4+ for dynamic themes (built-in presets still work)"
         fi
     else
         warn "Matugen not found (dynamic wallpaper colors disabled; 9 built-in themes still work)"
@@ -433,8 +433,8 @@ verify_runtime() {
     # 6. Wallpaper daemon, Lua, media, capture, clipboard, network, shell tools
     check_optional_bin "Wallpaper daemon"  "install awww or swww for animated & per-monitor wallpapers" awww swww
     check_optional_bin "Lua"               "embedded in Hyprland 0.57+, optional in PATH" lua lua5.4 luajit
-    check_optional_bin "Media controls"    "Dynamic Island MPRIS playback & lyrics" playerctl
-    check_optional_bin "Audio visualizer"  "16-bar live spectrum in Dynamic Island" cava
+    check_optional_bin "Media controls"    "Kova Hub MPRIS playback & lyrics" playerctl
+    check_optional_bin "Audio visualizer"  "16-bar live spectrum in Kova Hub" cava
     check_optional_bin "Screenshots"       "Capture Studio region/window/full shots" grim
     check_optional_bin "Region selector"   "Capture Studio region & recording selection" slurp
     check_optional_bin "Shot annotator"    "Capture Studio image annotation editor" satty
@@ -448,8 +448,8 @@ verify_runtime() {
     check_optional_bin "Bluetooth manager" "Control Center & Settings Bluetooth panel" bluetoothctl
     check_optional_bin "Night light"       "warm color temperature filter" hyprsunset
     check_optional_bin "Idle daemon"       "automatic lock & DPMS sleep" hypridle
-    check_optional_bin "File finder"       "Super-Launcher '~' instant file search" fd fdfind
-    check_optional_bin "Terminal"          "default Vitrum terminal" kitty
+    check_optional_bin "File finder"       "Command Palette '~' instant file search" fd fdfind
+    check_optional_bin "Terminal"          "default Kova terminal" kitty
     check_optional_bin "Shell prompt"      "Zsh + Starship pill prompt" starship
 
     if [[ "$DEVICE_TYPE" == "laptop" ]]; then
@@ -474,7 +474,7 @@ verify_runtime() {
     fi
 
     if [[ "$missing" -ne 0 ]]; then
-        err "Core dependencies are missing. Resolve the errors above before launching Vitrum."
+        err "Core dependencies are missing. Resolve the errors above before launching Kova."
         return 1
     fi
 

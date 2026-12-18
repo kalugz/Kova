@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../services"
 
-// Lazy-loaded Snell-Refracted Liquid Glass Desktop Right-Click Context Menu (0% idle GPU when closed!)
+// Kova Lazy-loaded Desktop Right-Click Context Menu (Pure M3 Expressive Tonal)
 PanelWindow {
     id: ctxWin
 
@@ -30,25 +30,11 @@ PanelWindow {
     readonly property real menuW: 256
     readonly property real menuH: menuCol.implicitHeight + 20
 
-    // Clamp menu safely inside monitor bounds (clearing top/bottom bar & dock)
     readonly property real clampedX: Math.max(14, Math.min(screenW - menuW - 14, ShellState.desktopMenuX))
     readonly property real clampedY: Math.max(
         ShellState.barPosition === "top" ? (ShellState.barHeight + 18) : 14,
         Math.min(screenH - menuH - 18, ShellState.desktopMenuY)
     )
-
-    // Cropped backdrop centered tightly around the popup menu
-    VitrumBackdrop {
-        id: ctxBackdrop
-        screen: ctxWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: Math.max(0, ctxWin.clampedX - 44)
-        regionY: Math.max(0, ctxWin.clampedY - 44)
-        regionW: ctxWin.menuW + 88
-        regionH: ctxWin.menuH + 88
-    }
 
     readonly property var menuItems: [
         { id: "wallpaper", icon: "󰸉", label: I18n.t("ctxWallpaper"), hint: "Super+W", danger: false },
@@ -57,7 +43,7 @@ PanelWindow {
         { id: "capture",   icon: "󰄀", label: I18n.t("ctxCapture"),   hint: "Print",   danger: false },
         { id: "notes",     icon: "󰠮", label: I18n.t("ctxNotes"),     hint: "Super+G", danger: false },
         { id: "sep1" },
-        { id: "glass",     icon: ShellState.glassMode === "solid" ? "󰆢" : (ShellState.glassMode === "frosted" ? "󰂵" : "󰖨"), label: ShellState.glassMode === "solid" ? I18n.t("glassPrism") : (ShellState.glassMode === "frosted" ? I18n.t("glassSolid") : I18n.t("glassSilk")), hint: "Super+F2", danger: false },
+        { id: "surface",   icon: ShellState.glassMode === "solid" ? "󰂵" : "󰆢", label: ShellState.glassMode === "solid" ? "Frosted Blur" : "Solid Matte", hint: "Super+F2", danger: false },
         { id: "theme",     icon: ShellState.mode === "dark" ? "󰖨" : "󰖔", label: ShellState.mode === "dark" ? I18n.t("lightMode") : I18n.t("darkMode"), hint: "Super+Shift+T", danger: false },
         { id: "settings",  icon: "󰒓", label: I18n.t("settingsTitle"), hint: "Super+,", danger: false },
         { id: "about",     icon: "󰋼", label: I18n.t("aboutTitle"),    hint: "Super+I", danger: false },
@@ -82,7 +68,7 @@ PanelWindow {
             case "terminal":  Quickshell.execDetached(["kitty"]); break;
             case "capture":   ShellState.toggleCaptureHub(); break;
             case "notes":     ShellState.toggleNotes(); break;
-            case "glass":     ShellState.toggleLiquidGlass(); break;
+            case "surface":   ShellState.toggleLiquidGlass(); break;
             case "theme":     ShellState.toggleMode(); break;
             case "settings":  ShellState.toggleSettings(0); break;
             case "about":     ShellState.toggleAbout(); break;
@@ -95,7 +81,6 @@ PanelWindow {
         focus: true
         Keys.onEscapePressed: ShellState.closeDesktopMenu()
 
-        // Click anywhere outside the menu to dismiss (or right-click elsewhere to reposition!)
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -109,29 +94,23 @@ PanelWindow {
             }
         }
 
-        GlassPill {
+        Rectangle {
             id: menuCard
-            backdrop: ctxBackdrop
-            screenX: ctxWin.clampedX
-            screenY: ctxWin.clampedY
-            dropShadow: true
-            shadowPad: 12
-            refractTintAlpha: Theme.isDark ? 0.26 : 0.34
-
             x: ctxWin.clampedX
             y: ctxWin.clampedY
             width: ctxWin.menuW
             height: ctxWin.menuH
-            cornerRadius: 22
+            radius: Theme.rLg
+            color: Theme.panelBg
 
             transformOrigin: Item.TopLeft
             opacity: ctxWin.entered ? 1.0 : 0.0
-            scale: ctxWin.entered ? 1.0 : 0.90
+            scale: ctxWin.entered ? 1.0 : 0.94
 
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(210); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
-            Behavior on x { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
-            Behavior on y { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(115); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutExpo } }
+            Behavior on x { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
 
             ColumnLayout {
                 id: menuCol
@@ -160,20 +139,19 @@ PanelWindow {
                             anchors.leftMargin: 8
                             anchors.rightMargin: 8
                             height: 1
-                            color: Theme.glassBorder
-                            opacity: 0.45
+                            color: Theme.tonalHigh
                         }
 
                         Rectangle {
                             visible: !rowWrap.isSep
                             anchors.fill: parent
-                            radius: 12
+                            radius: Theme.rSm
                             color: itemMouse.containsMouse
                                 ? (rowWrap.modelData.danger
                                     ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22)
-                                    : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.65))
+                                    : Theme.primaryContainer)
                                 : "transparent"
-                            Behavior on color { ColorAnimation { duration: 110 } }
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(95) } }
 
                             RowLayout {
                                 anchors.fill: parent

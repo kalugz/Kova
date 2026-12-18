@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: toastWin
 
-    // Floating notification stack (top-right, never steals focus, ignores exclusion)
+    // Kova Floating Notification Stack — Pure M3 Expressive Tonal (top-right, never steals focus)
     WlrLayershell.namespace: "quickshell-glass-notifications"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -18,45 +18,24 @@ PanelWindow {
         right: true
     }
 
-    readonly property int vertW: Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
-    readonly property int toastMarginTop: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 12 : 20)) : 14
-    readonly property int toastMarginRight: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" ? 10 : 20)) : 14
+    readonly property int vertW: Math.max(44, Math.min(54, (ShellState.barHeight || 42) + 4))
+    readonly property int toastMarginTop: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" ? 12 : 20)) : 14
+    readonly property int toastMarginRight: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" ? 10 : 20)) : 14
     margins {
         top: toastMarginTop
         right: toastMarginRight
     }
 
-    implicitWidth: 380
-    implicitHeight: Math.min(680, toastCol.implicitHeight + 16)
+    implicitWidth: 376
+    implicitHeight: Math.min(680, toastCol.implicitHeight + 12)
     color: "transparent"
-
-    readonly property real winScreenX: (screen ? screen.width : 1920) - toastMarginRight - toastWin.width
-    readonly property real winScreenY: toastMarginTop
-
-    VitrumBackdrop {
-        id: toastBackdrop
-        screen: toastWin.screen
-        active: NotificationService.popups.length > 0
-        captureWindows: true
-        refreshMs: 420
-        regionX: toastWin.winScreenX - 40
-        regionY: toastWin.winScreenY - 40
-        regionW: toastWin.width + 80
-        regionH: Math.max(220, toastWin.height + 80)
-    }
-
-    Item {
-        id: toastCoordRoot
-        anchors.fill: parent
-        visible: false
-    }
 
     ColumnLayout {
         id: toastCol
         anchors.top: parent.top
         anchors.right: parent.right
-        width: 368
-        spacing: 10
+        width: 364
+        spacing: 8
 
         Repeater {
             model: NotificationService.popups
@@ -66,15 +45,13 @@ PanelWindow {
                 required property var modelData
 
                 Layout.fillWidth: true
-                implicitHeight: cardCol.implicitHeight + 30
+                implicitHeight: cardCol.implicitHeight + 28
 
                 property bool entered: false
                 property bool hovered: cardHover.hovered
                 property real timeLeft: 1.0
 
-                Component.onCompleted: {
-                    Qt.callLater(() => { entered = true; });
-                }
+                Component.onCompleted: Qt.callLater(() => { entered = true; })
 
                 // Countdown progress bar (pauses while hovered)
                 NumberAnimation {
@@ -89,33 +66,23 @@ PanelWindow {
                     onFinished: NotificationService.dismissPopup(toastItem.modelData.uid)
                 }
 
-                GlassPill {
+                Rectangle {
                     id: card
-                    backdrop: toastBackdrop
-                    coordRoot: toastCoordRoot
-                    rootScreenX: toastWin.winScreenX
-                    rootScreenY: toastWin.winScreenY
-                    dropShadow: true
-                    shadowPad: 8
                     anchors.fill: parent
-                    cornerRadius: 22
-                    active: toastItem.modelData.isCritical
-                    accentColor: toastItem.modelData.isCritical ? Theme.errorColor : Theme.primary
-                    customFill: toastItem.modelData.isCritical
-                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, ShellState.liquidGlass ? 0.24 : 0.28)
-                        : "transparent"
+                    radius: Theme.rLg
+                    color: toastItem.modelData.isCritical
+                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, Theme.isSolid ? 0.94 : 0.80)
+                        : Theme.panelBg
+                    clip: true
 
-                    x: toastItem.entered ? 0 : 44
-                    opacity: toastItem.entered ? 1.0 : 0.0
-                    scale: toastItem.entered ? 1.0 : 0.94
-
-                    Behavior on x { NumberAnimation { duration: ShellState.animMs(270); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
-                    Behavior on opacity { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
-
-                    HoverHandler {
-                        id: cardHover
+                    transform: Translate {
+                        x: toastItem.entered ? 0 : 28
+                        Behavior on x { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
                     }
+                    opacity: toastItem.entered ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+
+                    HoverHandler { id: cardHover }
 
                     // Left or right click dismisses the toast while keeping it in history
                     MouseArea {
@@ -130,19 +97,19 @@ PanelWindow {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.leftMargin: 15
-                        anchors.rightMargin: 15
-                        anchors.topMargin: 13
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        anchors.topMargin: 12
                         spacing: 8
 
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 11
 
-                            // Notification icon / image
+                            // App icon / image (no wireframe border, clean rounded icon)
                             Item {
-                                implicitWidth: 38
-                                implicitHeight: 38
+                                implicitWidth: 36
+                                implicitHeight: 36
                                 Layout.alignment: Qt.AlignTop
 
                                 readonly property string iconSrc: {
@@ -154,18 +121,18 @@ PanelWindow {
                                 }
 
                                 Rectangle {
+                                    visible: nImg.status !== Image.Ready
                                     anchors.fill: parent
-                                    radius: 12
+                                    radius: Theme.rSm
                                     color: toastItem.modelData.isCritical
-                                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22)
-                                        : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
+                                        ? Qt.rgba(0, 0, 0, 0.22)
+                                        : Theme.tonalMid
                                 }
 
                                 RoundedImage {
                                     id: nImg
                                     anchors.fill: parent
-                                    anchors.margins: 2
-                                    radius: 10
+                                    radius: Theme.rSm
                                     source: parent.iconSrc
                                 }
 
@@ -174,7 +141,7 @@ PanelWindow {
                                     text: toastItem.modelData.isCritical ? "󰀦" : "󰂚"
                                     font.family: Theme.fontIcon
                                     font.pixelSize: 18
-                                    color: toastItem.modelData.isCritical ? Theme.errorColor : Theme.primary
+                                    color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.primary
                                     visible: nImg.status !== Image.Ready
                                 }
                             }
@@ -192,7 +159,7 @@ PanelWindow {
                                         font.family: Theme.fontUi
                                         font.pixelSize: 11
                                         font.weight: Font.DemiBold
-                                        color: toastItem.modelData.isCritical ? Theme.errorColor : Theme.primary
+                                        color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.primary
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
@@ -201,14 +168,15 @@ PanelWindow {
                                         text: toastItem.modelData.time
                                         font.family: Theme.fontMono
                                         font.pixelSize: 10
-                                        color: Theme.fgSurfaceVariant
+                                        color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurfaceVariant
+                                        opacity: toastItem.modelData.isCritical ? 0.8 : 1.0
                                     }
 
-                                    GlassPill {
+                                    Rectangle {
                                         implicitWidth: 22
                                         implicitHeight: 22
-                                        cornerRadius: 11
-                                        interactive: true
+                                        radius: 11
+                                        color: nClsM.containsMouse ? Theme.tonalHover : Theme.tonalMid
 
                                         Text {
                                             anchors.centerIn: parent
@@ -219,7 +187,9 @@ PanelWindow {
                                         }
 
                                         MouseArea {
+                                            id: nClsM
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: NotificationService.dismissPopup(toastItem.modelData.uid)
                                         }
@@ -232,7 +202,7 @@ PanelWindow {
                                     font.family: Theme.fontUi
                                     font.pixelSize: 13
                                     font.weight: Font.Bold
-                                    color: Theme.fgSurface
+                                    color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurface
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
@@ -244,7 +214,8 @@ PanelWindow {
                                     text: toastItem.modelData.body
                                     font.family: Theme.fontUi
                                     font.pixelSize: 12
-                                    color: Theme.fgSurfaceVariant
+                                    color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurfaceVariant
+                                    opacity: toastItem.modelData.isCritical ? 0.88 : 1.0
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 3
                                     elide: Text.ElideRight
@@ -261,28 +232,31 @@ PanelWindow {
                             Repeater {
                                 model: toastItem.modelData.actions
 
-                                GlassPill {
+                                Rectangle {
+                                    id: actBtn
                                     required property var modelData
                                     Layout.fillWidth: true
                                     implicitHeight: 28
-                                    cornerRadius: 14
-                                    interactive: true
-                                    active: true
+                                    radius: Theme.rSm
+                                    color: actM.containsMouse ? Theme.primary : Theme.primaryContainer
+                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: parent.modelData.text
+                                        text: actBtn.modelData.text
                                         font.family: Theme.fontUi
                                         font.pixelSize: 11
-                                        font.weight: Font.Medium
-                                        color: Theme.fgPrimaryContainer
+                                        font.weight: Font.DemiBold
+                                        color: actM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer
                                         elide: Text.ElideRight
                                     }
 
                                     MouseArea {
+                                        id: actM
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: NotificationService.invokeAction(toastItem.modelData.uid, parent.modelData)
+                                        onClicked: NotificationService.invokeAction(toastItem.modelData.uid, actBtn.modelData)
                                     }
                                 }
                             }
@@ -294,24 +268,15 @@ PanelWindow {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.leftMargin: 18
-                        anchors.rightMargin: 18
-                        anchors.bottomMargin: 4
-                        height: 2.5
-                        radius: 1.5
-                        color: Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.16)
+                        height: 3
+                        color: Theme.tonalHigh
 
                         Rectangle {
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             width: parent.width * toastItem.timeLeft
-                            radius: 1.5
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: toastItem.modelData.isCritical ? Theme.errorColor : Theme.primary }
-                                GradientStop { position: 1.0; color: toastItem.modelData.isCritical ? Theme.errorColor : Theme.tertiary }
-                            }
+                            color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.primary
                         }
                     }
                 }
