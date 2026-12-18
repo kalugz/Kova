@@ -1,5 +1,5 @@
--- Vitrum — Hyprland (Lua) entry point
--- Material You (Matugen v4) + Native Liquid Glass (Hyprland Acrylic Blur + Quickshell)
+-- Kova — Hyprland 0.57+ (Lua) entry point
+-- Material 3 Expressive + Pure Frosted / Solid Engine (Quickshell + Matugen v4)
 
 require("modules.env")
 require("modules.monitors")

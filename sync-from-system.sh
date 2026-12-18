@@ -10,9 +10,29 @@ for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4
     cp -a "$HOME/.config/$dir" "$REPO_DIR/config/$dir"
 done
 
-# Clean up machine-specific backups, personal notes/todos, and generated caches
-rm -f "$REPO_DIR/config/hypr/hyprland.lua.bak" "$REPO_DIR/config/hypr/monitors.conf" "$REPO_DIR/config/quickshell/notes.txt" "$REPO_DIR/config/quickshell/todos.json"
+# Clean up machine-specific backups, personal monitors/notes/todos, and generated caches
+rm -f "$REPO_DIR/config/hypr/hyprland.lua.bak" "$REPO_DIR/config/hypr/monitors.conf" "$REPO_DIR/config/hypr/monitors.lua" "$REPO_DIR/config/quickshell/notes.txt" "$REPO_DIR/config/quickshell/todos.json"
 rm -rf "$REPO_DIR/config/matugen/generated"
+
+# Sanitize machine-specific fields in repo state.json so fresh installs stay portable
+if [ -f "$REPO_DIR/config/quickshell/state.json" ] && command -v python3 >/dev/null 2>&1; then
+    python3 - "$REPO_DIR/config/quickshell/state.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+with open(p, "r", encoding="utf-8") as f:
+    data = json.load(f)
+data["wallpaper"] = ""
+data["firstRunDone"] = False
+data["eqDeviceProfilesJson"] = "{}"
+data["monitorWallpapersJson"] = "{}"
+data["weatherCity"] = "London"
+data["weatherLat"] = 51.5074
+data["weatherLon"] = -0.1278
+with open(p, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=4, sort_keys=True)
+    f.write("\n")
+PY
+fi
 
 cp -a "$HOME/.config/starship.toml" "$REPO_DIR/config/starship.toml"
 cp -a "$HOME/.zshrc" "$REPO_DIR/zshrc"
