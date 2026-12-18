@@ -8,30 +8,12 @@ import "../services"
 PanelWindow {
     id: launcher
 
-    // Raycast-style Liquid Glass Super-Launcher:
-    // Apps | = calc | > cmd | ? web search | ~ file search (fd) | @ quick actions
+    // Kova Command Palette — Pure M3 Expressive Fuzzy Launcher
+    // Apps | = calc | > shell | ? web | ~ files (fd) | @ kova actions
     WlrLayershell.namespace: "quickshell-glass-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
-
-    readonly property bool isSolid:  ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-    readonly property color subPillBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.92)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.16 : 0.24)
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.42 : 0.52))
 
     readonly property string pos: ShellState.launcherPosition || "center"
     readonly property bool isCenter: pos === "center"
@@ -47,26 +29,9 @@ PanelWindow {
         bottom: isSide || isBottom
     }
 
-    implicitWidth: isSide ? 456 : (isBottom ? 684 : 624)
-    implicitHeight: isSide ? (screen ? screen.height : 1080) : (isBottom ? 508 : 516)
+    implicitWidth: isSide ? 444 : (isBottom ? 668 : 612)
+    implicitHeight: isSide ? (screen ? screen.height : 1080) : (isBottom ? 496 : 504)
     color: "transparent"
-
-    readonly property real screenW: screen ? screen.width : 1920
-    readonly property real screenH: screen ? screen.height : 1080
-    readonly property real winScreenX: isLeft ? 0 : (isRight ? (screenW - launcher.width) : Math.round((screenW - launcher.width) / 2))
-    readonly property real winScreenY: isSide ? 0 : (isBottom ? (screenH - launcher.height) : Math.round((screenH - launcher.height) / 2))
-
-    VitrumBackdrop {
-        id: launcherBackdrop
-        screen: launcher.screen
-        active: true
-        captureWindows: true
-        refreshMs: 420
-        regionX: Math.max(0, launcher.winScreenX - 44)
-        regionY: Math.max(0, launcher.winScreenY - 44)
-        regionW: launcher.width + 88
-        regionH: launcher.height + 88
-    }
 
     property string query: ""
     property int selectedIndex: 0
@@ -98,7 +63,6 @@ PanelWindow {
         return "";
     }
 
-    // Web search engines (? mode)
     readonly property var webItems: {
         if (!isWebMode) return [];
         const q = query.trim().slice(1).trim();
@@ -112,32 +76,33 @@ PanelWindow {
         ];
     }
 
-    // Quick Vitrum & Hyprland command palette (@ mode)
     readonly property var allActions: [
-        { id: "glass",     icon: "󰂵", title: "Toggle Liquid Glass / Frosted Blur", desc: "Switch Hyprland acrylic & kawase",     k: "glass blur acrylic frosted" },
-        { id: "theme",     icon: "󰖔", title: "Toggle Dark / Light Mode",           desc: "Switch Matugen palette mode",          k: "dark light mode theme matugen" },
-        { id: "night",     icon: "󰈈", title: "Toggle Night Light",                 desc: "Toggle hyprsunset warm filter",        k: "night light sunset warm" },
-        { id: "game",      icon: "󰊗", title: "Toggle Game Mode",                   desc: "Disable blur, shadows & animations",   k: "game fps performance" },
-        { id: "eq",        icon: "󰺢", title: "Toggle 10-Band Equalizer",           desc: "Enable/disable PipeWire EQ",           k: "eq equalizer audio sound" },
-        { id: "eq-bass",   icon: "󰺢", title: "EQ Preset: Bass Boost",              desc: "Apply Bass Boost PipeWire EQ",         k: "eq bass boost audio" },
-        { id: "eq-gaming", icon: "󰺢", title: "EQ Preset: Gaming (Footsteps)",      desc: "Apply Gaming PipeWire EQ",             k: "eq gaming footsteps audio" },
-        { id: "eq-flat",   icon: "󰺢", title: "EQ Preset: Flat (Reset)",            desc: "Reset Equalizer bands to 0 dB",        k: "eq flat reset" },
-        { id: "dnd",       icon: "󰂛", title: "Toggle Do Not Disturb",              desc: "Mute incoming notification toasts",    k: "dnd notifications mute" },
-        { id: "wall",      icon: "󰸉", title: "Open 3D Wallpaper Picker",           desc: "Local 3D carousel & Wallhaven",        k: "wallpaper wallhaven background" },
-        { id: "settings",  icon: "󰒓", title: "Open Vitrum Settings",               desc: "Configure glass, dock, audio, wifi",   k: "settings config preferences" },
-        { id: "overview",  icon: "󰖲", title: "Open Workspace Overview",            desc: "Mission Control window switcher",      k: "overview windows mission control" },
-        { id: "focus",     icon: "󱎫", title: "Open Focus / Pomodoro & Todo",       desc: "Start timer or manage tasks",          k: "focus pomodoro timer todo" },
-        { id: "capture",   icon: "󰄀", title: "Open Capture & Color Studio",        desc: "Screenshot, record & HEX picker HUD",  k: "capture screenshot record color picker" },
-        { id: "notes",     icon: "󰠮", title: "Open Quick Scratchpad / Notes",      desc: "Glass auto-saved quick notes",         k: "notes scratchpad memo text" },
-        { id: "welcome",   icon: "󱁿", title: "Launch Vitrum Welcome Wizard",       desc: "Interactive glass style setup tour",   k: "welcome wizard onboarding tour setup" },
-        { id: "sysupd",    icon: "󰏔", title: "Upgrade System Packages",            desc: "Run distro package upgrade in Kitty",  k: "upgrade pacman dnf zypper apt packages" },
-        { id: "about",     icon: "󰣇", title: "About This System",                  desc: "Show distro & hardware specs",         k: "about system specs info" },
-        { id: "reload",    icon: "󰑐", title: "Reload Hyprland Config",             desc: "Run hyprctl reload",                   k: "reload hyprland refresh" },
-        { id: "sync",      icon: "󰓦", title: "Sync Configs to ~/Vitrum",           desc: "Run sync-from-system.sh",              k: "sync dotfiles git vitrum" },
-        { id: "update",    icon: "󰚰", title: "Update Vitrum Shell",                desc: "Pull latest Vitrum safely from GitHub", k: "update upgrade git pull vitrum" },
-        { id: "restart",   icon: "󰜉", title: "Restart Quickshell (Free RAM)",      desc: "Clean restart with low-RAM tuning",    k: "restart ram memory reload shell" },
-        { id: "doctor",    icon: "󰓙", title: "Copy Diagnostics Report (Doctor)",   desc: "Run vitrum-ctl --doctor --copy",       k: "doctor diagnostics debug report copy" },
-        { id: "lock",      icon: "󰌾", title: "Lock Screen",                        desc: "Launch lockscreen",                    k: "lock hyprlock session" }
+        { id: "glass",     icon: "󰂵", title: "Toggle Frosted Blur / Solid Matte", desc: "Switch native Kawase blur vs matte",   k: "frosted solid blur surface matte" },
+        { id: "theme",     icon: "󰖔", title: "Toggle Dark / Light Mode",          desc: "Switch Matugen palette mode",          k: "dark light mode theme matugen" },
+        { id: "night",     icon: "󰈈", title: "Toggle Night Light",                desc: "Toggle hyprsunset warm filter",        k: "night light sunset warm" },
+        { id: "game",      icon: "󰊗", title: "Toggle Game Mode",                  desc: "Pause blur, shadows & animations",     k: "game fps performance" },
+        { id: "eq",        icon: "󰺢", title: "Toggle 10-Band Equalizer",          desc: "Enable/disable PipeWire EQ",           k: "eq equalizer audio sound" },
+        { id: "eq-bass",   icon: "󰺢", title: "EQ Preset: Bass Boost",             desc: "Apply Bass Boost PipeWire EQ",         k: "eq bass boost audio" },
+        { id: "eq-gaming", icon: "󰺢", title: "EQ Preset: Gaming (Footsteps)",     desc: "Apply Gaming PipeWire EQ",             k: "eq gaming footsteps audio" },
+        { id: "eq-flat",   icon: "󰺢", title: "EQ Preset: Flat (Reset)",           desc: "Reset Equalizer bands to 0 dB",        k: "eq flat reset" },
+        { id: "dnd",       icon: "󰂛", title: "Toggle Do Not Disturb",             desc: "Mute incoming notification toasts",    k: "dnd notifications mute" },
+        { id: "wall",      icon: "󰸉", title: "Open 3D Wallpaper Picker",          desc: "Local 3D carousel & Wallhaven",        k: "wallpaper wallhaven background" },
+        { id: "settings",  icon: "󰒓", title: "Open Kova Studio",                  desc: "Configure surface, colors, slots, hw", k: "settings config studio kova preferences" },
+        { id: "overview",  icon: "󰖲", title: "Open Workspace Overview",           desc: "Mission Control window switcher",      k: "overview windows mission control" },
+        { id: "focus",     icon: "󱎫", title: "Open Focus / Pomodoro & Todo",      desc: "Start timer or manage tasks",          k: "focus pomodoro timer todo" },
+        { id: "capture",   icon: "󰄀", title: "Open Capture & Color Studio",       desc: "Screenshot, record & HEX picker HUD",  k: "capture screenshot record color picker" },
+        { id: "notes",     icon: "󰠮", title: "Open Quick Scratchpad / Notes",     desc: "Auto-saved quick notes",               k: "notes scratchpad memo text" },
+        { id: "prism",     icon: "󰖨", title: "Open Kova Radial Wheel",            desc: "Segmented radial pie menu at cursor",  k: "wheel radial pie menu cursor kova" },
+        { id: "loupe",     icon: "󰍉", title: "Open Kova Loupe",                   desc: "2x–12x lens, HEX/OKLCH & px ruler",    k: "loupe magnifier zoom color picker ruler pixel" },
+        { id: "welcome",   icon: "󱁿", title: "Launch Kova Welcome Wizard",        desc: "Interactive setup tour",               k: "welcome wizard onboarding tour setup" },
+        { id: "sysupd",    icon: "󰏔", title: "Upgrade System Packages",           desc: "Run distro package upgrade in Kitty",  k: "upgrade pacman dnf zypper apt packages" },
+        { id: "about",     icon: "󰣇", title: "About This System",                 desc: "Show distro & hardware specs",         k: "about system specs info" },
+        { id: "reload",    icon: "󰑐", title: "Reload Hyprland Config",            desc: "Run hyprctl reload",                   k: "reload hyprland refresh" },
+        { id: "sync",      icon: "󰓦", title: "Sync Configs to Repo",              desc: "Run sync-from-system.sh",              k: "sync dotfiles git kova" },
+        { id: "update",    icon: "󰚰", title: "Update Kova Shell",                 desc: "Pull latest Kova safely from GitHub",  k: "update upgrade git pull kova" },
+        { id: "restart",   icon: "󰜉", title: "Restart Quickshell (Free RAM)",     desc: "Clean restart with low-RAM tuning",    k: "restart ram memory reload shell" },
+        { id: "doctor",    icon: "󰓙", title: "Copy Diagnostics Report (Doctor)",  desc: "Copy system diagnostics to clipboard", k: "doctor diagnostics debug report copy" },
+        { id: "lock",      icon: "󰌾", title: "Lock Screen",                       desc: "Launch lockscreen",                    k: "lock hyprlock session" }
     ]
 
     readonly property var filteredActions: {
@@ -147,15 +112,11 @@ PanelWindow {
         return allActions.filter(a => a.title.toLowerCase().includes(q) || a.k.includes(q) || a.id.includes(q));
     }
 
-    // Sorted list of matching applications (default mode)
     readonly property var filteredApps: {
         if (isCalcMode || isCmdMode || isSpecialList) return [];
         const q = query.trim().toLowerCase();
         const all = [...DesktopEntries.applications.values].filter(a => a && !a.noDisplay && a.name);
-
-        if (q.length === 0) {
-            return all.sort((a, b) => a.name.localeCompare(b.name));
-        }
+        if (q.length === 0) return all.sort((a, b) => a.name.localeCompare(b.name));
 
         const scored = [];
         for (let i = 0; i < all.length; i++) {
@@ -234,25 +195,17 @@ PanelWindow {
                     const isDir = p.endsWith("/");
                     const name = clean.split("/").pop() || clean;
                     const rel = clean.startsWith(home) ? ("~" + clean.slice(home.length)) : clean;
-                    return {
-                        id: p,
-                        icon: isDir ? "󰉋" : "󰈙",
-                        title: name,
-                        desc: rel,
-                        path: clean
-                    };
+                    return { id: p, icon: isDir ? "󰉋" : "󰈙", title: name, desc: rel, path: clean };
                 });
             }
         }
-        onRunningChanged: {
-            if (!running) launcher.searchingFiles = false;
-        }
+        onRunningChanged: if (!running) launcher.searchingFiles = false
     }
 
     function runActionId(aid) {
         ShellState.closeAll();
         switch (aid) {
-            case "glass":     ShellState.toggleLiquidGlass(); break;
+            case "glass":     ShellState.toggleSurfaceMode(); break;
             case "theme":     ShellState.toggleMode(); break;
             case "night":     ShellState.toggleNightLight(); break;
             case "game":      ShellState.toggleGameMode(); break;
@@ -267,14 +220,16 @@ PanelWindow {
             case "focus":     ShellState.openFocusPopup(); break;
             case "capture":   ShellState.toggleCaptureHub(); break;
             case "notes":     ShellState.toggleNotes(); break;
+            case "prism":     ShellState.togglePrismWheel(); break;
+            case "loupe":     ShellState.toggleOpticalLoupe(); break;
             case "welcome":   ShellState.openWelcome(); break;
             case "sysupd":    UpdateService.launchUpgrade(); break;
             case "about":     ShellState.toggleAbout(); break;
             case "reload":    Quickshell.execDetached(["hyprctl", "reload"]); break;
-            case "sync":      Quickshell.execDetached(["bash", "-lc", "$HOME/Vitrum/sync-from-system.sh && notify-send -a 'Vitrum' 'Synced to ~/Vitrum' 'Ready to commit & push!'"]); break;
-            case "update":    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/vitrum-update"]); break;
+            case "sync":      Quickshell.execDetached(["bash", "-lc", "R=\"$HOME/Kova\"; [ -x \"$R/sync-from-system.sh\" ] || R=\"$HOME/Vitrum\"; \"$R/sync-from-system.sh\" && notify-send -a 'Kova' 'Synced to Repo' 'Ready to commit & push!'"]); break;
+            case "update":    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-update"]); break;
             case "restart":   ShellState.restartShellClean(); break;
-            case "doctor":    Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/vitrum-ctl --doctor --copy && notify-send -a 'Vitrum' 'Diagnostics Copied' 'vitrum-ctl --doctor copied to clipboard!'"]); break;
+            case "doctor":    Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/kova-ctl --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'"]); break;
             case "lock":      ShellState.lockScreen(); break;
         }
     }
@@ -283,8 +238,7 @@ PanelWindow {
         if (!item) return;
         if (isWebMode) {
             const q = query.trim().slice(1).trim();
-            const targetUrl = q.length > 0 ? item.url : item.desc;
-            Quickshell.execDetached(["firefox", targetUrl]);
+            Quickshell.execDetached(["firefox", q.length > 0 ? item.url : item.desc]);
             ShellState.closeAll();
         } else if (isFileMode) {
             Quickshell.execDetached(["xdg-open", item.path]);
@@ -296,39 +250,26 @@ PanelWindow {
 
     function launchSelected() {
         if (isCalcMode) {
-            if (calcResult.length > 0) {
-                Quickshell.execDetached(["wl-copy", calcResult]);
-                ShellState.closeAll();
-            }
+            if (calcResult.length > 0) { Quickshell.execDetached(["wl-copy", calcResult]); ShellState.closeAll(); }
             return;
         }
         if (isCmdMode) {
             const cmd = query.trim().slice(1).trim();
-            if (cmd.length > 0) {
-                Quickshell.execDetached(["bash", "-lc", cmd]);
-                ShellState.closeAll();
-            }
+            if (cmd.length > 0) { Quickshell.execDetached(["bash", "-lc", cmd]); ShellState.closeAll(); }
             return;
         }
         if (isSpecialList) {
             const list = activeSpecialModel;
-            if (list.length > 0 && selectedIndex >= 0 && selectedIndex < list.length) {
-                triggerSpecialItem(list[selectedIndex]);
-            }
+            if (list.length > 0 && selectedIndex >= 0 && selectedIndex < list.length) triggerSpecialItem(list[selectedIndex]);
             return;
         }
-        if (filteredApps.length > 0 && selectedIndex >= 0 && selectedIndex < filteredApps.length) {
-            launchApp(filteredApps[selectedIndex]);
-        }
+        if (filteredApps.length > 0 && selectedIndex >= 0 && selectedIndex < filteredApps.length) launchApp(filteredApps[selectedIndex]);
     }
 
     function launchApp(app) {
         if (!app) return;
-        if (app.runInTerminal && app.command && app.command.length > 0) {
-            Quickshell.execDetached(["kitty", "-e"].concat(app.command));
-        } else {
-            app.execute();
-        }
+        if (app.runInTerminal && app.command && app.command.length > 0) Quickshell.execDetached(["kitty", "-e"].concat(app.command));
+        else app.execute();
         ShellState.closeAll();
     }
 
@@ -341,90 +282,57 @@ PanelWindow {
         else if (appList) appList.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
-    GlassPill {
+    Rectangle {
         id: launcherCard
-        backdrop: launcherBackdrop
-        screenX: launcher.winScreenX + x
-        screenY: launcher.winScreenY + y
-        dropShadow: true
-        shadowPad: 12
-        refractTintAlpha: Theme.isDark ? 0.17 : 0.24
+        width: launcher.isSide ? (parent.width - 12) : (parent.width - 16)
+        height: launcher.isSide ? parent.height : (launcher.isBottom ? (parent.height - 10) : (parent.height - 16))
+        x: launcher.isLeft ? (launcher.entered ? 0 : -width) : (launcher.isRight ? (launcher.entered ? 12 : parent.width) : 8)
+        y: launcher.isSide ? 0 : (launcher.isBottom ? (launcher.entered ? 10 : parent.height) : 8)
 
-        width: launcher.isSide ? (parent.width - 16) : (parent.width - 24)
-        height: launcher.isSide ? parent.height : (launcher.isBottom ? (parent.height - 14) : (parent.height - 24))
-        x: launcher.isLeft
-            ? (launcher.entered ? 0 : -width)
-            : (launcher.isRight ? (launcher.entered ? 16 : parent.width) : 12)
-        y: launcher.isSide
-            ? 0
-            : (launcher.isBottom ? (launcher.entered ? 14 : parent.height) : 12)
-
-        cornerRadius: 28
-        cornerRadii: launcher.isLeft
-            ? Qt.vector4d(0, 28, 28, 0)
-            : (launcher.isRight
-                ? Qt.vector4d(28, 0, 0, 28)
-                : (launcher.isBottom
-                    ? Qt.vector4d(28, 28, 0, 0)
-                    : Qt.vector4d(26, 26, 26, 26)))
-        edgeAttach: launcher.isLeft
-            ? Qt.vector4d(1, 0, 1, 1)
-            : (launcher.isRight
-                ? Qt.vector4d(0, 1, 1, 1)
-                : (launcher.isBottom
-                    ? Qt.vector4d(0, 0, 0, 1)
-                    : Qt.vector4d(0, 0, 0, 0)))
+        radius: launcher.isSide ? 0 : Theme.rXl
+        color: Theme.panelBg
+        border.width: Theme.isSolid ? 1 : 0
+        border.color: Theme.hairline
+        clip: true
 
         opacity: launcher.entered ? 1.0 : (launcher.isCenter ? 0.0 : 0.92)
-        scale: launcher.isCenter ? (launcher.entered ? 1.0 : 0.94) : 1.0
-        Behavior on x { NumberAnimation { duration: ShellState.animMs(320); easing.type: Easing.OutExpo } }
-        Behavior on y { NumberAnimation { duration: ShellState.animMs(320); easing.type: Easing.OutExpo } }
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+        scale: launcher.isCenter ? (launcher.entered ? 1.0 : 0.96) : 1.0
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(195); easing.type: Easing.OutExpo } }
+        Behavior on y { NumberAnimation { duration: ShellState.animMs(195); easing.type: Easing.OutExpo } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutExpo } }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
-            anchors.topMargin: (launcher.isSide && ShellState.barPosition === "top") ? (ShellState.barHeight + 22) : 18
-            anchors.bottomMargin: (launcher.isSide && ShellState.barPosition === "bottom") ? (ShellState.barHeight + 22) : (launcher.isBottom ? 22 : 18)
-            spacing: 12
+            anchors.leftMargin: Theme.padLg
+            anchors.rightMargin: Theme.padLg
+            anchors.topMargin: (launcher.isSide && ShellState.barPosition === "top") ? (ShellState.barHeight + 20) : Theme.padLg
+            anchors.bottomMargin: (launcher.isSide && ShellState.barPosition === "bottom") ? (ShellState.barHeight + 20) : (launcher.isBottom ? 20 : Theme.padLg)
+            spacing: Theme.gapSm + 2
 
-            // Unified Recessed Search Capsule
+            // Pure M3 Tonal Search Bar (no icon box, no border soup!)
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 50
-                radius: 17
-                color: launcher.subPillBg
-                border.width: 1
-                border.color: searchInput.activeFocus ? Theme.primary : launcher.cardBorder
-                Behavior on border.color { ColorAnimation { duration: 150 } }
+                implicitHeight: 46
+                radius: Theme.rLg
+                color: Theme.tonalMid
+                border.width: searchInput.activeFocus ? 1 : 0
+                border.color: Theme.primary
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 12
+                    anchors.leftMargin: 14; anchors.rightMargin: 12
                     spacing: 11
 
-                    Rectangle {
-                        implicitWidth: 32
-                        implicitHeight: 32
-                        radius: 10
-                        color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.20 : 0.16)
-                        border.width: 1
-                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.34)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: launcher.isCalcMode ? "󰃬"
-                                : (launcher.isCmdMode ? "󰆍"
-                                : (launcher.isWebMode ? "󰖟"
-                                : (launcher.isFileMode ? "󰉋"
-                                : (launcher.isActionMode ? "󱐋" : "󰍉"))))
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 17
-                            color: Theme.primary
-                        }
+                    Text {
+                        text: launcher.isCalcMode ? "󰃬"
+                            : (launcher.isCmdMode ? "󰆍"
+                            : (launcher.isWebMode ? "󰖟"
+                            : (launcher.isFileMode ? "󰉋"
+                            : (launcher.isActionMode ? "󱐋" : "󰍉"))))
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 18
+                        color: Theme.primary
                     }
 
                     TextInput {
@@ -441,10 +349,7 @@ PanelWindow {
                         onTextChanged: launcher.query = text
                         Component.onCompleted: forceActiveFocus()
 
-                        Keys.onEscapePressed: {
-                            if (text.length > 0) text = "";
-                            else ShellState.closeAll();
-                        }
+                        Keys.onEscapePressed: { if (text.length > 0) text = ""; else ShellState.closeAll(); }
                         Keys.onDownPressed: launcher.moveSelection(1)
                         Keys.onUpPressed: launcher.moveSelection(-1)
                         Keys.onTabPressed: launcher.moveSelection(1)
@@ -453,90 +358,47 @@ PanelWindow {
                         Keys.onEnterPressed: launcher.launchSelected()
 
                         Keys.onPressed: event => {
-                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_J) {
-                                launcher.moveSelection(1);
-                                event.accepted = true;
-                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) {
-                                launcher.moveSelection(-1);
-                                event.accepted = true;
-                            }
+                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_J) { launcher.moveSelection(1); event.accepted = true; }
+                            else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) { launcher.moveSelection(-1); event.accepted = true; }
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: I18n.t("searchApps")
-                            font.family: Theme.fontUi
-                            font.pixelSize: 13
-                            color: Theme.fgSurfaceVariant
-                            opacity: 0.68
+                            font.family: Theme.fontUi; font.pixelSize: 13
+                            color: Theme.fgSurfaceVariant; opacity: 0.65
                             visible: searchInput.text.length === 0
                         }
                     }
 
-                    Rectangle {
+                    Text {
                         visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0
-                        implicitWidth: appCntTxt.implicitWidth + 14
-                        implicitHeight: 22
-                        radius: 11
-                        color: launcher.cardBg
-                        border.width: 1
-                        border.color: launcher.cardBorder
-
-                        Text {
-                            id: appCntTxt
-                            anchors.centerIn: parent
-                            text: launcher.filteredApps.length + " " + I18n.t("appsCount")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            color: Theme.fgSurfaceVariant
-                        }
+                        text: launcher.filteredApps.length + " " + I18n.t("appsCount")
+                        font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant; opacity: 0.72
                     }
 
                     Rectangle {
                         visible: searchInput.text.length > 0
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        radius: 13
-                        color: clrLaunchM.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, launcher.isLiquid ? 0.28 : 0.56)
-                            : launcher.cardBg
-                        border.width: 1
-                        border.color: launcher.cardBorder
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰅖"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 12
-                            color: Theme.fgSurface
-                        }
-
-                        MouseArea {
-                            id: clrLaunchM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                searchInput.text = "";
-                                searchInput.forceActiveFocus();
-                            }
-                        }
+                        implicitWidth: 24; implicitHeight: 24; radius: 12
+                        color: clrLaunchM.containsMouse ? Theme.tonalHigh : Theme.tonalLow
+                        Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.fgSurface }
+                        MouseArea { id: clrLaunchM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { searchInput.text = ""; searchInput.forceActiveFocus(); } }
                     }
                 }
             }
 
-            // Quick Clickable Prefix Mode Bar (= Calc | > Cmd | ? Web | ~ Files | @ Actions)
+            // Quick Mode Chips (= Calc | > Shell | ? Web | ~ Files | @ Actions)
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
                 Repeater {
                     model: [
-                        { pfx: "=", icon: "󰃬", label: "Calc",    on: launcher.isCalcMode },
-                        { pfx: ">", icon: "󰆍", label: "Shell",   on: launcher.isCmdMode },
-                        { pfx: "?", icon: "󰖟", label: "Web",     on: launcher.isWebMode },
-                        { pfx: "~", icon: "󰉋", label: "Files",   on: launcher.isFileMode },
-                        { pfx: "@", icon: "󱐋", label: "Actions", on: launcher.isActionMode }
+                        { pfx: "=", label: "Calc",    on: launcher.isCalcMode },
+                        { pfx: ">", label: "Shell",   on: launcher.isCmdMode },
+                        { pfx: "?", label: "Web",     on: launcher.isWebMode },
+                        { pfx: "~", label: "Files",   on: launcher.isFileMode },
+                        { pfx: "@", label: "Actions", on: launcher.isActionMode }
                     ]
 
                     Rectangle {
@@ -544,45 +406,22 @@ PanelWindow {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 26
-                        radius: 11
-                        color: modelData.on
-                            ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.52 : 0.76))
-                            : (pfxM.containsMouse
-                                ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, launcher.isLiquid ? 0.24 : 0.48)
-                                : launcher.cardBg)
-                        border.width: 1
-                        border.color: modelData.on
-                            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-                            : launcher.cardBorder
-                        Behavior on color { ColorAnimation { duration: 130 } }
+                        radius: Theme.rSm
+                        color: modelData.on ? Theme.primaryContainer : (pfxM.containsMouse ? Theme.tonalHigh : Theme.tonalLow)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
 
                         RowLayout {
                             anchors.centerIn: parent
                             spacing: 5
-                            Text {
-                                text: pfxChip.modelData.pfx
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.primary
-                            }
-                            Text {
-                                text: pfxChip.modelData.label
-                                font.family: Theme.fontUi
-                                font.pixelSize: 11
-                                font.weight: pfxChip.modelData.on ? Font.DemiBold : Font.Medium
-                                color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                            }
+                            Text { text: pfxChip.modelData.pfx; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.primary }
+                            Text { text: pfxChip.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: pfxChip.modelData.on ? Font.DemiBold : Font.Medium; color: pfxChip.modelData.on ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
                         }
 
                         MouseArea {
                             id: pfxM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (pfxChip.modelData.on) searchInput.text = "";
-                                else searchInput.text = pfxChip.modelData.pfx + " ";
+                                searchInput.text = pfxChip.modelData.on ? "" : (pfxChip.modelData.pfx + " ");
                                 searchInput.forceActiveFocus();
                             }
                         }
@@ -591,98 +430,51 @@ PanelWindow {
             }
 
             // Calculator card ("=" mode)
-            GlassPill {
+            Rectangle {
                 visible: launcher.isCalcMode
                 Layout.fillWidth: true
-                implicitHeight: 84
-                cornerRadius: 18
-                active: launcher.calcResult.length > 0
-                interactive: launcher.calcResult.length > 0
+                implicitHeight: 82
+                radius: Theme.rLg
+                color: launcher.calcResult.length > 0 ? Theme.primaryContainer : Theme.tonalLow
 
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 14
-
-                    Text { text: "󰃬"; font.family: Theme.fontIcon; font.pixelSize: 28; color: Theme.primary }
-
+                    anchors.fill: parent; anchors.margins: 18; spacing: 14
+                    Text { text: "󰃬"; font.family: Theme.fontIcon; font.pixelSize: 26; color: launcher.calcResult.length > 0 ? Theme.fgPrimaryContainer : Theme.primary }
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Text {
-                            text: launcher.calcResult.length > 0 ? launcher.calcResult : I18n.t("calcHint")
-                            font.family: Theme.fontMono
-                            font.pixelSize: launcher.calcResult.length > 0 ? 22 : 14
-                            font.bold: launcher.calcResult.length > 0
-                            color: launcher.calcResult.length > 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                        }
-                        Text {
-                            visible: launcher.calcResult.length > 0
-                            text: I18n.t("calcCopy")
-                            font.family: Theme.fontUi
-                            font.pixelSize: 11
-                            color: Theme.fgSurfaceVariant
-                        }
+                        Layout.fillWidth: true; spacing: 2
+                        Text { text: launcher.calcResult.length > 0 ? launcher.calcResult : I18n.t("calcHint"); font.family: Theme.fontMono; font.pixelSize: launcher.calcResult.length > 0 ? 22 : 14; font.bold: launcher.calcResult.length > 0; color: launcher.calcResult.length > 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                        Text { visible: launcher.calcResult.length > 0; text: I18n.t("calcCopy"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgPrimaryContainer; opacity: 0.78 }
                     }
                 }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: launcher.launchSelected()
-                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: launcher.launchSelected() }
             }
 
             // Command card (">" mode)
-            GlassPill {
+            Rectangle {
                 visible: launcher.isCmdMode
                 Layout.fillWidth: true
-                implicitHeight: 74
-                cornerRadius: 18
-                active: launcher.query.trim().length > 1
-                interactive: launcher.query.trim().length > 1
+                implicitHeight: 72
+                radius: Theme.rLg
+                color: launcher.query.trim().length > 1 ? Theme.primaryContainer : Theme.tonalLow
 
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 14
-
-                    Text { text: "󰆍"; font.family: Theme.fontIcon; font.pixelSize: 24; color: Theme.tertiary }
-
+                    anchors.fill: parent; anchors.margins: 16; spacing: 14
+                    Text { text: "󰆍"; font.family: Theme.fontIcon; font.pixelSize: 24; color: launcher.query.trim().length > 1 ? Theme.fgPrimaryContainer : Theme.tertiary }
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Text {
-                            text: launcher.query.trim().length > 1 ? launcher.query.trim().slice(1).trim() : I18n.t("cmdHint")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 14
-                            font.bold: launcher.query.trim().length > 1
-                            color: Theme.fgSurface
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                        Text { text: I18n.t("cmdRun"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                        Layout.fillWidth: true; spacing: 2
+                        Text { text: launcher.query.trim().length > 1 ? launcher.query.trim().slice(1).trim() : I18n.t("cmdHint"); font.family: Theme.fontMono; font.pixelSize: 14; font.bold: launcher.query.trim().length > 1; color: launcher.query.trim().length > 1 ? Theme.fgPrimaryContainer : Theme.fgSurface; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text { text: I18n.t("cmdRun"); font.family: Theme.fontUi; font.pixelSize: 11; color: launcher.query.trim().length > 1 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.78 }
                     }
                 }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: launcher.launchSelected()
-                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: launcher.launchSelected() }
             }
 
-            // Special list view: Web search (?), File search (~), Quick actions (@)
+            // Special list view: Web (?), Files (~), Actions (@)
             ListView {
                 id: specialList
                 visible: launcher.isSpecialList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                Layout.fillWidth: true; Layout.fillHeight: true
+                spacing: 4; clip: true; boundsBehavior: Flickable.StopAtBounds
                 model: launcher.activeSpecialModel
 
                 delegate: Rectangle {
@@ -692,69 +484,29 @@ PanelWindow {
                     readonly property bool isSelected: index === launcher.selectedIndex
 
                     width: ListView.view.width
-                    height: 50
-                    radius: 15
-                    color: isSelected
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.46 : 0.74))
-                        : (spMouse.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, launcher.isLiquid ? 0.18 : 0.40)
-                            : "transparent")
-                    border.width: isSelected ? 1 : 0
-                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-                    Behavior on color { ColorAnimation { duration: 130 } }
+                    height: 46
+                    radius: Theme.rMd
+                    color: isSelected ? Theme.primaryContainer : (spMouse.containsMouse ? Theme.tonalHover : "transparent")
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(105) } }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12; anchors.rightMargin: 14
+                        anchors.leftMargin: 12; anchors.rightMargin: 12
                         spacing: 12
 
-                        Rectangle {
-                            implicitWidth: 32; implicitHeight: 32; radius: 10
-                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
-                            Text {
-                                anchors.centerIn: parent
-                                text: spRow.modelData.icon
-                                font.family: Theme.fontIcon
-                                font.pixelSize: 16
-                                color: Theme.primary
-                            }
-                        }
+                        Text { text: spRow.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 17; color: spRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary }
 
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Text {
-                                Layout.fillWidth: true
-                                text: spRow.modelData.title
-                                font.family: Theme.fontUi
-                                font.pixelSize: 13
-                                font.weight: spRow.isSelected ? Font.DemiBold : Font.Medium
-                                color: spRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: spRow.modelData.desc
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                color: Theme.fgSurfaceVariant
-                                elide: Text.ElideMiddle
-                            }
+                            Layout.fillWidth: true; spacing: 1
+                            Text { Layout.fillWidth: true; text: spRow.modelData.title; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: spRow.isSelected ? Font.DemiBold : Font.Medium; color: spRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface; elide: Text.ElideRight }
+                            Text { Layout.fillWidth: true; text: spRow.modelData.desc; font.family: Theme.fontMono; font.pixelSize: 10; color: spRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.78; elide: Text.ElideMiddle }
                         }
 
-                        Rectangle {
-                            visible: spRow.isSelected
-                            implicitWidth: 26; implicitHeight: 22; radius: 7
-                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                            Text { anchors.centerIn: parent; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
-                        }
+                        Text { visible: spRow.isSelected; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
                     }
 
                     MouseArea {
-                        id: spMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        id: spMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onEntered: launcher.selectedIndex = spRow.index
                         onClicked: launcher.triggerSpecialItem(spRow.modelData)
                     }
@@ -763,150 +515,69 @@ PanelWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: launcher.isFileMode && launcher.fileResults.length === 0
-                    text: launcher.searchingFiles
-                        ? I18n.t("fileSearching")
-                        : (launcher.query.trim().length <= 1 ? I18n.t("fileSearchHint") : I18n.t("noFilesFound"))
-                    font.family: Theme.fontUi
-                    font.pixelSize: 13
-                    color: Theme.fgSurfaceVariant
+                    text: launcher.searchingFiles ? I18n.t("fileSearching") : (launcher.query.trim().length <= 1 ? I18n.t("fileSearchHint") : I18n.t("noFilesFound"))
+                    font.family: Theme.fontUi; font.pixelSize: 13; color: Theme.fgSurfaceVariant
                 }
             }
 
-            // Application list (default mode)
+            // Applications List
             ListView {
                 id: appList
                 visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                Layout.fillWidth: true; Layout.fillHeight: true
+                spacing: 4; clip: true; boundsBehavior: Flickable.StopAtBounds
                 model: launcher.filteredApps
 
                 delegate: Rectangle {
                     id: appRow
                     required property var modelData
                     required property int index
-
                     readonly property bool isSelected: index === launcher.selectedIndex
                     readonly property string resolvedIcon: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
 
                     width: ListView.view.width
-                    height: 54
-                    radius: 16
-
-                    color: isSelected
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, launcher.isSolid ? 0.92 : (launcher.isLiquid ? 0.46 : 0.74))
-                        : (rowMouse.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, launcher.isLiquid ? 0.18 : 0.40)
-                            : "transparent")
-
-                    border.width: isSelected ? 1 : 0
-                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    height: 50
+                    radius: Theme.rMd
+                    color: isSelected ? Theme.primaryContainer : (rowMouse.containsMouse ? Theme.tonalHover : "transparent")
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(105) } }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12; anchors.rightMargin: 14
+                        anchors.leftMargin: 12; anchors.rightMargin: 12
                         spacing: 12
 
                         Item {
-                            implicitWidth: 34; implicitHeight: 34
-
-                            Image {
-                                id: appImg
-                                anchors.fill: parent
-                                source: appRow.resolvedIcon
-                                sourceSize.width: 64; sourceSize.height: 64
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                visible: status === Image.Ready
-                            }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 10
-                                visible: appImg.status !== Image.Ready
-                                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: appRow.modelData.runInTerminal ? "󰆍" : "󰣆"
-                                    font.family: Theme.fontIcon
-                                    font.pixelSize: 18
-                                    color: Theme.primary
-                                }
-                            }
+                            implicitWidth: 30; implicitHeight: 30
+                            Image { id: appImg; anchors.fill: parent; source: appRow.resolvedIcon; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
+                            Text { anchors.centerIn: parent; visible: appImg.status !== Image.Ready; text: appRow.modelData.runInTerminal ? "󰆍" : "󰣆"; font.family: Theme.fontIcon; font.pixelSize: 18; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary }
                         }
 
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: appRow.modelData.name
-                                font.family: Theme.fontUi
-                                font.pixelSize: 14
-                                font.weight: appRow.isSelected ? Font.DemiBold : Font.Medium
-                                color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                readonly property string desc: appRow.modelData.comment || appRow.modelData.genericName || ""
-                                visible: desc.length > 0
-                                text: desc
-                                font.family: Theme.fontUi
-                                font.pixelSize: 11
-                                color: Theme.fgSurfaceVariant
-                                elide: Text.ElideRight
-                            }
+                            Layout.fillWidth: true; spacing: 1
+                            Text { Layout.fillWidth: true; text: appRow.modelData.name; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: appRow.isSelected ? Font.DemiBold : Font.Medium; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface; elide: Text.ElideRight }
+                            Text { Layout.fillWidth: true; readonly property string desc: appRow.modelData.comment || appRow.modelData.genericName || ""; visible: desc.length > 0; text: desc; font.family: Theme.fontUi; font.pixelSize: 11; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.78; elide: Text.ElideRight }
                         }
 
-                        Rectangle {
-                            visible: appRow.isSelected
-                            implicitWidth: 26; implicitHeight: 22; radius: 7
-                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-
-                            Text { anchors.centerIn: parent; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
-                        }
+                        Text { visible: appRow.isSelected; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
                     }
 
                     MouseArea {
-                        id: rowMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        id: rowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onEntered: launcher.selectedIndex = appRow.index
                         onClicked: launcher.launchApp(appRow.modelData)
                     }
                 }
             }
 
-            // Empty search state
             Item {
                 visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.filteredApps.length === 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                Text {
-                    anchors.centerIn: parent
-                    text: I18n.t("noApps")
-                    font.family: Theme.fontUi
-                    font.pixelSize: 14
-                    color: Theme.fgSurfaceVariant
-                }
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Text { anchors.centerIn: parent; text: I18n.t("noApps"); font.family: Theme.fontUi; font.pixelSize: 14; color: Theme.fgSurfaceVariant }
             }
 
-            // Spacer for calculator / command mode
-            Item {
-                visible: launcher.isCalcMode || launcher.isCmdMode
-                Layout.fillHeight: true
-            }
+            Item { visible: launcher.isCalcMode || launcher.isCmdMode; Layout.fillHeight: true }
 
-            // Footer with keyboard hints & quick edge-position switcher
+            // Footer + 4-position edge switcher
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
@@ -915,10 +586,9 @@ PanelWindow {
                 Text { visible: !launcher.isSide; text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
                 Item { Layout.fillWidth: true }
 
-                // Gliding 4-position edge switcher (Left | Bottom | Center | Right)
                 SegmentedControl {
                     Layout.fillWidth: false
-                    implicitWidth: 128
+                    implicitWidth: 124
                     compact: true
                     model: [
                         { id: "left",   icon: "󰞓" },

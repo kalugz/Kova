@@ -1,88 +1,40 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Wayland
 import "../services"
 
-PanelWindow {
+Item {
     id: audioWin
 
-    // Connected Surface Liquid Glass Audio & 10-Band Equalizer Studio (morphs from Volume pill)
-    WlrLayershell.namespace: "quickshell-glass-audio-popup"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-    exclusionMode: ExclusionMode.Ignore
+    // Kova Audio & 10-Band Equalizer Studio — Unified Single-Surface Drawer
+    required property var screen
 
-    readonly property bool isSolid:     ShellState.glassMode === "solid"
-    readonly property bool isLiquid:    ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-    readonly property color subPillBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.15 : 0.24)
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.38 : 0.48))
-
-    readonly property bool barTop:      ShellState.barPosition === "top"
-    readonly property bool barBottom:   ShellState.barPosition === "bottom"
-    readonly property bool barLeft:     ShellState.barPosition === "left"
-    readonly property bool barRight:    ShellState.barPosition === "right"
-    readonly property bool barVertical: barLeft || barRight
-    readonly property int  vertW:       Math.max(44, Math.min(56, (ShellState.barHeight || 42) + 4))
-    readonly property int  horizGap:    ShellState.barStyle === "pills" ? 10 : (ShellState.barHeight + (ShellState.barStyle === "attached" ? 8 : 16))
-    readonly property int  vertGap:     vertW + (ShellState.barStyle === "attached" ? 8 : 18)
-
-    anchors {
-        top: barTop
-        bottom: barBottom || barVertical
-        left: barLeft
-        right: !barLeft
-    }
-
-    margins {
-        top: barTop ? horizGap : 0
-        bottom: barBottom ? horizGap : (barVertical ? 14 : 0)
-        left: barLeft ? vertGap : 0
-        right: barRight ? vertGap : (!barLeft ? 14 : 0)
-    }
+    readonly property bool   barTop:        ShellState.barPosition === "top"
+    readonly property bool   barBottom:     ShellState.barPosition === "bottom"
+    readonly property bool   barLeft:       ShellState.barPosition === "left"
+    readonly property bool   barRight:      ShellState.barPosition === "right"
+    readonly property bool   barVertical:   barLeft || barRight
+    readonly property int    barH:          Math.max(34, Math.min(48, ShellState.barHeight || 42))
+    readonly property int    edgeBarH:      ShellState.barStyle === "crown" ? Math.max(32, barH - 4) : barH
+    readonly property int    edgeBarW:      Math.max(44, Math.min(54, barH + 4))
+    readonly property bool   isEdgeBar:     ShellState.barStyle === "crown" || ShellState.barStyle === "attached"
+    readonly property bool   isAttachedPop: isEdgeBar && ShellState.popupStyle !== "floating"
+    readonly property bool   isHorizAttach: isAttachedPop && !barVertical
+    readonly property bool   isVertAttach:  isAttachedPop && barVertical
+    readonly property string attachEdgeStr: barTop ? "top" : (barBottom ? "bottom" : (barLeft ? "left" : "right"))
+    readonly property int    horizGap:      isHorizAttach ? edgeBarH : (ShellState.barStyle === "pills" ? 10 : (barH + (ShellState.barStyle === "attached" ? 8 : 16)))
+    readonly property int    vertGap:       isVertAttach ? edgeBarW : (edgeBarW + (isEdgeBar ? 8 : 18))
 
     property bool isExpanded: false
     property int activeTab: 0 // 0 = Equalizer, 1 = Mixer & Devices
 
-    readonly property real cardWidth: 460
-    readonly property real maxCardHeight: Math.max(420, (screen ? screen.height : 1080) - 96)
-    readonly property real naturalCardHeight: Math.max(380, headerArea.implicitHeight + bodyCol.implicitHeight + 38)
+    readonly property real cardWidth: 456
+    readonly property real maxCardHeight: Math.max(420, (screen ? screen.height : 1080) - (isVertAttach ? 120 : 96))
+    readonly property real naturalCardHeight: Math.max(380, headerArea.implicitHeight + bodyCol.implicitHeight + Theme.padMd * 2 + 12)
     readonly property real cardHeight: Math.min(maxCardHeight, naturalCardHeight)
-    implicitWidth: cardWidth + 20
-    implicitHeight: cardHeight + 24
-    color: "transparent"
-
-    readonly property real winScreenX: barLeft
-        ? vertGap
-        : ((screen ? screen.width : 1920) - (barRight ? vertGap : 14) - audioWin.width)
-    readonly property real winScreenY: barTop
-        ? horizGap
-        : ((screen ? screen.height : 1080) - (barBottom ? horizGap : 14) - audioWin.height)
-
-    VitrumBackdrop {
-        id: audioBackdrop
-        screen: audioWin.screen
-        active: audioWin.isExpanded || ShellState.audioPopupVisible
-        captureWindows: true
-        refreshMs: 360
-        regionX: audioWin.winScreenX - 44
-        regionY: audioWin.winScreenY - 44
-        regionW: audioWin.width + 88
-        regionH: audioWin.height + 88
-    }
+    readonly property Item hitTarget: audioCard
+    readonly property int  requiredWidth:  Math.ceil(vertGap + cardWidth + 16)
+    readonly property int  requiredHeight: Math.ceil(horizGap + maxCardHeight + 16)
 
     Component.onCompleted: Qt.callLater(() => { isExpanded = ShellState.audioPopupOpen; })
 
@@ -105,306 +57,242 @@ PanelWindow {
 
         LiquidMorphSurface {
             id: audioCard
-            backdrop: audioBackdrop
-            screenX: audioWin.winScreenX + x
-            screenY: audioWin.winScreenY + y
-            x: audioWin.barLeft ? 0 : (parent.width - width)
-            y: audioWin.barTop ? 0 : (parent.height - height)
+            x: audioWin.barLeft ? audioWin.vertGap : (audioWin.barRight ? (parent.width - audioWin.vertGap - width) : (parent.width - (audioWin.isHorizAttach ? 0 : 14) - width))
+            y: audioWin.barTop ? audioWin.horizGap : (audioWin.barBottom ? (parent.height - audioWin.horizGap - height) : (parent.height - (audioWin.isVertAttach ? 16 : 14) - height))
             expanded: audioWin.isExpanded
-            startWidth: audioWin.barVertical ? audioWin.vertW : ShellState.rightPillWidth
-            startHeight: audioWin.barVertical ? 52 : ShellState.barHeight
-            targetWidth: audioWin.cardWidth
-            targetHeight: audioWin.cardHeight
-            startRadius: Math.round((audioWin.barVertical ? audioWin.vertW : ShellState.barHeight) / 2)
-            targetRadius: 26
+            crownMode: audioWin.isAttachedPop
+            crownEdge: audioWin.attachEdgeStr
+            crownWingR: 18
+            crownAttachStart: false
+            crownAttachEnd: audioWin.isHorizAttach
+            startWidth: audioWin.isVertAttach ? 14 : (audioWin.isHorizAttach ? (ShellState.rightPillWidth + 18) : (audioWin.barVertical ? audioWin.edgeBarW : ShellState.rightPillWidth))
+            startHeight: audioWin.isVertAttach ? Math.min(audioWin.cardHeight + 36, 180) : (audioWin.isHorizAttach ? 14 : (audioWin.barVertical ? 52 : audioWin.barH))
+            targetWidth: audioWin.cardWidth + (audioWin.isHorizAttach ? 18 : 0)
+            targetHeight: audioWin.cardHeight + (audioWin.isVertAttach ? 36 : 0)
+            startRadius: audioWin.isAttachedPop ? Theme.rLg : Math.round((audioWin.barVertical ? audioWin.edgeBarW : audioWin.barH) / 2)
+            targetRadius: Theme.rXl
 
             Item {
-                width: audioWin.cardWidth
-                height: audioWin.cardHeight
-                x: audioWin.barLeft ? 0 : (parent.width - width)
-                y: audioWin.barTop ? 0 : (parent.height - height)
-                opacity: audioCard.contentProgress
-                scale: 0.94 + 0.06 * audioCard.contentProgress
-                transformOrigin: audioWin.barTop ? Item.TopRight : (audioWin.barLeft ? Item.BottomLeft : Item.BottomRight)
+                anchors.fill: parent
+                anchors.leftMargin: audioWin.isHorizAttach ? 18 : 0
+                anchors.rightMargin: 0
+                anchors.topMargin: audioWin.isVertAttach ? 18 : 0
+                anchors.bottomMargin: audioWin.isVertAttach ? 18 : 0
+                clip: true
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 15
-                    anchors.rightMargin: 15
-                    anchors.topMargin: 13
-                    anchors.bottomMargin: 13
-                    spacing: 10
+                Item {
+                    width: audioWin.cardWidth
+                    height: audioWin.cardHeight
+                    x: audioWin.barLeft ? 0 : (parent.width - width)
+                    y: audioWin.barTop ? 0 : (parent.height - height)
+                    opacity: audioCard.contentProgress
+                    scale: 0.96 + 0.04 * audioCard.contentProgress
+                    transformOrigin: audioWin.barTop ? Item.TopRight : (audioWin.barLeft ? Item.Left : (audioWin.barRight ? Item.Right : Item.BottomRight))
 
-                    // ======================================================
-                    // PINNED HEADER: Gliding Tabs + Settings + Close + Master Slider
-                    // ======================================================
                     ColumnLayout {
-                        id: headerArea
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            SegmentedControl {
-                                Layout.fillWidth: true
-                                compact: true
-                                model: [
-                                    { id: 0, icon: "󰺢", label: I18n.t("audioTabEq") },
-                                    {
-                                        id: 1,
-                                        icon: "󰎈",
-                                        label: AudioService.appStreams.length > 0
-                                            ? (I18n.t("audioTabMixer") + " · " + AudioService.appStreams.length)
-                                            : I18n.t("audioTabMixer")
-                                    }
-                                ]
-                                currentValue: audioWin.activeTab
-                                onSelected: tabId => { audioWin.activeTab = tabId; }
-                            }
-
-                            // Jump to Audio/EQ tab in Settings
-                            Rectangle {
-                                implicitWidth: 32
-                                implicitHeight: 32
-                                radius: 16
-                                scale: auSetM.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 110 } }
-                                color: auSetM.containsMouse
-                                    ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.80)
-                                    : audioWin.cardBg
-                                border.width: 1
-                                border.color: auSetM.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55) : audioWin.cardBorder
-
-                                Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 15; color: auSetM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
-                                MouseArea {
-                                    id: auSetM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ShellState.toggleSettings(audioWin.activeTab === 0 ? 5 : 4)
-                                }
-                            }
-
-                            // Close button
-                            Rectangle {
-                                implicitWidth: 32
-                                implicitHeight: 32
-                                radius: 16
-                                scale: auClsM.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 110 } }
-                                color: auClsM.containsMouse
-                                    ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, audioWin.isLiquid ? 0.28 : 0.56)
-                                    : audioWin.cardBg
-                                border.width: 1
-                                border.color: audioWin.cardBorder
-
-                                Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
-                                MouseArea { id: auClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeAll() }
-                            }
-                        }
-
-                        // Master Volume Capsule Slider
-                        GlassSlider {
-                            Layout.fillWidth: true
-                            icon: AudioService.volumeIcon
-                            label: AudioService.sinkName
-                            value: AudioService.volume
-                            muted: AudioService.muted
-                            onMoved: v => AudioService.setVolume(v)
-                            onIconClicked: AudioService.toggleMute()
-                        }
-                    }
-
-                    // ======================================================
-                    // SCROLL-SAFE TAB BODY
-                    // ======================================================
-                    Flickable {
-                        id: audioScroll
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        contentWidth: width
-                        contentHeight: bodyCol.implicitHeight
-                        boundsBehavior: Flickable.StopAtBounds
-                        interactive: contentHeight > height + 2
+                        anchors.fill: parent
+                        anchors.margins: Theme.padMd
+                        spacing: Theme.gapSm + 2
 
                         ColumnLayout {
-                            id: bodyCol
-                            width: audioScroll.width
-                            spacing: 0
+                            id: headerArea
+                            Layout.fillWidth: true
+                            spacing: Theme.gapSm + 1
 
-                            NumberAnimation {
-                                id: audioTabAnim
-                                target: bodyCol
-                                property: "opacity"
-                                from: 0.45
-                                to: 1.0
-                                duration: ShellState.animMs(170)
-                                easing.type: Easing.OutCubic
-                            }
-
-                            // TAB 0: 10-BAND PIPEWIRE EQUALIZER
-                            EqualizerPanel {
-                                visible: audioWin.activeTab === 0
+                            RowLayout {
                                 Layout.fillWidth: true
-                                compact: true
-                            }
+                                spacing: 6
 
-                            // TAB 1: PER-APP MIXER + MIC + OUTPUT SWITCHER
-                            ColumnLayout {
-                                visible: audioWin.activeTab === 1
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                // Grouped Mic + Per-App Streams Bento Card
-                                Rectangle {
+                                SegmentedControl {
                                     Layout.fillWidth: true
-                                    implicitHeight: mixCardCol.implicitHeight + 20
-                                    radius: 18
-                                    color: audioWin.cardBg
-                                    border.width: 1
-                                    border.color: audioWin.cardBorder
-
-                                    Rectangle {
-                                        visible: audioWin.isLiquid
-                                        anchors.fill: parent
-                                        radius: 18
-                                        gradient: Gradient {
-                                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.06 : 0.22) }
-                                            GradientStop { position: 0.35; color: "transparent" }
+                                    compact: true
+                                    model: [
+                                        { id: 0, icon: "󰺢", label: I18n.t("audioTabEq") },
+                                        {
+                                            id: 1,
+                                            icon: "󰎈",
+                                            label: AudioService.appStreams.length > 0
+                                                ? (I18n.t("audioTabMixer") + " · " + AudioService.appStreams.length)
+                                                : I18n.t("audioTabMixer")
                                         }
-                                    }
-
-                                    ColumnLayout {
-                                        id: mixCardCol
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 10
-                                        spacing: 9
-
-                                        GlassSlider {
-                                            Layout.fillWidth: true
-                                            icon: AudioService.micIcon
-                                            label: AudioService.sourceName
-                                            value: AudioService.micVolume
-                                            muted: AudioService.micMuted
-                                            onMoved: v => AudioService.setMicVolume(v)
-                                            onIconClicked: AudioService.toggleMicMute()
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-                                            Text { text: "󰎈"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
-                                            Text {
-                                                text: I18n.t("appMixerTitle")
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: Theme.fgSurfaceVariant
-                                                Layout.fillWidth: true
-                                            }
-                                        }
-
-                                        AppMixerList {
-                                            Layout.fillWidth: true
-                                            showEmptyHint: true
-                                        }
-                                    }
+                                    ]
+                                    currentValue: audioWin.activeTab
+                                    onSelected: tabId => { audioWin.activeTab = tabId; }
                                 }
 
-                                // Grouped Audio Outputs Bento Card
                                 Rectangle {
+                                    implicitWidth: 32; implicitHeight: 32; radius: Theme.rMd; clip: true
+                                    scale: auSetM.pressed ? 0.90 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(105) } }
+                                    color: auSetM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+                                    StateLayer { rippleColor: Theme.primary }
+
+                                    Text {
+                                        anchors.centerIn: parent; text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 15
+                                        color: auSetM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
+                                        rotation: auSetM.containsMouse ? 90 : 0
+                                        Behavior on rotation { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
+                                    }
+                                    MouseArea { id: auSetM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleSettings(audioWin.activeTab === 0 ? 5 : 4) }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 32; implicitHeight: 32; radius: Theme.rMd
+                                    color: auClsM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+                                    Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                    MouseArea { id: auClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeAll() }
+                                }
+                            }
+
+                            GlassSlider {
+                                Layout.fillWidth: true
+                                icon: AudioService.volumeIcon
+                                label: AudioService.sinkName
+                                value: AudioService.volume
+                                muted: AudioService.muted
+                                onMoved: v => AudioService.setVolume(v)
+                                onIconClicked: AudioService.toggleMute()
+                            }
+                        }
+
+                        Flickable {
+                            id: audioScroll
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            contentWidth: width
+                            contentHeight: bodyCol.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            interactive: contentHeight > height + 2
+
+                            ColumnLayout {
+                                id: bodyCol
+                                width: audioScroll.width
+                                spacing: 0
+
+                                NumberAnimation {
+                                    id: audioTabAnim
+                                    target: bodyCol
+                                    property: "opacity"
+                                    from: 0.45
+                                    to: 1.0
+                                    duration: ShellState.animMs(140)
+                                    easing.type: Easing.OutCubic
+                                }
+
+                                EqualizerPanel {
+                                    visible: audioWin.activeTab === 0
                                     Layout.fillWidth: true
-                                    implicitHeight: outCardCol.implicitHeight + 20
-                                    radius: 18
-                                    color: audioWin.cardBg
-                                    border.width: 1
-                                    border.color: audioWin.cardBorder
+                                    compact: true
+                                }
+
+                                ColumnLayout {
+                                    visible: audioWin.activeTab === 1
+                                    Layout.fillWidth: true
+                                    spacing: Theme.gapSm + 2
 
                                     Rectangle {
-                                        visible: audioWin.isLiquid
-                                        anchors.fill: parent
-                                        radius: 18
-                                        gradient: Gradient {
-                                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.06 : 0.22) }
-                                            GradientStop { position: 0.35; color: "transparent" }
+                                        Layout.fillWidth: true
+                                        implicitHeight: mixCardCol.implicitHeight + Theme.padSm * 2
+                                        radius: Theme.rLg
+                                        color: Theme.tonalLow
+
+                                        ColumnLayout {
+                                            id: mixCardCol
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                            anchors.margins: Theme.padSm
+                                            spacing: Theme.gapSm
+
+                                            GlassSlider {
+                                                Layout.fillWidth: true
+                                                icon: AudioService.micIcon
+                                                label: AudioService.sourceName
+                                                value: AudioService.micVolume
+                                                muted: AudioService.micMuted
+                                                onMoved: v => AudioService.setMicVolume(v)
+                                                onIconClicked: AudioService.toggleMicMute()
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Text { text: "󰎈"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                                                Text {
+                                                    text: I18n.t("appMixerTitle")
+                                                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                                    color: Theme.fgSurfaceVariant; Layout.fillWidth: true
+                                                }
+                                            }
+
+                                            AppMixerList {
+                                                Layout.fillWidth: true
+                                                showEmptyHint: true
+                                            }
                                         }
                                     }
 
-                                    ColumnLayout {
-                                        id: outCardCol
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 10
-                                        spacing: 7
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 6
-                                            Text { text: "󰓃"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.tertiary }
-                                            Text {
-                                                text: I18n.t("audioOutputs")
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: Theme.fgSurfaceVariant
-                                                Layout.fillWidth: true
-                                            }
-                                        }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: outCardCol.implicitHeight + Theme.padSm * 2
+                                        radius: Theme.rLg
+                                        color: Theme.tonalLow
 
                                         ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 5
+                                            id: outCardCol
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                            anchors.margins: Theme.padSm
+                                            spacing: Theme.gapSm
 
-                                            Repeater {
-                                                model: AudioService.sinks
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Text { text: "󰓃"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.tertiary }
+                                                Text {
+                                                    text: I18n.t("audioOutputs")
+                                                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                                    color: Theme.fgSurfaceVariant; Layout.fillWidth: true
+                                                }
+                                            }
 
-                                                delegate: Rectangle {
-                                                    id: outRow
-                                                    required property var modelData
-                                                    readonly property bool isCurrent: AudioService.activeHardwareSink && modelData && AudioService.activeHardwareSink.id === modelData.id
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 5
 
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 36
-                                                    radius: 12
-                                                    color: isCurrent
-                                                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, audioWin.isLiquid ? 0.48 : 0.68)
-                                                        : (outM.containsMouse
-                                                            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, audioWin.isLiquid ? 0.24 : 0.50)
-                                                            : audioWin.subPillBg)
-                                                    border.width: 1
-                                                    border.color: isCurrent
-                                                        ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.65)
-                                                        : audioWin.cardBorder
-                                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                                Repeater {
+                                                    model: AudioService.sinks
 
-                                                    RowLayout {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10; anchors.rightMargin: 10
-                                                        spacing: 8
-                                                        Text { text: "󰓃"; font.family: Theme.fontIcon; font.pixelSize: 14; color: outRow.isCurrent ? Theme.primary : Theme.fgSurfaceVariant }
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            text: AudioService.nodeLabel(outRow.modelData, I18n.t("outputFallback"))
-                                                            font.family: Theme.fontUi; font.pixelSize: 12
-                                                            font.weight: outRow.isCurrent ? Font.DemiBold : Font.Normal
-                                                            color: outRow.isCurrent ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                            elide: Text.ElideRight
+                                                    delegate: Rectangle {
+                                                        id: outRow
+                                                        required property var modelData
+                                                        readonly property bool isCurrent: AudioService.activeHardwareSink && modelData && AudioService.activeHardwareSink.id === modelData.id
+
+                                                        Layout.fillWidth: true
+                                                        implicitHeight: 36
+                                                        radius: Theme.rSm
+                                                        color: isCurrent
+                                                            ? Theme.primaryContainer
+                                                            : (outM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 10; anchors.rightMargin: 10
+                                                            spacing: 8
+                                                            Text { text: "󰓃"; font.family: Theme.fontIcon; font.pixelSize: 14; color: outRow.isCurrent ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: AudioService.nodeLabel(outRow.modelData, I18n.t("outputFallback"))
+                                                                font.family: Theme.fontUi; font.pixelSize: 12
+                                                                font.weight: outRow.isCurrent ? Font.DemiBold : Font.Normal
+                                                                color: outRow.isCurrent ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text { visible: outRow.isCurrent; text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
                                                         }
-                                                        Text { visible: outRow.isCurrent; text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
-                                                    }
 
-                                                    MouseArea {
-                                                        id: outM
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: AudioService.setDefaultSink(outRow.modelData)
+                                                        MouseArea { id: outM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AudioService.setDefaultSink(outRow.modelData) }
                                                     }
                                                 }
                                             }

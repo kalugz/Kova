@@ -8,30 +8,15 @@ import "../services"
 PanelWindow {
     id: notesWin
 
-    // Quick Glass Scratchpad (auto-saves to ~/.config/quickshell/notes.txt)
+    // Kova Quick Scratchpad (auto-saves to ~/.config/quickshell/notes.txt)
     WlrLayershell.namespace: "quickshell-glass-notes"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: 540
-    implicitHeight: 416
+    implicitWidth: 532
+    implicitHeight: 408
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - notesWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - notesWin.height) / 2)
-
-    VitrumBackdrop {
-        id: notesBackdrop
-        screen: notesWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 420
-        regionX: notesWin.winScreenX - 44
-        regionY: notesWin.winScreenY - 44
-        regionW: notesWin.width + 88
-        regionH: notesWin.height + 88
-    }
 
     property bool entered: false
     property bool copied: false
@@ -42,9 +27,7 @@ PanelWindow {
         path: Qt.resolvedUrl("../notes.txt")
         blockLoading: true
         onLoaded: {
-            if (!notesWin.dirty) {
-                noteEdit.text = text();
-            }
+            if (!notesWin.dirty) noteEdit.text = text();
         }
     }
 
@@ -76,9 +59,7 @@ PanelWindow {
     }
 
     Component.onDestruction: {
-        if (dirty) {
-            notesFile.setText(noteEdit.text);
-        }
+        if (dirty) notesFile.setText(noteEdit.text);
     }
 
     FocusScope {
@@ -89,29 +70,23 @@ PanelWindow {
             ShellState.closeAll();
         }
 
-        GlassPill {
-            backdrop: notesBackdrop
-            screenX: notesWin.winScreenX + x
-            screenY: notesWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 10
+        Rectangle {
             anchors.centerIn: parent
             width: 516
             height: 392
-            cornerRadius: 26
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: notesWin.entered ? 1.0 : 0.0
-            scale: notesWin.entered ? 1.0 : 0.93
-
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(260); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
+            scale: notesWin.entered ? 1.0 : 0.95
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 18
                 spacing: 12
 
-                // Top Header
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
@@ -126,26 +101,32 @@ PanelWindow {
                         Layout.fillWidth: true
                     }
 
-                    // Copy all
-                    GlassPill {
-                        implicitWidth: cpLbl.implicitWidth + 20
-                        implicitHeight: 28
-                        cornerRadius: 14
-                        interactive: true
-                        active: notesWin.copied
+                    Rectangle {
+                        implicitWidth: cpRow.implicitWidth + 20
+                        implicitHeight: 30
+                        radius: Theme.rSm
+                        color: notesWin.copied
+                            ? Theme.primary
+                            : (cpNoteM.containsMouse ? Theme.tonalHover : Theme.tonalMid)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
-                        Text {
-                            id: cpLbl
+                        RowLayout {
+                            id: cpRow
                             anchors.centerIn: parent
-                            text: notesWin.copied ? ("󰄬 " + I18n.t("notesCopied")) : "󰆏 Copy"
-                            font.family: Theme.fontUi
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                            color: notesWin.copied ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            spacing: 5
+                            Text {
+                                text: notesWin.copied ? "󰄬" : "󰆏"
+                                font.family: Theme.fontIcon; font.pixelSize: 12
+                                color: notesWin.copied ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                            }
+                            Text {
+                                text: notesWin.copied ? I18n.t("notesCopied") : "Copy"
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: notesWin.copied ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                            }
                         }
                         MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                            id: cpNoteM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (noteEdit.text.length > 0) {
                                     Quickshell.execDetached(["wl-copy", noteEdit.text]);
@@ -156,13 +137,12 @@ PanelWindow {
                         }
                     }
 
-                    // Clear
-                    GlassPill {
-                        implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                    Rectangle {
+                        implicitWidth: 30; implicitHeight: 30; radius: 15
+                        color: clrNoteM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22) : Theme.tonalMid
                         Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.errorColor }
                         MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                            id: clrNoteM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 noteEdit.text = "";
                                 notesFile.setText("");
@@ -171,13 +151,12 @@ PanelWindow {
                         }
                     }
 
-                    // Close
-                    GlassPill {
-                        implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                    Rectangle {
+                        implicitWidth: 30; implicitHeight: 30; radius: 15
+                        color: clsNoteM.containsMouse ? Theme.tonalHover : Theme.tonalMid
                         Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
                         MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                            id: clsNoteM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (notesWin.dirty) notesFile.setText(noteEdit.text);
                                 ShellState.closeAll();
@@ -186,16 +165,13 @@ PanelWindow {
                     }
                 }
 
-                // Editable note surface
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 18
-                    color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.34 : 0.44)
-                    border.width: 1
-                    border.color: noteEdit.activeFocus
-                        ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
-                        : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.34)
+                    radius: Theme.rMd
+                    color: Theme.tonalLow
+                    border.width: noteEdit.activeFocus ? 2 : 0
+                    border.color: Theme.primary
 
                     Flickable {
                         id: noteFlick
@@ -240,7 +216,6 @@ PanelWindow {
                     }
                 }
 
-                // Bottom status bar
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
@@ -250,11 +225,19 @@ PanelWindow {
                         color: Theme.fgSurfaceVariant
                         Layout.fillWidth: true
                     }
-                    Text {
-                        text: notesWin.dirty ? "Saving..." : "󰄬 Saved"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        color: notesWin.dirty ? Theme.tertiary : Theme.primary
+                    RowLayout {
+                        spacing: 4
+                        Text {
+                            visible: !notesWin.dirty
+                            text: "󰄬"
+                            font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.primary
+                        }
+                        Text {
+                            text: notesWin.dirty ? "Saving..." : "Saved"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: notesWin.dirty ? Theme.tertiary : Theme.primary
+                        }
                     }
                 }
             }

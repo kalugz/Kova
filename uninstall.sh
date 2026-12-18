@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Vitrum Uninstaller: safely removes Vitrum symlinks, cleans hyprland.conf markers,
+# Kova Uninstaller: safely removes Kova symlinks, cleans hyprland.conf markers,
 # and optionally restores the most recent pre-install backup.
 
 # --- Configuration ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_DIR="$HOME/.local/bin"
-STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/vitrum"
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/kova"
+LEGACY_STATE_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/vitrum/install.state"
 STATE_FILE="$STATE_DIR/install.state"
 
 HYPR_CONF="$CONFIG_DIR/hypr/hyprland.conf"
-HYPR_MARKER="# vitrum-managed"
+HYPR_MARKER="# kova-managed"
+LEGACY_HYPR_MARKER="# vitrum-managed"
 
 # Must match destination paths in install.sh
 TARGETS=(
@@ -40,6 +42,8 @@ TARGETS=(
     "$BIN_DIR/qs-theme"
     "$BIN_DIR/qs-updates"
     "$BIN_DIR/qs-wallhaven"
+    "$BIN_DIR/kova-ctl"
+    "$BIN_DIR/kova-update"
     "$BIN_DIR/vitrum-ctl"
     "$BIN_DIR/vitrum-update"
 )
@@ -63,7 +67,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Remove Vitrum symlinks, clean hyprland.conf markers, and optionally restore previous configs.
+Remove Kova symlinks, clean hyprland.conf markers, and optionally restore previous configs.
 
 Options:
   --restore      Automatically restore the last backup without prompting
@@ -107,10 +111,14 @@ if [[ -f "$STATE_FILE" ]]; then
     # shellcheck disable=SC1090
     source "$STATE_FILE"
     [[ -n "${REPO_DIR:-}" ]] && REPO_DIR="$(readlink -f "$REPO_DIR" || echo "$REPO_DIR")"
+elif [[ -f "$LEGACY_STATE_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$LEGACY_STATE_FILE"
+    [[ -n "${REPO_DIR:-}" ]] && REPO_DIR="$(readlink -f "$REPO_DIR" || echo "$REPO_DIR")"
 fi
 
 remove_symlinks() {
-    info "Removing Vitrum symlinks (repo: $REPO_DIR)..."
+    info "Removing Kova symlinks (repo: $REPO_DIR)..."
 
     local dst resolved
     for dst in "${TARGETS[@]}"; do
@@ -120,7 +128,7 @@ remove_symlinks() {
                 run rm "$dst"
                 ok "Removed symlink: $dst"
             else
-                warn "Skipping $dst - symlink points outside Vitrum ($resolved)."
+                warn "Skipping $dst - symlink points outside Kova ($resolved)."
             fi
         elif [[ -e "$dst" ]]; then
             warn "Skipping $dst - not a symlink (leaving user files intact)."
@@ -140,21 +148,21 @@ unpatch_hyprland() {
         return
     fi
 
-    if ! grep -Fq "$HYPR_MARKER" "$HYPR_CONF"; then
-        info "No Vitrum marker found in $HYPR_CONF."
+    if ! grep -Fq "$HYPR_MARKER" "$HYPR_CONF" && ! grep -Fq "$LEGACY_HYPR_MARKER" "$HYPR_CONF"; then
+        info "No Kova marker found in $HYPR_CONF."
         return
     fi
 
     info "Cleaning $HYPR_CONF..."
     if $DRY_RUN; then
-        printf "  ${C_YELLOW}[dry-run]${C_RESET} Remove lines containing '%s' from %s\n" "$HYPR_MARKER" "$HYPR_CONF"
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} Remove lines containing '%s' / '%s' from %s\n" "$HYPR_MARKER" "$LEGACY_HYPR_MARKER" "$HYPR_CONF"
     else
         local tmp_file
         tmp_file="$(mktemp)"
-        grep -Fv "$HYPR_MARKER" "$HYPR_CONF" > "$tmp_file" || true
+        grep -Fv -e "$HYPR_MARKER" -e "$LEGACY_HYPR_MARKER" "$HYPR_CONF" > "$tmp_file" || true
         mv "$tmp_file" "$HYPR_CONF"
     fi
-    ok "Removed Vitrum source line from hyprland.conf."
+    ok "Removed Kova source line from hyprland.conf."
 }
 
 restore_backup() {
@@ -212,7 +220,7 @@ main() {
         run rm "$STATE_FILE"
     fi
 
-    ok "Vitrum uninstalled cleanly. Run 'hyprctl reload' to apply changes."
+    ok "Kova uninstalled cleanly. Run 'hyprctl reload' to apply changes."
 }
 
 main

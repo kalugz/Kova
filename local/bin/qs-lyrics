@@ -7,8 +7,8 @@ import sys
 import urllib.parse
 import urllib.request
 
-CACHE_DIR = os.path.expanduser("~/.cache/vitrum-lyrics")
-HEADERS = {"User-Agent": "VitrumShell/2.0 (https://github.com/kalugz/Vitrum)"}
+CACHE_DIR = os.path.expanduser("~/.cache/kova-lyrics")
+HEADERS = {"User-Agent": "KovaShell/4.0 (https://github.com/kalugz/Kova)"}
 LRC_RE = re.compile(r"\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]")
 
 

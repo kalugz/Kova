@@ -91,6 +91,14 @@ ShellRoot {
             ShellState.toggleNotes();
         }
 
+        function togglePrismWheel(): void {
+            ShellState.togglePrismWheel();
+        }
+
+        function toggleOpticalLoupe(): void {
+            ShellState.toggleOpticalLoupe();
+        }
+
         function openWelcome(): void {
             ShellState.openWelcome();
         }
@@ -137,6 +145,18 @@ ShellRoot {
 
         function setColorPreset(preset: string): void {
             ShellState.setColorPreset(preset);
+        }
+
+        function setBarStyle(style: string): void {
+            if (style === "pills" || style === "crown" || style === "floating" || style === "attached") {
+                ShellState.setSetting("barStyle", style);
+            }
+        }
+
+        function setBarPosition(pos: string): void {
+            if (pos === "top" || pos === "bottom" || pos === "left" || pos === "right") {
+                ShellState.setSetting("barPosition", pos);
+            }
         }
     }
 
@@ -214,31 +234,8 @@ ShellRoot {
         }
     }
 
-    // Control Center (Loader stays active during the smooth collapse animation)
-    Variants {
-        model: Quickshell.screens
-
-        Loader {
-            required property var modelData
-            active: ShellState.controlCenterVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
-            sourceComponent: ControlCenter {
-                screen: modelData
-            }
-        }
-    }
-
-    // Connected Surface Audio & 10-Band Equalizer popup (morphs from Volume pill)
-    Variants {
-        model: Quickshell.screens
-
-        Loader {
-            required property var modelData
-            active: ShellState.audioPopupVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
-            sourceComponent: AudioPopup {
-                screen: modelData
-            }
-        }
-    }
+    // Control Center, Audio/EQ, Kova Hub (MediaPopup), and System Monitor are hosted directly inside
+    // Bar.qml & VerticalBar.qml as unified single-surface drawers (0.0px seam + true live window blur).
 
     // Wallpaper Picker (floating carousel popup on the active monitor)
     Variants {
@@ -344,19 +341,6 @@ ShellRoot {
         }
     }
 
-    // Expanded Dynamic Island (Media + Cava / Calendar + Weather)
-    Variants {
-        model: Quickshell.screens
-
-        Loader {
-            required property var modelData
-            active: ShellState.mediaPopupVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
-            sourceComponent: MediaPopup {
-                screen: modelData
-            }
-        }
-    }
-
     // Floating OSD capsule (volume / microphone / laptop brightness)
     Variants {
         model: Quickshell.screens
@@ -454,14 +438,27 @@ ShellRoot {
         }
     }
 
-    // Connected Surface System & GPU Task Monitor Popup (clicks from Bar CPU/RAM/Temp pill)
+    // Kova Radial Wheel — Zero-Shader 2D Canvas Radial Pie Menu (SUPER + X, lazy-loaded = 0 MB idle)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            active: ShellState.sysMonVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
-            sourceComponent: SystemMonitorPopup {
+            active: ShellState.prismWheelOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            sourceComponent: PrismWheel {
+                screen: modelData
+            }
+        }
+    }
+
+    // Vitrum Optical Loupe — Magnifying Lens (2x..12x) + HEX/RGB/OKLCH + Pixel Ruler (SUPER + Z, 0 MB idle)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.opticalLoupeOpen && ShellState.loupeImagePath.length > 0 && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            sourceComponent: OpticalLoupe {
                 screen: modelData
             }
         }

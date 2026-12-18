@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Capsule slider inspired by Apple Control Center + Material 3 Expressive
+// Kova M3 Expressive Capsule Slider (Audio / Brightness — pure solid accent fill, ZERO glass sheen)
 Rectangle {
     id: root
 
@@ -15,28 +15,17 @@ Rectangle {
     signal iconClicked()
 
     readonly property real displayVal: muted ? 0.0 : Math.max(0.0, Math.min(1.0, value))
-    readonly property bool isSolid: ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.liquidGlass && !isSolid
 
-    implicitHeight: 40
-    radius: 20
+    implicitHeight: Theme.isCompact ? 34 : 38
+    radius: Theme.rMd
     clip: true
-    scale: dragArea.pressed ? 1.012 : 1.0
-    Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
+    color: Theme.tonalMid
+    border.width: muted ? 1 : 0
+    border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.55)
 
-    color: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.96)
-        : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, isLiquid ? (Theme.isDark ? 0.16 : 0.24) : 0.56)
-    border.width: 1
-    border.color: muted
-        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.55)
-        : (dragArea.pressed
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.82)
-            : (isLiquid ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.22 : 0.58) : Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, isSolid ? 0.55 : 0.40)))
+    Behavior on radius { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
 
-    Behavior on border.color { ColorAnimation { duration: 160 } }
-
-    // Filled level bar
+    // Solid Material 3 accent level fill
     Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
@@ -44,41 +33,25 @@ Rectangle {
         width: root.displayVal > 0.005 ? Math.max(root.height, parent.width * root.displayVal) : 0
         radius: root.radius
         opacity: root.muted ? 0.0 : 1.0
-
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, root.isLiquid ? 0.80 : 0.90) }
-            GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, root.isLiquid ? 0.78 : 0.88) }
-        }
+        color: Theme.primary
 
         Behavior on width {
             enabled: !dragArea.pressed
-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic }
         }
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(120) } }
     }
 
-    // Glass specular highlight across the slider capsule
-    Rectangle {
-        anchors.fill: parent
-        radius: root.radius
-        visible: root.isLiquid
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.42) }
-            GradientStop { position: 0.45; color: "transparent" }
-        }
-    }
-
-    // Drag area across the capsule (from x=38 to the right edge)
+    // Drag & wheel area across the capsule (right of the mute button)
     MouseArea {
         id: dragArea
         anchors.fill: parent
-        anchors.leftMargin: 38
+        anchors.leftMargin: 36
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
 
         function updateFromX(mx) {
-            const total = Math.max(1, root.width - 38);
+            const total = Math.max(1, root.width - 36);
             const frac = Math.max(0.0, Math.min(1.0, mx / total));
             root.moved(frac);
         }
@@ -93,22 +66,21 @@ Rectangle {
         }
     }
 
-    // Left icon (clickable to mute) + label + percentage on the right
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 6
-        anchors.rightMargin: 14
-        spacing: 8
+        anchors.leftMargin: 5
+        anchors.rightMargin: 12
+        spacing: 6
 
         Item {
-            implicitWidth: 30
-            implicitHeight: 30
+            implicitWidth: 28
+            implicitHeight: 28
 
             Text {
                 anchors.centerIn: parent
                 text: root.icon
                 font.family: Theme.fontIcon
-                font.pixelSize: 17
+                font.pixelSize: 16
                 color: root.muted
                     ? Theme.errorColor
                     : (root.displayVal > 0.12 ? Theme.fgPrimary : Theme.fgSurface)

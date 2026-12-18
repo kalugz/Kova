@@ -1,4 +1,4 @@
--- Keybindings and Lua actions (Game Mode, Liquid Glass toggle, Quickshell IPC)
+-- Kova Keybindings and Lua actions (Game Mode, Frosted/Solid toggle, Quickshell IPC)
 
 local mainMod = "SUPER"
 
@@ -29,6 +29,8 @@ hl.bind("ALT + Alt_L",                     hl.dsp.exec_cmd("qs ipc call shell al
 hl.bind(mainMod .. " + period",            hl.dsp.exec_cmd("qs ipc call shell toggleEmojiPicker"))
 hl.bind(mainMod .. " + O",                 hl.dsp.exec_cmd("qs ipc call shell openFocusPopup"))
 hl.bind(mainMod .. " + G",                 hl.dsp.exec_cmd("qs ipc call shell toggleNotes"))
+hl.bind(mainMod .. " + X",                 hl.dsp.exec_cmd("qs ipc call shell togglePrismWheel"))
+hl.bind(mainMod .. " + Z",                 hl.dsp.exec_cmd("qs ipc call shell toggleOpticalLoupe"))
 hl.bind(mainMod .. " + SHIFT + W",         hl.dsp.exec_cmd("qs ipc call shell openWelcome"))
 hl.bind(mainMod .. " + CTRL + ALT + L",    hl.dsp.exec_cmd("qs ipc call shell toggleLang"))
 hl.bind(mainMod .. " + A",                 hl.dsp.exec_cmd("qs ipc call shell toggleMediaPopup"))
@@ -52,10 +54,10 @@ hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/qs-record start
 hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd("~/.local/bin/qs-record start-region"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("~/.local/bin/qs-capture pick"))
 
--- Game Mode toggle (synced with Quickshell: sleeps cava & Liquid Glass shaders, restores exact user settings on exit)
+-- Game Mode toggle (synced with Kova: pauses blur, animations & cava, restores exact user settings on exit)
 hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
 
--- Toggle Liquid Glass (acrylic) <-> Frosted Blur (kawase) synced with Quickshell
+-- Toggle Frosted Blur (Kawase) <-> Solid Matte synced with Kova
 hl.bind(mainMod .. " + F2", hl.dsp.exec_cmd("qs ipc call shell toggleLiquidGlass"))
 
 -- Focus navigation

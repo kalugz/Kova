@@ -2,9 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Vitrum Bento Quick-Toggle Tile (macOS Tahoe / Material 3 Expressive)
-// Features tinted squircle icon badge, 2-line title + live status hierarchy,
-// subtle press physics, and automatic Solid / Frosted / Liquid Glass adaptation.
+// Kova Expressive Tonal Toggle Pill (Material 3 Expressive — ZERO icon boxes, ZERO borders)
+// Active pills flip cleanly to bold tonal accent fill with WCAG-safe ink and morph corner radius.
 Rectangle {
     id: tile
 
@@ -18,92 +17,62 @@ Rectangle {
     signal clicked()
     signal rightClicked()
 
-    readonly property bool isSolid: ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color activeInk: Theme.contrastInk(accentColor)
 
     Layout.fillWidth: true
-    implicitHeight: 58
-    radius: 17
+    implicitHeight: Theme.tileH
+    radius: tileMouse.pressed ? Theme.rSm : (active ? Theme.rLg : Theme.rMd)
+    clip: true
 
-    scale: tileMouse.pressed ? 0.972 : 1.0
-    Behavior on scale { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+    scale: tileMouse.pressed ? 0.968 : 1.0
+    Behavior on scale { NumberAnimation { duration: ShellState.animMs(115); easing.type: Easing.OutCubic } }
+    Behavior on radius { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutCubic } }
+
+    onActiveChanged: glyphPop.restart()
+
+    StateLayer {
+        rippleColor: tile.active ? tile.activeInk : Theme.fgSurface
+        maxOpacity: Theme.isDark ? 0.20 : 0.14
+    }
 
     color: {
         if (active) {
-            if (tileMouse.containsMouse) {
-                return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, isSolid ? 0.98 : (isLiquid ? (Theme.isDark ? 0.56 : 0.68) : (Theme.isDark ? 0.82 : 0.90)));
-            }
-            return Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, isSolid ? 0.92 : (isLiquid ? (Theme.isDark ? 0.44 : 0.56) : (Theme.isDark ? 0.66 : 0.78)));
+            return tileMouse.containsMouse
+                ? (Theme.isDark ? Qt.lighter(accentColor, 1.07) : Qt.darker(accentColor, 1.06))
+                : accentColor;
         }
-        if (tileMouse.containsMouse) {
-            return Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, isSolid ? 0.94 : (isLiquid ? (Theme.isDark ? 0.22 : 0.34) : (Theme.isDark ? 0.44 : 0.58)));
-        }
-        return Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, isSolid ? 0.88 : (isLiquid ? (Theme.isDark ? 0.11 : 0.20) : (Theme.isDark ? 0.28 : 0.42)));
+        if (tileMouse.containsMouse) return Theme.tonalHigh;
+        return Theme.tonalMid;
     }
 
-    border.width: 1
-    border.color: active
-        ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileMouse.containsMouse ? 0.80 : 0.56)
-        : (tileMouse.containsMouse
-            ? Qt.rgba(1, 1, 1, isLiquid ? (Theme.isDark ? 0.32 : 0.72) : 0.50)
-            : Qt.rgba(1, 1, 1, isSolid ? 0.14 : (isLiquid ? (Theme.isDark ? 0.21 : 0.58) : (Theme.isDark ? 0.11 : 0.42))))
-
-    Behavior on color { ColorAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: ShellState.animMs(160) } }
-
-    // Crystal liquid glass top dome sheen in Liquid Glass mode
-    Rectangle {
-        visible: tile.isLiquid
-        anchors.fill: parent
-        radius: tile.radius
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, tile.active ? (Theme.isDark ? 0.14 : 0.38) : (Theme.isDark ? 0.10 : 0.30)) }
-            GradientStop { position: 0.48; color: "transparent" }
-            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.03 : 0.10) }
-        }
-    }
-
-    // Top specular highlight edge in Glass modes
-    Rectangle {
-        visible: !tile.isSolid
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        height: 1
-        color: Qt.rgba(1, 1, 1, tile.isLiquid
-            ? (tile.active ? (Theme.isDark ? 0.36 : 0.88) : (Theme.isDark ? 0.26 : 0.76))
-            : (tile.active ? (Theme.isDark ? 0.24 : 0.72) : (Theme.isDark ? 0.12 : 0.55)))
-    }
+    border.width: 0
+    Behavior on color { ColorAnimation { duration: ShellState.animMs(125); easing.type: Easing.OutCubic } }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: 10
-        spacing: 10
+        anchors.leftMargin: Theme.padMd
+        anchors.rightMargin: Theme.padSm
+        spacing: Theme.gapSm + 2
 
-        // Squircle Icon Badge
-        Rectangle {
-            implicitWidth: 34
-            implicitHeight: 34
-            radius: 11
-            color: tile.active
-                ? tile.accentColor
-                : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, Theme.isDark ? 0.16 : 0.14)
-            Behavior on color { ColorAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+        // Direct crisp Nerd Font glyph — no square icon badge clutter!
+        Text {
+            id: glyphTxt
+            visible: tile.icon.length > 0
+            text: tile.icon
+            font.family: Theme.fontIcon
+            font.pixelSize: Theme.isCompact ? 17 : 19
+            color: tile.active ? tile.activeInk : Theme.fgSurfaceVariant
+            Layout.alignment: Qt.AlignVCenter
+            Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
 
-            Text {
-                anchors.centerIn: parent
-                text: tile.icon
-                font.family: Theme.fontIcon
-                font.pixelSize: 16
-                color: tile.active ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                Behavior on color { ColorAnimation { duration: ShellState.animMs(170) } }
+            SequentialAnimation {
+                id: glyphPop
+                NumberAnimation { target: glyphTxt; property: "scale"; to: 1.15; duration: ShellState.animMs(80); easing.type: Easing.OutQuad }
+                NumberAnimation { target: glyphTxt; property: "scale"; to: 1.0; duration: ShellState.animMs(140); easing.type: Easing.OutBack; easing.overshoot: 0.9 }
             }
         }
 
-        // Two-line Title + Live Status Subtitle
+        // Crisp 2-line typographic hierarchy
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 1
@@ -111,11 +80,12 @@ Rectangle {
             Text {
                 text: tile.title
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: Theme.isCompact ? 12 : 13
                 font.weight: Font.DemiBold
-                color: tile.active ? Theme.fgPrimaryContainer : Theme.fgSurface
+                color: tile.active ? tile.activeInk : Theme.fgSurface
                 elide: Text.ElideRight
                 Layout.fillWidth: true
+                Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
             }
 
             Text {
@@ -124,22 +94,22 @@ Rectangle {
                 font.family: Theme.fontUi
                 font.pixelSize: 10
                 font.weight: Font.Medium
-                color: tile.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                opacity: tile.active ? 0.85 : 0.78
+                color: tile.active ? tile.activeInk : Theme.fgSurfaceVariant
+                opacity: tile.active ? 0.82 : 0.78
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
         }
 
-        // Subtle submenu affordance chevron (RMB jumps to Settings)
+        // Quiet submenu chevron (RMB jumps straight to Settings tab)
         Text {
             visible: tile.hasSubmenu
             text: "󰅂"
             font.family: Theme.fontIcon
             font.pixelSize: 13
-            color: tile.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-            opacity: tileMouse.containsMouse ? 0.85 : 0.35
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            color: tile.active ? tile.activeInk : Theme.fgSurfaceVariant
+            opacity: tileMouse.containsMouse ? 0.90 : 0.38
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(110) } }
         }
     }
 

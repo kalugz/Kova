@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../services"
 
-// Lazy-loaded Post-Capture Liquid Glass Preview Card (0 MB RAM when idle; Copy / Edit / Delete actions)
+// Kova Lazy-loaded Post-Capture Preview Card (0 MB RAM when idle; Copy / Edit / Delete actions)
 PanelWindow {
     id: prevWin
 
@@ -19,33 +19,19 @@ PanelWindow {
     }
 
     margins {
-        bottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 22) : 22
-        right: ShellState.barPosition === "right" ? 72 : 20
+        bottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 20) : 20
+        right: ShellState.barPosition === "right" ? 70 : 20
     }
 
-    implicitWidth: 316
-    implicitHeight: 248
+    implicitWidth: 304
+    implicitHeight: 236
     color: "transparent"
 
-    readonly property real winScreenX: (screen ? screen.width : 1920) - margins.right - prevWin.width
-    readonly property real winScreenY: (screen ? screen.height : 1080) - margins.bottom - prevWin.height
     readonly property string filePath: ShellState.lastCapturePath
     readonly property string fileName: filePath ? filePath.split("/").pop() : ""
 
     property bool entered: false
     Component.onCompleted: Qt.callLater(() => { entered = true; })
-
-    VitrumBackdrop {
-        id: prevBackdrop
-        screen: prevWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: Math.max(0, prevWin.winScreenX - 36)
-        regionY: Math.max(0, prevWin.winScreenY - 36)
-        regionW: prevWin.width + 72
-        regionH: prevWin.height + 72
-    }
 
     HoverHandler { id: cardHover }
 
@@ -56,28 +42,23 @@ PanelWindow {
         onTriggered: ShellState.dismissCapturePreview()
     }
 
-    GlassPill {
-        backdrop: prevBackdrop
-        screenX: prevWin.winScreenX + x
-        screenY: prevWin.winScreenY + y
-        dropShadow: true
-        shadowPad: 10
+    Rectangle {
         anchors.centerIn: parent
         width: 296
         height: 228
-        cornerRadius: 22
+        radius: Theme.rLg
+        color: Theme.panelBg
 
         opacity: prevWin.entered ? 1.0 : 0.0
-        scale: prevWin.entered ? 1.0 : 0.90
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: ShellState.animMs(250); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
+        scale: prevWin.entered ? 1.0 : 0.94
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutExpo } }
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 8
 
-            // Header: Title + Close
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
@@ -90,26 +71,23 @@ PanelWindow {
                     color: Theme.fgSurface
                     elide: Text.ElideMiddle
                 }
-                GlassPill {
-                    implicitWidth: 24; implicitHeight: 24; cornerRadius: 12; interactive: true
+                Rectangle {
+                    implicitWidth: 24; implicitHeight: 24; radius: 12
+                    color: pClsM.containsMouse ? Theme.tonalHover : Theme.tonalMid
                     Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.dismissCapturePreview() }
+                    MouseArea { id: pClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.dismissCapturePreview() }
                 }
             }
 
-            // Rounded Screenshot Thumbnail
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 14
-                color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.35)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.42)
+                radius: Theme.rMd
+                color: Theme.tonalLow
 
                 RoundedImage {
                     anchors.fill: parent
-                    anchors.margins: 2
-                    radius: 12
+                    radius: Theme.rMd
                     source: prevWin.filePath.length > 0 ? ("file://" + prevWin.filePath) : ""
                     sourceWidth: 320
                     sourceHeight: 180
@@ -117,26 +95,24 @@ PanelWindow {
                 }
             }
 
-            // Actions: Copy | Edit (Satty) | Delete
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
 
-                GlassPill {
+                Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 30
-                    cornerRadius: 14
-                    interactive: true
-                    active: true
+                    radius: Theme.rSm
+                    color: cpM.containsMouse ? Theme.primary : Theme.primaryContainer
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 5
-                        Text { text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgPrimaryContainer }
-                        Text { text: I18n.t("capPrevCopy"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgPrimaryContainer }
+                        Text { text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 13; color: cpM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer }
+                        Text { text: I18n.t("capPrevCopy"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: cpM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer }
                     }
                     MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
+                        id: cpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "copy-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();
@@ -144,20 +120,19 @@ PanelWindow {
                     }
                 }
 
-                GlassPill {
+                Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 30
-                    cornerRadius: 14
-                    interactive: true
+                    radius: Theme.rSm
+                    color: edM.containsMouse ? Theme.tonalHover : Theme.tonalMid
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 5
                         Text { text: "󰏫"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
-                        Text { text: I18n.t("capPrevEdit"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurface }
+                        Text { text: I18n.t("capPrevEdit"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
                     }
                     MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
+                        id: edM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "edit-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();
@@ -165,15 +140,14 @@ PanelWindow {
                     }
                 }
 
-                GlassPill {
+                Rectangle {
                     implicitWidth: 34
                     implicitHeight: 30
-                    cornerRadius: 14
-                    interactive: true
+                    radius: Theme.rSm
+                    color: dlM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.24) : Theme.tonalMid
                     Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.errorColor }
                     MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
+                        id: dlM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "delete-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();

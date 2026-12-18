@@ -9,6 +9,11 @@ QtObject {
 
     property int preferredIndex: 0
     property var bars: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    property real bassEnergy: 0.0
+    // 0..1 smoothed sub-bass energy driving Audio-Reactive Prism Glass (strict 0.0 when paused, silent, Solid, or Game Mode)
+    readonly property real glassPulse: (ShellState.audioReactiveGlass && root.isPlaying && !ShellState.gameMode && ShellState.glassMode !== "solid")
+        ? root.bassEnergy
+        : 0.0
     property real currentPosition: 0
     property real smoothPosition: 0
     property real syncAnchorPos: 0
@@ -281,6 +286,17 @@ QtObject {
                         nextBars.push(Math.min(100, Math.max(0, parseInt(parts[i], 10) || 0)));
                     }
                     root.bars = nextBars;
+
+                    // Compute smoothed low-frequency bass energy (bands 0..3) only when Audio-Reactive Glass is active
+                    if (ShellState.audioReactiveGlass && !ShellState.gameMode && ShellState.glassMode !== "solid") {
+                        const rawBass = (nextBars[0] * 0.36 + nextBars[1] * 0.30 + nextBars[2] * 0.21 + nextBars[3] * 0.13) / 100.0;
+                        const gated = rawBass < 0.08 ? 0.0 : Math.min(1.0, (rawBass - 0.08) / 0.78);
+                        const alpha = gated > root.bassEnergy ? 0.52 : 0.22;
+                        const smoothed = root.bassEnergy + (gated - root.bassEnergy) * alpha;
+                        root.bassEnergy = smoothed < 0.005 ? 0.0 : smoothed;
+                    } else if (root.bassEnergy !== 0.0) {
+                        root.bassEnergy = 0.0;
+                    }
                 }
             }
         }
@@ -288,6 +304,7 @@ QtObject {
         onRunningChanged: {
             if (!running) {
                 root.bars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                root.bassEnergy = 0.0;
             }
         }
     }

@@ -7,43 +7,15 @@ import "../services"
 PanelWindow {
     id: powerWin
 
-    // Centered Power Menu in Liquid Glass style (with native Hyprland dim_around)
+    // Kova Centered Power Menu — M3 Expressive Tonal (with native Hyprland dim_around)
     WlrLayershell.namespace: "quickshell-glass-power"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    readonly property bool isSolid:  ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-
-    implicitWidth: 640
-    implicitHeight: 218
+    implicitWidth: 632
+    implicitHeight: 208
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - powerWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - powerWin.height) / 2)
-
-    VitrumBackdrop {
-        id: powerBackdrop
-        screen: powerWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: powerWin.winScreenX - 44
-        regionY: powerWin.winScreenY - 44
-        regionW: powerWin.width + 88
-        regionH: powerWin.height + 88
-    }
 
     property int selectedIndex: 0
     property bool entered: false
@@ -67,9 +39,7 @@ PanelWindow {
         }
     }
 
-    Component.onCompleted: {
-        Qt.callLater(() => { entered = true; });
-    }
+    Component.onCompleted: Qt.callLater(() => { entered = true; })
 
     FocusScope {
         anchors.fill: parent
@@ -103,30 +73,23 @@ PanelWindow {
             }
         }
 
-        GlassPill {
-            backdrop: powerBackdrop
-            screenX: powerWin.winScreenX + x
-            screenY: powerWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 10
-            refractTintAlpha: Theme.isDark ? 0.16 : 0.22
+        Rectangle {
             anchors.centerIn: parent
             width: 616
-            height: 196
-            cornerRadius: 28
+            height: 192
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: powerWin.entered ? 1.0 : 0.0
-            scale: powerWin.entered ? 1.0 : 0.90
-
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(280); easing.type: Easing.OutBack; easing.overshoot: 0.75 } }
+            scale: powerWin.entered ? 1.0 : 0.95
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 18
                 spacing: 12
 
-                // Power action tiles
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -142,62 +105,31 @@ PanelWindow {
 
                             readonly property bool isSelected: index === powerWin.selectedIndex
                             readonly property bool isDanger: modelData.danger
+                            readonly property color activeBg: isDanger ? Theme.errorColor : Theme.primary
+                            readonly property color activeFg: Theme.contrastInk(activeBg)
 
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 20
+                            radius: isSelected ? Theme.rLg : Theme.rXl
+                            color: isSelected ? activeBg : Theme.tonalLow
+                            scale: tileM.pressed ? 0.94 : (isSelected ? 1.03 : 1.0)
 
-                            color: isSelected
-                                ? (isDanger
-                                    ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, powerWin.isSolid ? 0.32 : 0.24)
-                                    : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, powerWin.isSolid ? 0.92 : (powerWin.isLiquid ? 0.48 : 0.72)))
-                                : powerWin.cardBg
-
-                            border.width: isSelected ? 2 : 1
-                            border.color: isSelected
-                                ? (isDanger
-                                    ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.85)
-                                    : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.80))
-                                : powerWin.cardBorder
-
-                            scale: isSelected ? 1.04 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                            Behavior on color { ColorAnimation { duration: 160 } }
-                            Behavior on border.color { ColorAnimation { duration: 160 } }
-
-                            Rectangle {
-                                visible: powerWin.isLiquid
-                                anchors.fill: parent
-                                radius: 20
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, tile.isSelected ? (Theme.isDark ? 0.14 : 0.38) : (Theme.isDark ? 0.08 : 0.26)) }
-                                    GradientStop { position: 0.45; color: "transparent" }
-                                }
-                            }
+                            Behavior on radius { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
 
                             ColumnLayout {
                                 anchors.centerIn: parent
                                 spacing: 7
 
-                                Rectangle {
+                                Text {
                                     Layout.alignment: Qt.AlignHCenter
-                                    implicitWidth: 46; implicitHeight: 46; radius: 15
+                                    text: tile.modelData.icon
+                                    font.family: Theme.fontIcon
+                                    font.pixelSize: 28
                                     color: tile.isSelected
-                                        ? (tile.isDanger ? Theme.errorColor : Theme.primary)
-                                        : (tile.isDanger
-                                            ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.16)
-                                            : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, 0.14))
-                                    Behavior on color { ColorAnimation { duration: 160 } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: tile.modelData.icon
-                                        font.family: Theme.fontIcon
-                                        font.pixelSize: 22
-                                        color: tile.isSelected
-                                            ? Theme.fgPrimary
-                                            : (tile.isDanger ? Theme.errorColor : Theme.fgSurface)
-                                    }
+                                        ? tile.activeFg
+                                        : (tile.isDanger ? Theme.errorColor : Theme.fgSurface)
                                 }
 
                                 Text {
@@ -205,34 +137,29 @@ PanelWindow {
                                     text: tile.modelData.label
                                     font.family: Theme.fontUi
                                     font.pixelSize: 12
-                                    font.weight: tile.isSelected ? Font.DemiBold : Font.Medium
-                                    color: tile.isDanger && tile.isSelected
-                                        ? Theme.errorColor
-                                        : (tile.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                                    font.weight: tile.isSelected ? Font.Bold : Font.Medium
+                                    color: tile.isSelected ? tile.activeFg : Theme.fgSurface
                                 }
 
                                 Rectangle {
                                     Layout.alignment: Qt.AlignHCenter
-                                    implicitWidth: 22; implicitHeight: 18; radius: 6
+                                    implicitWidth: 22; implicitHeight: 18; radius: Theme.rXs
                                     color: tile.isSelected
-                                        ? Qt.rgba(tile.isDanger ? Theme.errorColor.r : Theme.primary.r, tile.isDanger ? Theme.errorColor.g : Theme.primary.g, tile.isDanger ? Theme.errorColor.b : Theme.primary.b, 0.24)
-                                        : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.45)
-                                    border.width: 1
-                                    border.color: tile.isSelected
-                                        ? Qt.rgba(tile.isDanger ? Theme.errorColor.r : Theme.primary.r, tile.isDanger ? Theme.errorColor.g : Theme.primary.g, tile.isDanger ? Theme.errorColor.b : Theme.primary.b, 0.50)
-                                        : powerWin.cardBorder
+                                        ? Qt.rgba(tile.activeFg.r, tile.activeFg.g, tile.activeFg.b, 0.20)
+                                        : Theme.tonalMid
                                     Text {
                                         anchors.centerIn: parent
                                         text: tile.modelData.key
                                         font.family: Theme.fontMono
                                         font.pixelSize: 10
                                         font.bold: true
-                                        color: tile.isSelected ? (tile.isDanger ? Theme.errorColor : Theme.primary) : Theme.fgSurfaceVariant
+                                        color: tile.isSelected ? tile.activeFg : Theme.fgSurfaceVariant
                                     }
                                 }
                             }
 
                             MouseArea {
+                                id: tileM
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
@@ -243,7 +170,6 @@ PanelWindow {
                     }
                 }
 
-                // Subtle footer hints
                 RowLayout {
                     Layout.fillWidth: true
 

@@ -6,7 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Services.Pam
 import "../services"
 
-// Native Liquid Glass Wayland Session Lockscreen (WlSessionLock + PAM + Media Controls)
+// Kova Native Wayland Session Lockscreen (WlSessionLock + PAM + Media Controls)
 Scope {
     id: lockRoot
 
@@ -129,18 +129,19 @@ Scope {
                 onClicked: passField.forceActiveFocus()
             }
 
-            // Main centered Liquid Glass lock column
+            // Main centered Kova M3 lock column
             ColumnLayout {
                 anchors.centerIn: parent
                 width: 420
                 spacing: 18
 
                 // Date + Weather pill
-                GlassPill {
+                Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     implicitWidth: topMetaRow.implicitWidth + 28
                     implicitHeight: 34
-                    cornerRadius: 17
+                    radius: 17
+                    color: Theme.panelBg
 
                     RowLayout {
                         id: topMetaRow
@@ -162,12 +163,21 @@ Scope {
 
                         Rectangle { width: 4; height: 4; radius: 2; color: Theme.primary }
 
-                        Text {
-                            text: WeatherService.icon + " " + WeatherService.tempC + "°C"
-                            font.family: Theme.fontUi
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            color: Theme.tertiary
+                        RowLayout {
+                            spacing: 4
+                            Text {
+                                text: WeatherService.icon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 14
+                                color: Theme.tertiary
+                            }
+                            Text {
+                                text: WeatherService.tempC + "°C"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                color: Theme.tertiary
+                            }
                         }
                     }
                 }
@@ -291,12 +301,13 @@ Scope {
                     }
                 }
 
-                // Liquid Glass Password Authentication Card
-                GlassPill {
+                // Kova Password Authentication Card
+                Rectangle {
                     id: authCard
                     Layout.fillWidth: true
                     implicitHeight: authCol.implicitHeight + 32
-                    cornerRadius: 28
+                    radius: Theme.rXl
+                    color: Theme.panelBg
 
                     property real shakeX: 0
                     transform: Translate { x: authCard.shakeX }
@@ -325,25 +336,22 @@ Scope {
                         anchors.margins: 16
                         spacing: 12
 
-                        // User badge
+                        // User & Distro badge
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 10
 
-                            Rectangle {
-                                implicitWidth: 38
-                                implicitHeight: 38
-                                radius: 19
-                                color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.72)
-                                border.width: 1.5
-                                border.color: Theme.primary
-                                Text { anchors.centerIn: parent; text: "󰣇"; font.family: Theme.fontIcon; font.pixelSize: 20; color: Theme.primary }
+                            Text {
+                                text: ShellState.distroIcon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 24
+                                color: Theme.primary
                             }
 
                             ColumnLayout {
                                 spacing: 0
                                 Text { text: lockRoot.userName; font.family: Theme.fontUi; font.pixelSize: 15; font.weight: Font.Bold; color: Theme.fgSurface }
-                                Text { text: "Vitrum • Hyprland"; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                                Text { text: "Kova  •  " + ShellState.distroName; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
                             }
                         }
 
@@ -351,12 +359,10 @@ Scope {
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: 46
-                            radius: 23
-                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.45 : 0.60)
-                            border.width: 1.5
-                            border.color: lockRoot.errorText.length > 0
-                                ? Theme.errorColor
-                                : (passField.activeFocus ? Theme.primary : Theme.glassBorder)
+                            radius: Theme.rLg
+                            color: Theme.tonalMid
+                            border.width: lockRoot.errorText.length > 0 || passField.activeFocus ? 2 : 0
+                            border.color: lockRoot.errorText.length > 0 ? Theme.errorColor : Theme.primary
 
                             RowLayout {
                                 anchors.fill: parent

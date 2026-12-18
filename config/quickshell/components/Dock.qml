@@ -8,11 +8,8 @@ import "../services"
 PanelWindow {
     id: dockWin
 
-    // Smart Intellihide Liquid Glass Dock:
-    // - "auto" (default): visible automatically when the workspace is empty,
-    //   hides when a window opens and reveals on bottom-edge hover.
-    // - "autohide": always hidden until edge hover
-    // - "always": always visible
+    // Kova Smart Intellihide Dock — Pure Material 3 Expressive Tonal Dock
+    // Zero Liquid Glass, zero VitrumBackdrop, snappy cosine wave + launch bounce.
     WlrLayershell.namespace: "quickshell-glass-dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -30,26 +27,26 @@ PanelWindow {
         bottom: dockMarginBottom
     }
 
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - dockWin.width) / 2)
-    readonly property real winScreenY: (screen ? screen.height : 1080) - dockMarginBottom - dockWin.height
-
-    // Cropped bottom-edge live backdrop (0% idle GPU on empty desktop; streams live window refraction when overlapped!)
-    VitrumBackdrop {
-        id: dockBackdrop
-        screen: dockWin.screen
-        active: dockWin.dockShown
-        captureWindows: true
-        liveStreaming: true
-        regionX: 0
-        regionY: Math.max(0, (dockWin.screen ? dockWin.screen.height : 1080) - dockWin.dockMarginBottom - dockWin.iconBox - 130)
-        regionW: dockWin.screen ? dockWin.screen.width : 1920
-        regionH: dockWin.iconBox + 130
-    }
-
     property bool hoverRevealed: false
     property string hoveredTooltip: ""
+    property real hoverRowX: -9999
+    property real tooltipTargetX: width * 0.5
 
-    // Checks whether the active workspace on this monitor has any visible windows
+    function waveFor(item) {
+        if (!item || hoverRowX < -1000) return 0.0;
+        const cx = item.x + item.width * 0.5;
+        const d = Math.abs(hoverRowX - cx);
+        const rad = iconBox * 2.35;
+        return d < rad ? (0.5 * (1.0 + Math.cos(Math.PI * d / rad))) : 0.0;
+    }
+
+    Timer {
+        id: launchAutoHideTimer
+        interval: 220
+        repeat: false
+        onTriggered: dockWin.hoverRevealed = false
+    }
+
     readonly property bool workspaceEmpty: {
         if (!screen || !Hyprland.monitors || !Hyprland.toplevels) return true;
         const mons = Hyprland.monitors.values;
@@ -67,9 +64,7 @@ PanelWindow {
             const w = wins[j];
             if (!w) continue;
             const wsId = w.workspace ? w.workspace.id : (w.lastIpcObject && w.lastIpcObject.workspace ? w.lastIpcObject.workspace.id : -999);
-            if (wsId === activeWsId) {
-                return false;
-            }
+            if (wsId === activeWsId) return false;
         }
         return true;
     }
@@ -77,22 +72,19 @@ PanelWindow {
     readonly property bool dockShown: {
         if (ShellState.dockMode === "always") return true;
         if (ShellState.dockMode === "autohide") return hoverRevealed;
-        // "auto" mode (Intellihide): show on empty desktop OR on bottom-edge hover
         return workspaceEmpty || hoverRevealed;
     }
 
     readonly property var pinnedApps: ShellState.dockApps
     readonly property int iconBox: Math.max(34, Math.min(54, ShellState.dockIconSize))
     readonly property int iconGlyph: Math.round(iconBox * 0.66)
+    readonly property int tileRad: Theme.cornerProfile === "sharp" ? Theme.rSm : Math.round(iconBox * 0.30)
 
     function launchEntry(entry) {
         if (!entry) return;
         if (entry.id && !entry.customCmd) {
             const de = DesktopEntries.byId(entry.id);
-            if (de) {
-                de.execute();
-                return;
-            }
+            if (de) { de.execute(); return; }
         }
         if (entry.cmd && entry.cmd.length > 0) {
             Quickshell.execDetached(entry.cmd);
@@ -114,13 +106,13 @@ PanelWindow {
         return false;
     }
 
-    implicitWidth: Math.max(460, dockPill.implicitWidth + 48)
-    implicitHeight: dockShown ? (iconBox + 62) : 5
+    implicitWidth: Math.max(460, dockPill.implicitWidth + 44)
+    implicitHeight: dockShown ? (iconBox + 60) : 5
     color: "transparent"
 
     Timer {
         id: hideTimer
-        interval: 380
+        interval: 340
         repeat: false
         onTriggered: {
             if (!sensorHover.hovered && !dockHover.hovered) {
@@ -130,40 +122,40 @@ PanelWindow {
         }
     }
 
-    // Invisible bottom-edge hover sensor (6px)
+    // Bottom-edge hover sensor
     Item {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         height: 6
-
         HoverHandler {
             id: sensorHover
             onHoveredChanged: {
-                if (hovered) {
-                    hideTimer.stop();
-                    dockWin.hoverRevealed = true;
-                } else {
-                    hideTimer.restart();
-                }
+                if (hovered) { hideTimer.stop(); dockWin.hoverRevealed = true; }
+                else { hideTimer.restart(); }
             }
         }
     }
 
-    // Floating tooltip above hovered dock icon
-    GlassPill {
-        visible: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
-        backdrop: dockBackdrop
-        screenX: dockWin.winScreenX + x
-        screenY: dockWin.winScreenY + y
-        dropShadow: true
-        shadowPad: 8
-        anchors.horizontalCenter: parent.horizontalCenter
+    // Gliding floating tooltip
+    Rectangle {
+        id: dockTip
+        readonly property bool shown: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
+        visible: opacity > 0.01
+        opacity: shown ? 1.0 : 0.0
+        scale: shown ? 1.0 : 0.92
+        x: Math.max(12, Math.min(parent.width - width - 12, Math.round(dockWin.tooltipTargetX - width * 0.5)))
         anchors.bottom: dockPill.top
-        anchors.bottomMargin: 8
-        implicitWidth: tipLbl.implicitWidth + 20
+        anchors.bottomMargin: shown ? 10 : 4
+        implicitWidth: tipLbl.implicitWidth + 18
         implicitHeight: 24
-        cornerRadius: 12
+        radius: Theme.rSm
+        color: Theme.panelBg
+        border.width: Theme.isSolid ? 1 : 0
+        border.color: Theme.hairline
+
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(155); easing.type: Easing.OutExpo } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(115) } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutExpo } }
 
         Text {
             id: tipLbl
@@ -176,51 +168,38 @@ PanelWindow {
         }
     }
 
-    // Main Liquid Glass Dock capsule
-    GlassPill {
+    // Main Kova M3 Expressive Dock Capsule
+    Rectangle {
         id: dockPill
-        backdrop: dockBackdrop
-        screenX: dockWin.winScreenX + x
-        screenY: dockWin.winScreenY + y
-        dropShadow: true
-        shadowPad: 12
-        refractTintAlpha: Theme.isDark ? 0.20 : 0.28
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: dockWin.dockShown ? 12 : -(dockWin.iconBox + 34)
-        implicitWidth: dockRow.implicitWidth + 24
-        implicitHeight: dockWin.iconBox + 20
-        cornerRadius: Math.round((dockWin.iconBox + 20) * 0.39)
+        anchors.bottomMargin: dockWin.dockShown ? 10 : -(dockWin.iconBox + 34)
+        implicitWidth: dockRow.implicitWidth + 20
+        implicitHeight: dockWin.iconBox + 18
+        radius: Theme.cornerProfile === "sharp" ? Theme.rMd : Math.round((dockWin.iconBox + 18) * 0.40)
+        color: Theme.panelBg
+        border.width: Theme.isSolid ? 1 : 0
+        border.color: Theme.hairline
         opacity: dockWin.dockShown ? 1.0 : 0.0
-        scale: dockWin.dockShown ? 1.0 : 0.90
+        scale: dockWin.dockShown ? 1.0 : 0.94
 
-        Behavior on anchors.bottomMargin {
-            NumberAnimation {
-                duration: ShellState.animMs(dockWin.dockShown ? 290 : 190)
-                easing.type: dockWin.dockShown ? Easing.OutBack : Easing.OutExpo
-                easing.overshoot: 0.65
-            }
-        }
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170) } }
-        Behavior on scale {
-            NumberAnimation {
-                duration: ShellState.animMs(dockWin.dockShown ? 270 : 180)
-                easing.type: dockWin.dockShown ? Easing.OutBack : Easing.OutExpo
-            }
-        }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(dockWin.dockShown ? 210 : 150); easing.type: Easing.OutExpo } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135) } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
 
         HoverHandler {
             id: dockHover
             onHoveredChanged: {
-                if (hovered) hideTimer.stop();
-                else hideTimer.restart();
+                if (hovered) { hideTimer.stop(); dockWin.hoverRowX = point.position.x - dockRow.x; }
+                else { dockWin.hoverRowX = -9999; hideTimer.restart(); }
             }
+            onPointChanged: { if (hovered) dockWin.hoverRowX = point.position.x - dockRow.x; }
         }
 
         RowLayout {
             id: dockRow
             anchors.centerIn: parent
-            spacing: 8
+            spacing: 7
 
             Repeater {
                 model: dockWin.pinnedApps
@@ -230,6 +209,7 @@ PanelWindow {
                     required property var modelData
                     readonly property bool runningNow: dockWin.isRunning(modelData.match)
                     readonly property string iconUrl: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
+                    readonly property real wave: dockWin.waveFor(appTile)
 
                     implicitWidth: dockWin.iconBox + 4
                     implicitHeight: dockWin.iconBox + 8
@@ -237,32 +217,35 @@ PanelWindow {
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.top: parent.top
-                        anchors.topMargin: tileMouse.containsMouse ? 0 : 4
+                        anchors.topMargin: Math.round(4 - appTile.wave * 8)
                         width: dockWin.iconBox
                         height: dockWin.iconBox
-                        radius: Math.round(dockWin.iconBox * 0.33)
-                        color: tileMouse.containsMouse
-                            ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
-                            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.25)
-                        border.width: tileMouse.containsMouse ? 1 : 0
-                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.70)
+                        radius: dockWin.tileRad
+                        clip: true
+                        color: tileMouse.containsMouse ? Theme.primaryContainer : Theme.tonalMid
 
-                        scale: tileMouse.containsMouse ? 1.18 : 1.0
-                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
-                        Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutExpo } }
-                        Behavior on color { ColorAnimation { duration: ShellState.animMs(150) } }
+                        scale: tileMouse.pressed ? 0.90 : (1.0 + appTile.wave * 0.22)
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+                        Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                        transform: Translate { id: appBounceY; y: 0 }
+
+                        SequentialAnimation {
+                            id: launchBounceAnim
+                            NumberAnimation { target: appBounceY; property: "y"; to: -10; duration: ShellState.animMs(95); easing.type: Easing.OutQuad }
+                            NumberAnimation { target: appBounceY; property: "y"; to: 0; duration: ShellState.animMs(115); easing.type: Easing.InQuad }
+                        }
+
+                        StateLayer { rippleColor: Theme.primary }
 
                         Image {
                             id: dockImg
                             anchors.centerIn: parent
-                            width: dockWin.iconGlyph
-                            height: dockWin.iconGlyph
+                            width: dockWin.iconGlyph; height: dockWin.iconGlyph
                             source: appTile.iconUrl
-                            sourceSize.width: 44
-                            sourceSize.height: 44
-                            cache: false
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
+                            sourceSize.width: 44; sourceSize.height: 44
+                            cache: false; fillMode: Image.PreserveAspectFit; asynchronous: true
                             visible: status === Image.Ready
                         }
 
@@ -271,7 +254,7 @@ PanelWindow {
                             text: appTile.modelData.fallback || "󰀻"
                             font.family: Theme.fontIcon
                             font.pixelSize: Math.round(dockWin.iconBox * 0.5)
-                            color: Theme.primary
+                            color: tileMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
                             visible: dockImg.status !== Image.Ready
                         }
                     }
@@ -279,13 +262,13 @@ PanelWindow {
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        width: appTile.runningNow ? 12 : 0
-                        height: 3.5
+                        width: appTile.runningNow ? (tileMouse.containsMouse ? 16 : 12) : 0
+                        height: 3
                         radius: 2
                         color: Theme.primary
                         opacity: appTile.runningNow ? 1.0 : 0.0
-                        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        Behavior on opacity { NumberAnimation { duration: 160 } }
+                        Behavior on width { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutExpo } }
+                        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(125) } }
                     }
 
                     MouseArea {
@@ -294,15 +277,19 @@ PanelWindow {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: dockWin.hoveredTooltip = appTile.modelData.name
+                        onEntered: {
+                            dockWin.hoveredTooltip = appTile.modelData.name;
+                            dockWin.tooltipTargetX = dockPill.x + dockRow.x + appTile.x + appTile.width * 0.5;
+                        }
                         onExited: if (dockWin.hoveredTooltip === appTile.modelData.name) dockWin.hoveredTooltip = ""
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
                                 dockWin.hoverRevealed = false;
                                 ShellState.toggleSettings(2);
                             } else {
+                                launchBounceAnim.restart();
                                 dockWin.launchEntry(appTile.modelData);
-                                dockWin.hoverRevealed = false;
+                                launchAutoHideTimer.restart();
                             }
                         }
                     }
@@ -312,108 +299,103 @@ PanelWindow {
             Rectangle {
                 visible: ShellState.dockShowUtilities && dockWin.pinnedApps.length > 0
                 implicitWidth: 1
-                implicitHeight: Math.round(dockWin.iconBox * 0.66)
-                color: Theme.glassBorder
-                opacity: 0.6
+                implicitHeight: Math.round(dockWin.iconBox * 0.60)
+                color: Theme.hairline
             }
 
             // App Launcher
             Item {
+                id: launchDockTile
                 visible: ShellState.dockShowUtilities
+                readonly property real wave: dockWin.waveFor(launchDockTile)
                 implicitWidth: dockWin.iconBox + 2
                 implicitHeight: dockWin.iconBox + 8
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: launchDockMouse.containsMouse ? 0 : 4
-                    width: dockWin.iconBox
-                    height: dockWin.iconBox
-                    radius: Math.round(dockWin.iconBox * 0.33)
-                    color: launchDockMouse.containsMouse
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.60)
-                        : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
-                    scale: launchDockMouse.containsMouse ? 1.15 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                    Behavior on anchors.topMargin { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    anchors.topMargin: Math.round(4 - launchDockTile.wave * 8)
+                    width: dockWin.iconBox; height: dockWin.iconBox; radius: dockWin.tileRad; clip: true
+                    color: launchDockMouse.containsMouse ? Theme.primary : Theme.tonalMid
+                    scale: launchDockMouse.pressed ? 0.90 : (1.0 + launchDockTile.wave * 0.20)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+                    Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
 
-                    Text { anchors.centerIn: parent; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.48); color: Theme.primary }
+                    StateLayer { rippleColor: Theme.primary }
+                    Text { anchors.centerIn: parent; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.46); color: launchDockMouse.containsMouse ? Theme.fgPrimary : Theme.primary }
                 }
 
                 MouseArea {
-                    id: launchDockMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: dockWin.hoveredTooltip = "App Launcher"
-                    onExited: if (dockWin.hoveredTooltip === "App Launcher") dockWin.hoveredTooltip = ""
+                    id: launchDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: { dockWin.hoveredTooltip = "Command Palette"; dockWin.tooltipTargetX = dockPill.x + dockRow.x + launchDockTile.x + launchDockTile.width * 0.5; }
+                    onExited: if (dockWin.hoveredTooltip === "Command Palette") dockWin.hoveredTooltip = ""
                     onClicked: { dockWin.hoverRevealed = false; ShellState.toggleLauncher(); }
                 }
             }
 
             // 3D Wallpapers
             Item {
+                id: wallDockTile
                 visible: ShellState.dockShowUtilities
+                readonly property real wave: dockWin.waveFor(wallDockTile)
                 implicitWidth: dockWin.iconBox + 2
                 implicitHeight: dockWin.iconBox + 8
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: wallDockMouse.containsMouse ? 0 : 4
-                    width: dockWin.iconBox
-                    height: dockWin.iconBox
-                    radius: Math.round(dockWin.iconBox * 0.33)
-                    color: wallDockMouse.containsMouse
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.60)
-                        : Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.16)
-                    scale: wallDockMouse.containsMouse ? 1.15 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                    Behavior on anchors.topMargin { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    anchors.topMargin: Math.round(4 - wallDockTile.wave * 8)
+                    width: dockWin.iconBox; height: dockWin.iconBox; radius: dockWin.tileRad; clip: true
+                    color: wallDockMouse.containsMouse ? Theme.tertiary : Theme.tonalMid
+                    scale: wallDockMouse.pressed ? 0.90 : (1.0 + wallDockTile.wave * 0.20)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+                    Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
 
-                    Text { anchors.centerIn: parent; text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.48); color: Theme.tertiary }
+                    StateLayer { rippleColor: Theme.tertiary }
+                    Text { anchors.centerIn: parent; text: "󰸉"; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.46); color: wallDockMouse.containsMouse ? Theme.fgTertiary : Theme.tertiary }
                 }
 
                 MouseArea {
-                    id: wallDockMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: dockWin.hoveredTooltip = I18n.t("wallpapers")
+                    id: wallDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: { dockWin.hoveredTooltip = I18n.t("wallpapers"); dockWin.tooltipTargetX = dockPill.x + dockRow.x + wallDockTile.x + wallDockTile.width * 0.5; }
                     onExited: if (dockWin.hoveredTooltip === I18n.t("wallpapers")) dockWin.hoveredTooltip = ""
                     onClicked: { dockWin.hoverRevealed = false; ShellState.toggleWallpaperPicker(); }
                 }
             }
 
-            // Vitrum Settings
+            // Kova Studio Settings
             Item {
+                id: setDockTile
                 visible: ShellState.dockShowUtilities
+                readonly property real wave: dockWin.waveFor(setDockTile)
                 implicitWidth: dockWin.iconBox + 2
                 implicitHeight: dockWin.iconBox + 8
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: setDockMouse.containsMouse ? 0 : 4
-                    width: dockWin.iconBox
-                    height: dockWin.iconBox
-                    radius: Math.round(dockWin.iconBox * 0.33)
-                    color: setDockMouse.containsMouse
-                        ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.60)
-                        : Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.16)
-                    scale: setDockMouse.containsMouse ? 1.15 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                    Behavior on anchors.topMargin { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    anchors.topMargin: Math.round(4 - setDockTile.wave * 8)
+                    width: dockWin.iconBox; height: dockWin.iconBox; radius: dockWin.tileRad; clip: true
+                    color: setDockMouse.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                    scale: setDockMouse.pressed ? 0.90 : (1.0 + setDockTile.wave * 0.20)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+                    Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
 
-                    Text { anchors.centerIn: parent; text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.48); color: Theme.secondary }
+                    StateLayer { rippleColor: Theme.secondary }
+                    Text {
+                        anchors.centerIn: parent; text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.46)
+                        color: setDockMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.secondary
+                        rotation: setDockMouse.containsMouse ? 90 : 0
+                        Behavior on rotation { NumberAnimation { duration: ShellState.animMs(220); easing.type: Easing.OutExpo } }
+                    }
                 }
 
                 MouseArea {
-                    id: setDockMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: dockWin.hoveredTooltip = I18n.t("settingsTitle")
+                    id: setDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onEntered: { dockWin.hoveredTooltip = I18n.t("settingsTitle"); dockWin.tooltipTargetX = dockPill.x + dockRow.x + setDockTile.x + setDockTile.width * 0.5; }
                     onExited: if (dockWin.hoveredTooltip === I18n.t("settingsTitle")) dockWin.hoveredTooltip = ""
                     onClicked: { dockWin.hoverRevealed = false; ShellState.toggleSettings(0); }
                 }

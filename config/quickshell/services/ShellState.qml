@@ -34,6 +34,15 @@ QtObject {
     property string desktopMenuScreen: ""
     property real desktopMenuX: 0
     property real desktopMenuY: 0
+    property bool prismWheelOpen: false
+    property bool prismWheelHasCursor: false
+    property real prismWheelX: 0
+    property real prismWheelY: 0
+    property bool opticalLoupeOpen: false
+    property string loupeImagePath: ""
+    property bool loupeHasCursor: false
+    property real loupeCursorX: 0
+    property real loupeCursorY: 0
     property string lastCapturePath: ""
     property string lastCaptureScreen: ""
 
@@ -229,7 +238,21 @@ QtObject {
     property alias colorPreset: stateAdapter.colorPreset
     property alias currentWallpaper: stateAdapter.wallpaper
     property alias liquidGlass: stateAdapter.liquidGlass
-    property alias glassMode: stateAdapter.glassMode // "frosted" | "prism" | "optical"
+    property alias glassMode: stateAdapter.glassMode // "frosted" | "solid"
+    property alias frostedOpacity: stateAdapter.frostedOpacity // 0.45 .. 0.94
+    property alias uiDensity: stateAdapter.uiDensity // "compact" | "comfortable"
+    property alias cornerProfile: stateAdapter.cornerProfile // "sharp" | "soft" | "pill"
+    property alias workspaceStyle: stateAdapter.workspaceStyle // "bars" | "numbers" | "roman"
+    property alias screenFrame: stateAdapter.screenFrame // concave architectural screen-edge corners on Sculpted/Attached bar
+    property alias fontUiFamily: stateAdapter.fontUiFamily
+    property alias fontMonoFamily: stateAdapter.fontMonoFamily
+    property alias customAccent: stateAdapter.customAccent // "" or "#RRGGBB"
+    property alias accentVibrancy: stateAdapter.accentVibrancy // 0.65 .. 1.35
+    property alias popupStyle: stateAdapter.popupStyle // "attached" | "floating"
+    property alias barLeftModulesJson: stateAdapter.barLeftModulesJson
+    property alias barCenterModulesJson: stateAdapter.barCenterModulesJson
+    property alias barRightModulesJson: stateAdapter.barRightModulesJson
+    property alias ccCustomActionsJson: stateAdapter.ccCustomActionsJson
     property alias nightLight: stateAdapter.nightLight
     property alias nightLightTemp: stateAdapter.nightLightTemp
     property alias lang: stateAdapter.lang
@@ -237,6 +260,12 @@ QtObject {
     property alias refraction: stateAdapter.refraction
     property alias bulb: stateAdapter.bulb
     property alias blurSize: stateAdapter.blurSize
+    property alias blurPasses: stateAdapter.blurPasses
+    property alias blurVibrancy: stateAdapter.blurVibrancy
+    property alias blurContrast: stateAdapter.blurContrast
+    property alias blurBrightness: stateAdapter.blurBrightness
+    property alias blurNoise: stateAdapter.blurNoise
+    property alias blurPreset: stateAdapter.blurPreset
     property alias glassTint: stateAdapter.glassTint
     property alias glassDispersion: stateAdapter.glassDispersion
     property alias glassRim: stateAdapter.glassRim
@@ -250,7 +279,7 @@ QtObject {
     property alias gapsOut: stateAdapter.gapsOut
     property alias gapsIn: stateAdapter.gapsIn
     property alias activeOpacity: stateAdapter.activeOpacity
-    property alias animSpeed: stateAdapter.animSpeed // "fast" | "normal" | "relaxed"
+    property alias animSpeed: stateAdapter.animSpeed // "instant" | "snappy" | "smooth"
     property alias deviceType: stateAdapter.deviceType // "auto" | "desktop" | "laptop"
     property alias firstRunDone: stateAdapter.firstRunDone
     property alias barShowUpdates: stateAdapter.barShowUpdates
@@ -313,9 +342,143 @@ QtObject {
         stateFile.writeAdapter();
     }
 
-    readonly property real animScale: animSpeed === "fast" ? 0.65 : (animSpeed === "relaxed" ? 1.45 : 1.0)
+    readonly property real animScale: {
+        if (animSpeed === "instant") return 0.0;
+        if (animSpeed === "smooth" || animSpeed === "relaxed") return 0.95;
+        return 0.58; // "snappy" default (also covers legacy "fast" / "normal")
+    }
     function animMs(base) {
-        return Math.max(40, Math.round(base * animScale));
+        if (animScale <= 0.001) return 0;
+        return Math.max(30, Math.round(base * animScale));
+    }
+
+    // --- Kova Customizable Bar Module Slots (Left / Center / Right) ---
+    readonly property var defaultBarLeft:   ["launcher", "workspaces", "stats"]
+    readonly property var defaultBarCenter: ["island"]
+    readonly property var defaultBarRight:  ["focus", "rec", "game", "updates", "tray", "controls"]
+
+    function parseModuleList(rawJson, fallback) {
+        try {
+            const arr = JSON.parse(rawJson || "[]");
+            if (Array.isArray(arr)) return arr.map(x => String(x));
+        } catch (e) {}
+        return fallback.slice();
+    }
+
+    readonly property var barLeftModules:   parseModuleList(barLeftModulesJson, defaultBarLeft)
+    readonly property var barCenterModules: parseModuleList(barCenterModulesJson, defaultBarCenter)
+    readonly property var barRightModules:  parseModuleList(barRightModulesJson, defaultBarRight)
+
+    function _slotJsonKey(slot) {
+        if (slot === "left") return "barLeftModulesJson";
+        if (slot === "center") return "barCenterModulesJson";
+        return "barRightModulesJson";
+    }
+
+    function _slotArray(slot) {
+        if (slot === "left") return barLeftModules.slice();
+        if (slot === "center") return barCenterModules.slice();
+        return barRightModules.slice();
+    }
+
+    function moveBarModule(slot, index, delta) {
+        const arr = _slotArray(slot);
+        const nextIdx = index + delta;
+        if (index < 0 || index >= arr.length || nextIdx < 0 || nextIdx >= arr.length) return;
+        const item = arr.splice(index, 1)[0];
+        arr.splice(nextIdx, 0, item);
+        stateAdapter[_slotJsonKey(slot)] = JSON.stringify(arr);
+        stateFile.writeAdapter();
+    }
+
+    function transferBarModule(fromSlot, index, toSlot) {
+        if (fromSlot === toSlot) return;
+        const src = _slotArray(fromSlot);
+        if (index < 0 || index >= src.length) return;
+        const item = src.splice(index, 1)[0];
+        const dst = _slotArray(toSlot).filter(x => x !== item);
+        dst.push(item);
+        stateAdapter[_slotJsonKey(fromSlot)] = JSON.stringify(src);
+        stateAdapter[_slotJsonKey(toSlot)] = JSON.stringify(dst);
+        stateFile.writeAdapter();
+    }
+
+    function resetBarModules() {
+        stateAdapter.barLeftModulesJson = JSON.stringify(defaultBarLeft);
+        stateAdapter.barCenterModulesJson = JSON.stringify(defaultBarCenter);
+        stateAdapter.barRightModulesJson = JSON.stringify(defaultBarRight);
+        stateFile.writeAdapter();
+    }
+
+    // --- Kova Customizable Control Center Quick Actions ---
+    readonly property var defaultCcActions: ["record", "capture", "wallpapers", "loupe"]
+    readonly property var ccCustomActions: {
+        try {
+            const arr = JSON.parse(ccCustomActionsJson || "[]");
+            if (Array.isArray(arr) && arr.length > 0) return arr.map(x => String(x));
+        } catch (e) {}
+        return defaultCcActions.slice();
+    }
+
+    function toggleCcCustomAction(actionId) {
+        const id = String(actionId || "");
+        if (!id) return;
+        let arr = ccCustomActions.slice();
+        const idx = arr.indexOf(id);
+        if (idx >= 0) {
+            if (arr.length <= 1) return; // keep at least 1 action
+            arr.splice(idx, 1);
+        } else {
+            if (arr.length >= 6) arr.pop();
+            arr.push(id);
+        }
+        stateAdapter.ccCustomActionsJson = JSON.stringify(arr);
+        stateFile.writeAdapter();
+    }
+
+    function moveCcCustomAction(index, delta) {
+        const arr = ccCustomActions.slice();
+        const nextIdx = index + delta;
+        if (index < 0 || index >= arr.length || nextIdx < 0 || nextIdx >= arr.length) return;
+        const item = arr.splice(index, 1)[0];
+        arr.splice(nextIdx, 0, item);
+        stateAdapter.ccCustomActionsJson = JSON.stringify(arr);
+        stateFile.writeAdapter();
+    }
+
+    function resetCcCustomActions() {
+        stateAdapter.ccCustomActionsJson = JSON.stringify(defaultCcActions);
+        stateFile.writeAdapter();
+    }
+
+    function runCcAction(actionId) {
+        const id = String(actionId || "");
+        closeControlCenterSmooth();
+        if (id === "record") {
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "record-toggle"]);
+        } else if (id === "capture") {
+            toggleCaptureHub();
+        } else if (id === "wallpapers") {
+            toggleWallpaperPicker();
+        } else if (id === "loupe") {
+            toggleOpticalLoupe();
+        } else if (id === "picker") {
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "color"]);
+        } else if (id === "notes") {
+            toggleNotes();
+        } else if (id === "overview") {
+            toggleOverview();
+        } else if (id === "settings") {
+            openSettingsTab(0);
+        } else if (id === "lock") {
+            openLockScreen();
+        } else if (id === "wheel") {
+            togglePrismWheel();
+        } else if (id === "terminal") {
+            Quickshell.execDetached(["kitty"]);
+        } else if (id === "cheatsheet") {
+            toggleCheatSheet();
+        }
     }
 
     property bool desktopEditMode: false
@@ -337,7 +500,7 @@ QtObject {
     property alias ccShowFooter: stateAdapter.ccShowFooter
     property alias ccShowAlertsTab: stateAdapter.ccShowAlertsTab
     property alias ccShowClipTab: stateAdapter.ccShowClipTab
-    property alias barStyle: stateAdapter.barStyle             // "pills" | "floating" | "attached"
+    property alias barStyle: stateAdapter.barStyle             // "pills" | "crown" | "floating" | "attached"
     property alias barPosition: stateAdapter.barPosition       // "top" | "bottom"
     property alias barHeight: stateAdapter.barHeight           // 34 .. 48
     property alias barCenterMode: stateAdapter.barCenterMode   // "island" | "workspaces"
@@ -356,6 +519,9 @@ QtObject {
     property alias showClockSeconds: stateAdapter.showClockSeconds
     property alias use12hClock: stateAdapter.use12hClock
     property alias showDesktopWidgets: stateAdapter.showDesktopWidgets
+    property alias prismWheelEnabled: stateAdapter.prismWheelEnabled
+    property alias opticalLoupeEnabled: stateAdapter.opticalLoupeEnabled
+    property alias audioReactiveGlass: stateAdapter.audioReactiveGlass
     property alias desktopWidgetsAllMonitors: stateAdapter.desktopWidgetsAllMonitors
     property alias wClock: stateAdapter.wClock
     property alias wClockX: stateAdapter.wClockX
@@ -536,6 +702,8 @@ QtObject {
         welcomeOpen = false;
         altTabOpen = false;
         desktopMenuOpen = false;
+        prismWheelOpen = false;
+        if (opticalLoupeOpen) closeOpticalLoupe();
     }
 
     function closeSysMonSmooth() {
@@ -618,6 +786,7 @@ QtObject {
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         controlCenterTab = 2;
         ccCloseTimer.stop();
         controlCenterVisible = true;
@@ -628,6 +797,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         closeModals();
         if (mediaPopupOpen && mediaTab === 2) {
             closeMediaSmooth();
@@ -652,6 +822,7 @@ QtObject {
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         if (controlCenterOpen && controlCenterTab === tabIdx) {
             closeControlCenterSmooth();
         } else {
@@ -762,6 +933,58 @@ QtObject {
         notesOpen = next;
     }
 
+    function togglePrismWheel() {
+        if (!prismWheelEnabled) return;
+        if (prismWheelOpen) {
+            prismWheelOpen = false;
+            return;
+        }
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        closeModals();
+        prismWheelHasCursor = false;
+        if (!prismCursorProc.running) {
+            prismCursorProc.running = true;
+        } else {
+            prismWheelOpen = true;
+        }
+    }
+
+    function closeOpticalLoupe() {
+        opticalLoupeOpen = false;
+        loupeImagePath = "";
+        Quickshell.execDetached(["bash", "-lc", "rm -f /tmp/vitrum-loupe-*.png"]);
+    }
+
+    function launchLoupeCapture() {
+        if (loupeSnapProc.running) return;
+        loupeHasCursor = false;
+        loupeSnapProc.running = true;
+    }
+
+    function toggleOpticalLoupe() {
+        if (!opticalLoupeEnabled) return;
+        if (opticalLoupeOpen) {
+            closeOpticalLoupe();
+            return;
+        }
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        closeModals();
+        loupeDelayTimer.restart();
+    }
+
+    function refreshOpticalLoupe() {
+        opticalLoupeOpen = false;
+        loupeDelayTimer.restart();
+    }
+
     function openWelcome() {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
@@ -815,6 +1038,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         closeModals();
         if (!mediaPopupOpen) {
             mediaCloseTimer.stop();
@@ -829,6 +1053,7 @@ QtObject {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
+        closeSysMonSmooth();
         closeModals();
         if (!audioPopupOpen) {
             audioCloseTimer.stop();
@@ -860,19 +1085,18 @@ QtObject {
         gcTimer.restart();
     }
 
-    // Apply appearance settings live in Hyprland via hyprctl eval
+    // Apply appearance settings live in Hyprland via hyprctl eval (Pure Kawase Frosted or Solid matte)
     function applyHyprAppearance() {
         stateFile.writeAdapter();
         if (gameMode) return;
         const isSolid = (glassMode === "solid");
-        const isOptical = (glassMode === "optical");
-        const variant = isOptical ? 8 : 0;
-        const passes = 3;
-        const vib = (glassMode === "frosted") ? 0.24 : 0.30;
         const actOp = isSolid ? 1.0 : activeOpacity;
         const inactOp = isSolid ? 1.0 : Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
-        const acrRef = Math.min(8, Math.max(1, Math.round(refraction * 0.45)));
-        const acrBulb = Math.min(16, Math.max(4, Math.round(bulb * 0.55)));
+        const passes = Math.max(1, Math.min(5, Math.round(blurPasses || 3)));
+        const vib = Math.max(0.0, Math.min(0.60, Number(blurVibrancy)));
+        const ctr = Math.max(0.80, Math.min(1.40, Number(blurContrast || 1.04)));
+        const brt = Math.max(0.70, Math.min(1.25, Number(blurBrightness || 1.0)));
+        const nse = Math.max(0.0, Math.min(0.06, Number(blurNoise)));
         const lua =
             "hl.config({" +
             "general={gaps_in=" + Math.round(gapsIn) + ",gaps_out=" + Math.round(gapsOut) + "}," +
@@ -882,14 +1106,14 @@ QtObject {
                 "inactive_opacity=" + inactOp.toFixed(2) + "," +
                 "blur={" +
                     "enabled=" + (isSolid ? "false" : "true") + "," +
-                    "variant=" + variant + "," +
+                    "variant=0," +
                     "size=" + Math.round(blurSize) + "," +
                     "passes=" + passes + "," +
-                    "vibrancy=" + vib + "," +
+                    "vibrancy=" + vib.toFixed(2) + "," +
                     "vibrancy_darkness=0.12," +
-                    "contrast=1.04," +
-                    "noise=0.014," +
-                    "acrylic={refraction=" + acrRef + ",bulb=" + acrBulb + ",clarity=0.28,aberration=0.015}" +
+                    "contrast=" + ctr.toFixed(2) + "," +
+                    "brightness=" + brt.toFixed(2) + "," +
+                    "noise=" + nse.toFixed(3) +
                 "}" +
             "}" +
             "})";
@@ -923,14 +1147,19 @@ QtObject {
 
     function setAppearanceNumber(prop, val) {
         stateAdapter[prop] = val;
+        if (prop === "blurSize" || prop === "blurPasses" || prop === "blurVibrancy"
+            || prop === "blurContrast" || prop === "blurBrightness" || prop === "blurNoise"
+            || prop === "activeOpacity") {
+            stateAdapter.blurPreset = "custom";
+        }
         applyHyprAppearance();
     }
 
     function setGlassMode(newMode) {
-        const m = String(newMode || "prism").toLowerCase();
-        if (m !== "solid" && m !== "frosted" && m !== "prism" && m !== "optical") return;
-        glassMode = m;
-        liquidGlass = (m === "prism" || m === "optical");
+        const m = String(newMode || "frosted").toLowerCase();
+        glassMode = (m === "solid") ? "solid" : "frosted";
+        liquidGlass = false;
+        blurPreset = (glassMode === "solid") ? "solid" : (blurPreset === "solid" ? "silk" : blurPreset);
         applyHyprAppearance();
     }
 
@@ -939,60 +1168,84 @@ QtObject {
         stateFile.writeAdapter();
     }
 
+    function applyBlurPreset(presetId) {
+        applyGlassPreset(presetId);
+    }
+
     function applyGlassPreset(presetId) {
-        if (presetId === "crystal") {
-            glassMode = "prism";
-            liquidGlass = true;
-            refraction = 16;
-            bulb = 24;
-            blurSize = 4;
-            glassTint = 0.14;
-            glassDispersion = 0.85;
-            glassRim = 1.08;
-            glassVibrancy = 1.35;
-            glassCornerRim = true;
-        } else if (presetId === "obsidian") {
-            glassMode = "prism";
-            liquidGlass = true;
-            refraction = 12;
-            bulb = 20;
-            blurSize = 8;
-            glassTint = 0.44;
-            glassDispersion = 0.30;
-            glassRim = 0.68;
-            glassVibrancy = 1.12;
-            glassCornerRim = false;
-        } else if (presetId === "ice") {
+        // Kova 6 curated Kawase Frosted & Solid Matte presets (zero Liquid Glass shaders)
+        const id = String(presetId || "silk").toLowerCase();
+        liquidGlass = false;
+        if (id === "solid" || id === "matte") {
+            glassMode = "solid";
+            blurPreset = "solid";
+            activeOpacity = 1.00;
+        } else if (id === "airy" || id === "crystal") {
             glassMode = "frosted";
-            liquidGlass = false;
-            refraction = 6;
-            bulb = 14;
+            blurPreset = "airy";
+            frostedOpacity = 0.54;
+            blurSize = 6;
+            blurPasses = 2;
+            blurVibrancy = 0.28;
+            blurContrast = 1.04;
+            blurBrightness = 1.02;
+            blurNoise = 0.006;
+            activeOpacity = 0.90;
+        } else if (id === "velvet") {
+            glassMode = "frosted";
+            blurPreset = "velvet";
+            frostedOpacity = 0.82;
+            blurSize = 10;
+            blurPasses = 4;
+            blurVibrancy = 0.30;
+            blurContrast = 1.08;
+            blurBrightness = 0.92;
+            blurNoise = 0.014;
+            activeOpacity = 0.95;
+        } else if (id === "smoked" || id === "dense" || id === "obsidian") {
+            glassMode = "frosted";
+            blurPreset = "smoked";
+            frostedOpacity = 0.88;
+            blurSize = 8;
+            blurPasses = 3;
+            blurVibrancy = 0.10;
+            blurContrast = 1.14;
+            blurBrightness = 0.82;
+            blurNoise = 0.028;
+            activeOpacity = 0.96;
+        } else if (id === "vivid") {
+            glassMode = "frosted";
+            blurPreset = "vivid";
+            frostedOpacity = 0.64;
             blurSize = 9;
-            glassTint = 0.34;
-            glassDispersion = 0.20;
-            glassRim = 0.78;
-            glassVibrancy = 1.10;
-            glassCornerRim = false;
+            blurPasses = 4;
+            blurVibrancy = 0.48;
+            blurContrast = 1.16;
+            blurBrightness = 1.06;
+            blurNoise = 0.008;
+            activeOpacity = 0.92;
         } else {
-            // "signature" (Vitrum balanced default)
-            glassMode = "prism";
-            liquidGlass = true;
-            refraction = 14;
-            bulb = 22;
-            blurSize = 5;
-            glassTint = 0.22;
-            glassDispersion = 0.55;
-            glassRim = 0.90;
-            glassVibrancy = 1.26;
-            glassCornerRim = false;
+            // "silk" / "balanced" / Kova signature default
+            glassMode = "frosted";
+            blurPreset = "silk";
+            frostedOpacity = 0.74;
+            blurSize = 6;
+            blurPasses = 3;
+            blurVibrancy = 0.22;
+            blurContrast = 1.04;
+            blurBrightness = 1.00;
+            blurNoise = 0.012;
+            activeOpacity = 0.94;
         }
         applyHyprAppearance();
     }
 
+    function toggleSurfaceMode() {
+        setGlassMode(glassMode === "solid" ? "frosted" : "solid");
+    }
+
     function toggleLiquidGlass() {
-        if (glassMode === "prism" || glassMode === "optical") setGlassMode("frosted");
-        else if (glassMode === "frosted") setGlassMode("solid");
-        else setGlassMode("prism");
+        toggleSurfaceMode();
     }
 
     function setGameMode(enable, isAuto, triggerName) {
@@ -1006,17 +1259,18 @@ QtObject {
             const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0,active_opacity=1.0,inactive_opacity=1.0},general={gaps_in=0,gaps_out=0}})";
             Quickshell.execDetached(["hyprctl", "eval", lua]);
             Quickshell.execDetached([
-                "notify-send", "-a", "Vitrum", "-t", "2600",
+                "notify-send", "-a", "Kova", "-t", "2400",
                 gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON",
-                (triggerName ? (triggerName + " • ") : "") + "Blur, shaders, animations & Cava paused"
+                (triggerName ? (triggerName + " • ") : "") + "Blur, animations & Cava paused"
             ]);
         } else {
-            Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=true},decoration={shadow={enabled=true}}})"]);
+            const animOn = (animSpeed !== "instant") ? "true" : "false";
+            Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=true}}})"]);
             applyHyprAppearance();
             Quickshell.execDetached([
-                "notify-send", "-a", "Vitrum", "-t", "2200",
+                "notify-send", "-a", "Kova", "-t", "2000",
                 "Game Mode OFF",
-                "Liquid Glass, blur & animations restored"
+                "Appearance & animations restored"
             ]);
         }
     }
@@ -1288,11 +1542,12 @@ QtObject {
         stateFile.writeAdapter();
         const title = (lang === "pl") ? "Język zmieniony na Polski 🇵🇱" : "Language switched to English 🇬🇧";
         const body = (lang === "pl") ? "Przełącznik języka aktywowany!" : "Language switcher activated!";
-        Quickshell.execDetached(["notify-send", "-a", "Vitrum", title, body]);
+        Quickshell.execDetached(["notify-send", "-a", "Kova", title, body]);
     }
 
     function setAnimSpeed(speed) {
-        animSpeed = speed;
+        const s = String(speed || "snappy").toLowerCase();
+        animSpeed = (s === "instant" || s === "smooth") ? s : "snappy";
         stateFile.writeAdapter();
         Quickshell.execDetached(["hyprctl", "reload"]);
     }
@@ -1334,7 +1589,7 @@ QtObject {
     }
 
     property Timer ccCloseTimer: Timer {
-        interval: root.animMs(220)
+        interval: Math.max(20, root.animMs(170))
         repeat: false
         onTriggered: {
             if (!root.controlCenterOpen) root.controlCenterVisible = false;
@@ -1342,7 +1597,7 @@ QtObject {
     }
 
     property Timer mediaCloseTimer: Timer {
-        interval: root.animMs(220)
+        interval: Math.max(20, root.animMs(170))
         repeat: false
         onTriggered: {
             if (!root.mediaPopupOpen) root.mediaPopupVisible = false;
@@ -1350,7 +1605,7 @@ QtObject {
     }
 
     property Timer audioCloseTimer: Timer {
-        interval: root.animMs(220)
+        interval: Math.max(20, root.animMs(170))
         repeat: false
         onTriggered: {
             if (!root.audioPopupOpen) root.audioPopupVisible = false;
@@ -1358,20 +1613,11 @@ QtObject {
     }
 
     property Timer sysMonCloseTimer: Timer {
-        interval: root.animMs(220)
+        interval: Math.max(20, root.animMs(170))
         repeat: false
         onTriggered: {
             if (!root.sysMonOpen) root.sysMonVisible = false;
         }
-    }
-
-    // Tracks live floating window geometry during SUPER+drag so Bar/Dock live refraction follows smoothly!
-    // Completely stopped (0% CPU/GPU) in Game Mode or whenever no floating windows exist.
-    property Timer liveGeoTracker: Timer {
-        interval: 32
-        repeat: true
-        running: !root.gameMode && root.liveWindowRefraction && root.hasFloatingWindows
-        onTriggered: Hyprland.refreshToplevels()
     }
 
     property Timer gameModeCheckTimer: Timer {
@@ -1488,8 +1734,34 @@ QtObject {
         onTriggered: root.checkDayNightSchedule()
     }
 
-    // Populate wallpapers list at startup & trigger first-run Welcome Wizard on fresh installs
+    // Populate wallpapers list at startup, normalize legacy v3 Liquid Glass state, & check first-run wizard
     Component.onCompleted: {
+        let migrated = false;
+        if (glassMode !== "frosted" && glassMode !== "solid") {
+            glassMode = "frosted";
+            migrated = true;
+        }
+        if (liquidGlass) {
+            liquidGlass = false;
+            migrated = true;
+        }
+        if (liveWindowRefraction) {
+            liveWindowRefraction = false;
+            migrated = true;
+        }
+        if (audioReactiveGlass) {
+            audioReactiveGlass = false;
+            migrated = true;
+        }
+        if (animSpeed === "fast" || animSpeed === "normal") {
+            animSpeed = "snappy";
+            migrated = true;
+        } else if (animSpeed === "relaxed") {
+            animSpeed = "smooth";
+            migrated = true;
+        }
+        if (migrated) stateFile.writeAdapter();
+
         refreshWallpapers();
         parseOsRelease(osReleaseFile.text());
         firstRunCheckTimer.restart();
@@ -1515,6 +1787,7 @@ QtObject {
     property FileView stateFile: FileView {
         id: stateFile
         path: Qt.resolvedUrl("../state.json")
+        blockLoading: true
         watchChanges: true
         onFileChanged: reload()
 
@@ -1524,29 +1797,49 @@ QtObject {
             property string scheme: "scheme-tonal-spot"
             property string colorPreset: "matugen"
             property string wallpaper: "/usr/share/hypr/wall0.png"
-            property bool liquidGlass: true
-            property string glassMode: "prism"
+            property bool liquidGlass: false
+            property string glassMode: "frosted"
+            property real frostedOpacity: 0.76
+            property string uiDensity: "comfortable"
+            property string cornerProfile: "soft"
+            property string workspaceStyle: "bars"
+            property bool screenFrame: true
+            property string fontUiFamily: "Inter"
+            property string fontMonoFamily: "JetBrainsMono Nerd Font"
+            property string customAccent: ""
+            property real accentVibrancy: 1.0
+            property string popupStyle: "attached"
+            property string barLeftModulesJson: "[\"launcher\",\"workspaces\",\"stats\"]"
+            property string barCenterModulesJson: "[\"island\"]"
+            property string barRightModulesJson: "[\"focus\",\"rec\",\"game\",\"updates\",\"tray\",\"controls\"]"
+            property string ccCustomActionsJson: "[\"record\",\"capture\",\"wallpapers\",\"loupe\"]"
             property bool nightLight: false
             property int nightLightTemp: 4200
             property string lang: "en"
 
             property int refraction: 14
             property int bulb: 22
-            property int blurSize: 5
+            property int blurSize: 6
+            property int blurPasses: 3
+            property real blurVibrancy: 0.22
+            property real blurContrast: 1.04
+            property real blurBrightness: 1.00
+            property real blurNoise: 0.012
+            property string blurPreset: "silk"
             property real glassTint: 0.22
             property real glassDispersion: 0.55
             property real glassRim: 0.90
             property real glassVibrancy: 1.26
             property bool glassCornerRim: false
             property string launcherPosition: "center"
-            property bool liveWindowRefraction: true
+            property bool liveWindowRefraction: false
             property bool gameModeAutoFullscreen: true
             property bool displayPanelEnabled: true
-            property int rounding: 18
+            property int rounding: 16
             property int gapsOut: 12
             property int gapsIn: 6
             property real activeOpacity: 0.94
-            property string animSpeed: "normal"
+            property string animSpeed: "snappy"
             property string deviceType: "auto"
             property bool firstRunDone: true
             property bool barShowUpdates: true
@@ -1635,6 +1928,91 @@ QtObject {
             property int slideshowMinutes: 30
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
+            property bool prismWheelEnabled: true
+            property bool opticalLoupeEnabled: true
+            property bool audioReactiveGlass: false
+        }
+    }
+
+    property Timer loupeDelayTimer: Timer {
+        id: loupeDelayTimer
+        interval: 70
+        repeat: false
+        onTriggered: root.launchLoupeCapture()
+    }
+
+    property Process loupeSnapProc: Process {
+        id: loupeSnapProc
+        command: [
+            "python3", "-c",
+            "import glob, json, os, shutil, subprocess, time\n" +
+            "if not shutil.which('grim'):\n" +
+            "    print(json.dumps({'error': 'grim missing'})); raise SystemExit(0)\n" +
+            "for f in glob.glob('/tmp/vitrum-loupe-*.png'):\n" +
+            "    try: os.remove(f)\n" +
+            "    except: pass\n" +
+            "mon = ''\n" +
+            "try:\n" +
+            "    ms = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True))\n" +
+            "    for m in ms:\n" +
+            "        if m.get('focused'): mon = m.get('name', ''); break\n" +
+            "    if not mon and ms: mon = ms[0].get('name', '')\n" +
+            "except: pass\n" +
+            "cx = cy = None\n" +
+            "try:\n" +
+            "    cp = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j'], text=True))\n" +
+            "    cx, cy = cp.get('x'), cp.get('y')\n" +
+            "except: pass\n" +
+            "out = f'/tmp/vitrum-loupe-{int(time.time()*1000)}.png'\n" +
+            "cmd = ['grim', '-o', mon, out] if mon else ['grim', out]\n" +
+            "r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n" +
+            "if r.returncode == 0 and os.path.exists(out):\n" +
+            "    print(json.dumps({'path': out, 'mon': mon, 'x': cx, 'y': cy}))\n" +
+            "else:\n" +
+            "    print(json.dumps({'error': 'capture failed'}))\n"
+        ]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const res = JSON.parse(data.trim());
+                    if (res && res.path) {
+                        if (res.mon) root.activeScreen = res.mon;
+                        if (res.x !== null && res.x !== undefined && res.y !== null && res.y !== undefined) {
+                            root.loupeCursorX = Number(res.x);
+                            root.loupeCursorY = Number(res.y);
+                            root.loupeHasCursor = true;
+                        }
+                        root.loupeImagePath = res.path;
+                        root.opticalLoupeOpen = true;
+                    } else if (res && res.error) {
+                        Quickshell.execDetached(["notify-send", "-a", "Kova Loupe", "Optical Loupe", "Missing dependency: grim"]);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    property Process prismCursorProc: Process {
+        id: prismCursorProc
+        command: ["hyprctl", "cursorpos", "-j"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const pos = JSON.parse(data.trim());
+                    if (pos && pos.x !== undefined && pos.y !== undefined) {
+                        root.prismWheelX = Number(pos.x);
+                        root.prismWheelY = Number(pos.y);
+                        root.prismWheelHasCursor = true;
+                    }
+                } catch (e) {}
+            }
+        }
+        onRunningChanged: {
+            if (!running) {
+                root.prismWheelOpen = true;
+            }
         }
     }
 

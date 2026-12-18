@@ -8,43 +8,15 @@ import "../services"
 PanelWindow {
     id: aboutWin
 
-    // "About This System" popup in Liquid Glass + Material You style
+    // Kova "About This System" — Pure M3 Expressive Tonal Card (auto-detects any Linux distro)
     WlrLayershell.namespace: "quickshell-glass-about"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
-    readonly property bool isSolid:  ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
-    readonly property color cardBg: isSolid
-        ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.90)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.11 : 0.18)
-            : Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, Theme.isDark ? 0.26 : 0.38))
-    readonly property color cardBorder: isSolid
-        ? Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, 0.50)
-        : (isLiquid
-            ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.58)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.42))
-
-    implicitWidth: 492
-    implicitHeight: 500
+    implicitWidth: 484
+    implicitHeight: 492
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - aboutWin.width) / 2)
-    readonly property real winScreenY: Math.round(((screen ? screen.height : 1080) - aboutWin.height) / 2)
-
-    VitrumBackdrop {
-        id: aboutBackdrop
-        screen: aboutWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 500
-        regionX: aboutWin.winScreenX - 44
-        regionY: aboutWin.winScreenY - 44
-        regionW: aboutWin.width + 88
-        regionH: aboutWin.height + 88
-    }
 
     property bool entered: false
     property bool copied: false
@@ -68,7 +40,7 @@ PanelWindow {
     function copySpecs() {
         const text = [
             osName + " (" + hostStr + ")",
-            "Desktop: Vitrum • " + hyprVer,
+            "Desktop: Kova • " + hyprVer,
             "Kernel: " + kernelVer,
             "CPU: " + cpuModel,
             "GPU: " + gpuModel,
@@ -144,33 +116,31 @@ PanelWindow {
         focus: true
         Keys.onEscapePressed: ShellState.closeAll()
 
-        GlassPill {
-            backdrop: aboutBackdrop
-            screenX: aboutWin.winScreenX + x
-            screenY: aboutWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 10
-            refractTintAlpha: Theme.isDark ? 0.17 : 0.24
+        Rectangle {
             anchors.centerIn: parent
             width: 468
-            height: mainCol.implicitHeight + 40
-            cornerRadius: 28
+            height: mainCol.implicitHeight + Theme.padLg * 2
+            radius: Theme.rXl
+            color: Theme.panelBg
+            border.width: Theme.isSolid ? 1 : 0
+            border.color: Theme.hairline
+            clip: true
 
             opacity: aboutWin.entered ? 1.0 : 0.0
-            scale: aboutWin.entered ? 1.0 : 0.92
+            scale: aboutWin.entered ? 1.0 : 0.95
 
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(260); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(175); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 id: mainCol
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 20
-                spacing: 14
+                anchors.margins: Theme.padLg
+                spacing: Theme.gapMd
 
-                // Top bar with close button
+                // Top bar
                 RowLayout {
                     Layout.fillWidth: true
 
@@ -183,11 +153,11 @@ PanelWindow {
                         Layout.fillWidth: true
                     }
 
-                    GlassPill {
+                    Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
-                        cornerRadius: 14
-                        interactive: true
+                        radius: Theme.rSm
+                        color: closeM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
 
                         Text {
                             anchors.centerIn: parent
@@ -198,34 +168,31 @@ PanelWindow {
                         }
 
                         MouseArea {
+                            id: closeM
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: ShellState.closeAll()
                         }
                     }
                 }
 
-                // Hero: Dynamic distro logo (Arch, CachyOS, EndeavourOS, Fedora, NixOS, etc.) + distro name + Vitrum badge
+                // Hero: Dynamic distro logo + distro name + Kova badge (zero bordered boxes!)
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 16
 
                     Rectangle {
-                        implicitWidth: 74
-                        implicitHeight: 74
-                        radius: 22
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.75) }
-                            GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.35) }
-                        }
-                        border.width: 1
-                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.75)
+                        implicitWidth: 68
+                        implicitHeight: 68
+                        radius: Theme.rLg
+                        color: Theme.primaryContainer
 
                         Image {
                             id: distroImg
                             anchors.centerIn: parent
-                            width: 44
-                            height: 44
+                            width: 40
+                            height: 40
                             source: aboutWin.distroLogoUrl
                             sourceSize.width: 44
                             sourceSize.height: 44
@@ -239,8 +206,8 @@ PanelWindow {
                             anchors.centerIn: parent
                             text: aboutWin.distroIcon
                             font.family: Theme.fontIcon
-                            font.pixelSize: 38
-                            color: Theme.primary
+                            font.pixelSize: 36
+                            color: Theme.fgPrimaryContainer
                             visible: !distroImg.visible
                         }
                     }
@@ -258,24 +225,24 @@ PanelWindow {
                                 font.pixelSize: 20
                                 font.weight: Font.Bold
                                 color: Theme.fgSurface
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 260
                             }
 
                             Rectangle {
                                 implicitWidth: shellBadge.implicitWidth + 14
                                 implicitHeight: 22
-                                radius: 11
-                                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                                border.width: 1
-                                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
+                                radius: Theme.rSm
+                                color: Theme.primary
 
                                 Text {
                                     id: shellBadge
                                     anchors.centerIn: parent
-                                    text: "Vitrum"
+                                    text: "Kova v4"
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
                                     font.bold: true
-                                    color: Theme.primary
+                                    color: Theme.fgPrimary
                                 }
                             }
                         }
@@ -289,31 +256,19 @@ PanelWindow {
                     }
                 }
 
-                // Hardware & system specs card
+                // Hardware & system specs tonal card
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: specCol.implicitHeight + 22
-                    radius: 20
-                    color: aboutWin.cardBg
-                    border.width: 1
-                    border.color: aboutWin.cardBorder
-
-                    Rectangle {
-                        visible: aboutWin.isLiquid
-                        anchors.fill: parent
-                        radius: 20
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.24) }
-                            GradientStop { position: 0.35; color: "transparent" }
-                        }
-                    }
+                    implicitHeight: specCol.implicitHeight + Theme.padMd * 2
+                    radius: Theme.rLg
+                    color: Theme.tonalLow
 
                     ColumnLayout {
                         id: specCol
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 12
+                        anchors.margins: Theme.padMd
                         spacing: 8
 
                         Repeater {
@@ -364,14 +319,12 @@ PanelWindow {
                     }
                 }
 
-                // Quote about the Linux kernel (Linus Torvalds, 1991)
+                // Dynamic distro-aware quote
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: quoteTxt.implicitHeight + 20
-                    radius: 16
-                    color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.22)
-                    border.width: 1
-                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28)
+                    radius: Theme.rMd
+                    color: Theme.tonalMid
 
                     Text {
                         id: quoteTxt
@@ -379,7 +332,7 @@ PanelWindow {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 10
-                        text: I18n.t("aboutQuote")
+                        text: I18n.t("aboutQuote").replace("{distro}", aboutWin.osName || ShellState.distroName)
                         font.family: Theme.fontUi
                         font.pixelSize: 11
                         font.italic: true
@@ -389,7 +342,7 @@ PanelWindow {
                     }
                 }
 
-                // Footer: copy specs + doctor report + Esc hint
+                // Footer actions
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
@@ -397,12 +350,11 @@ PanelWindow {
                     Rectangle {
                         implicitWidth: copyRow.implicitWidth + 22
                         implicitHeight: 34
-                        radius: 14
+                        radius: Theme.rMd
                         color: aboutWin.copied
-                            ? Theme.primaryContainer
-                            : (cpSpecM.containsMouse ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, aboutWin.isLiquid ? 0.26 : 0.52) : aboutWin.cardBg)
-                        border.width: 1
-                        border.color: aboutWin.copied ? Theme.primary : aboutWin.cardBorder
+                            ? Theme.primary
+                            : (cpSpecM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
 
                         RowLayout {
                             id: copyRow
@@ -412,14 +364,14 @@ PanelWindow {
                                 text: aboutWin.copied ? "󰄬" : "󰆏"
                                 font.family: Theme.fontIcon
                                 font.pixelSize: 14
-                                color: aboutWin.copied ? Theme.fgPrimaryContainer : Theme.primary
+                                color: aboutWin.copied ? Theme.fgPrimary : Theme.primary
                             }
                             Text {
                                 text: aboutWin.copied ? I18n.t("aboutCopied") : I18n.t("aboutCopy")
                                 font.family: Theme.fontUi
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
-                                color: aboutWin.copied ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                color: aboutWin.copied ? Theme.fgPrimary : Theme.fgSurface
                             }
                         }
 
@@ -435,12 +387,9 @@ PanelWindow {
                     Rectangle {
                         implicitWidth: docRow.implicitWidth + 20
                         implicitHeight: 34
-                        radius: 14
-                        color: cpDocM.containsMouse
-                            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, aboutWin.isLiquid ? 0.26 : 0.52)
-                            : aboutWin.cardBg
-                        border.width: 1
-                        border.color: aboutWin.cardBorder
+                        radius: Theme.rMd
+                        color: cpDocM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
 
                         RowLayout {
                             id: docRow
@@ -455,7 +404,7 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/vitrum-ctl --doctor --copy && notify-send -a 'Vitrum' 'Diagnostics Copied' 'vitrum-ctl --doctor copied to clipboard!'"])
+                            onClicked: Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/kova-ctl --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'"])
                         }
                     }
 

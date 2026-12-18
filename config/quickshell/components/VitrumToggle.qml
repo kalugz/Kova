@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Unified Vitrum Tactile Toggle Switch Row (macOS / Material 3 Expressive spring physics)
+// Kova M3 Expressive Switch Row (ZERO icon boxes, expanding M3 thumb, snappy motion)
 Rectangle {
     id: root
 
@@ -15,57 +15,40 @@ Rectangle {
 
     signal toggled()
 
-    readonly property bool isSolid: ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
+    readonly property color checkedInk: Theme.contrastInk(accentColor)
 
     Layout.fillWidth: true
-    implicitHeight: Math.max(compact ? 42 : 48, rowContent.implicitHeight + (compact ? 12 : 16))
-    radius: compact ? 13 : 15
+    implicitHeight: Math.max(compact ? Theme.rowH - 6 : Theme.rowH, rowContent.implicitHeight + (compact ? 10 : 14))
+    radius: Theme.rMd
+    clip: true
+    border.width: 0
 
-    color: toggleMouse.containsMouse
-        ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, isSolid ? 0.88 : (isLiquid ? (Theme.isDark ? 0.18 : 0.30) : (Theme.isDark ? 0.42 : 0.56)))
-        : (checked
-            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, isSolid ? 0.14 : (isLiquid ? (Theme.isDark ? 0.14 : 0.12) : (Theme.isDark ? 0.12 : 0.10)))
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, isSolid ? 0.55 : (isLiquid ? (Theme.isDark ? 0.06 : 0.12) : (Theme.isDark ? 0.18 : 0.26))))
+    color: toggleMouse.containsMouse ? Theme.tonalHover : "transparent"
+    Behavior on color { ColorAnimation { duration: ShellState.animMs(115); easing.type: Easing.OutCubic } }
 
-    border.width: 1
-    border.color: checked
-        ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, isLiquid ? 0.46 : 0.36)
-        : (toggleMouse.containsMouse
-            ? Qt.rgba(1, 1, 1, isLiquid ? (Theme.isDark ? 0.28 : 0.65) : 0.48)
-            : Qt.rgba(1, 1, 1, isLiquid ? (Theme.isDark ? 0.13 : 0.40) : (Theme.isDark ? 0.08 : 0.28)))
-
-    Behavior on color { ColorAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: ShellState.animMs(150) } }
+    StateLayer {
+        rippleColor: root.checked ? root.accentColor : Theme.fgSurface
+        maxOpacity: Theme.isDark ? 0.16 : 0.12
+    }
 
     RowLayout {
         id: rowContent
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: root.compact ? 10 : 12
-        anchors.rightMargin: root.compact ? 10 : 12
-        spacing: 10
+        anchors.leftMargin: root.compact ? Theme.padSm : Theme.padSm + 2
+        anchors.rightMargin: root.compact ? Theme.padSm : Theme.padSm + 2
+        spacing: Theme.gapSm + 2
 
-        // Tinted squircle icon badge
-        Rectangle {
+        // Clean direct Nerd Font glyph (no icon badge box!)
+        Text {
             visible: root.icon.length > 0
-            implicitWidth: root.compact ? 28 : 32
-            implicitHeight: root.compact ? 28 : 32
-            radius: root.compact ? 9 : 10
-            color: root.checked
-                ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, Theme.isDark ? 0.28 : 0.20)
-                : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, Theme.isDark ? 0.14 : 0.12)
-            Behavior on color { ColorAnimation { duration: ShellState.animMs(160) } }
-
-            Text {
-                anchors.centerIn: parent
-                text: root.icon
-                font.family: Theme.fontIcon
-                font.pixelSize: root.compact ? 14 : 16
-                color: root.checked ? root.accentColor : Theme.fgSurfaceVariant
-                Behavior on color { ColorAnimation { duration: ShellState.animMs(160) } }
-            }
+            text: root.icon
+            font.family: Theme.fontIcon
+            font.pixelSize: root.compact ? 15 : 17
+            color: root.checked ? root.accentColor : Theme.fgSurfaceVariant
+            Layout.alignment: Qt.AlignVCenter
+            Behavior on color { ColorAnimation { duration: ShellState.animMs(125) } }
         }
 
         ColumnLayout {
@@ -88,39 +71,37 @@ Rectangle {
                 font.family: Theme.fontUi
                 font.pixelSize: 11
                 color: Theme.fgSurfaceVariant
-                opacity: 0.80
+                opacity: 0.78
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
             }
         }
 
-        // Tactile Apple/M3 spring pill switch
+        // Authentic Material 3 Expressive pill switch (thumb scales 14px -> 18px -> 21px on press)
         Rectangle {
             id: track
             implicitWidth: 44
             implicitHeight: 24
             radius: 12
-            color: root.checked
-                ? root.accentColor
-                : Qt.rgba(Theme.fgSurfaceVariant.r, Theme.fgSurfaceVariant.g, Theme.fgSurfaceVariant.b, Theme.isDark ? 0.30 : 0.28)
+            color: root.checked ? root.accentColor : Theme.tonalHigh
             border.width: root.checked ? 0 : 1
-            border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.35)
-            Behavior on color { ColorAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
+            border.color: Qt.rgba(Theme.outline.r, Theme.outline.g, Theme.outline.b, 0.55)
+            Behavior on color { ColorAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
 
             Rectangle {
                 id: thumb
-                readonly property real thumbW: toggleMouse.pressed ? 22 : 18
-                width: thumbW
-                height: 18
-                radius: 9
+                readonly property int sz: toggleMouse.pressed ? 20 : (root.checked ? 18 : 14)
+                width: sz
+                height: sz
+                radius: sz / 2
                 anchors.verticalCenter: parent.verticalCenter
-                x: root.checked ? (track.width - width - 3) : 3
-                color: root.checked ? Theme.fgPrimary : "#ffffff"
-                border.width: root.checked ? 0 : 1
-                border.color: Qt.rgba(0, 0, 0, 0.14)
+                x: root.checked ? (track.width - width - 3) : Math.max(3, (24 - width) / 2)
+                color: root.checked ? root.checkedInk : Theme.outline
 
-                Behavior on x { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutBack; easing.overshoot: 0.65 } }
-                Behavior on width { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ShellState.animMs(145); easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
             }
         }
     }

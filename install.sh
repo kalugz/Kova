@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Vitrum Symlink Installer with Timestamped Backups & Idempotent State Tracking
+# Kova Symlink Installer with Timestamped Backups & Idempotent State Tracking
 
 # --- Configuration ---
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR_CANON="$(readlink -f "$REPO_DIR")"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_DIR="$HOME/.local/bin"
-STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/vitrum"
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/kova"
 STATE_FILE="$STATE_DIR/install.state"
 BACKUP_ROOT="$STATE_DIR/backups"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 BACKUP_DIR="$BACKUP_ROOT/backup-$TIMESTAMP"
 
 HYPR_CONF="$CONFIG_DIR/hypr/hyprland.conf"
-HYPR_MARKER="# vitrum-managed"
-HYPR_SOURCE_LINE="source = $CONFIG_DIR/hypr/vitrum.conf $HYPR_MARKER"
+HYPR_MARKER="# kova-managed"
+HYPR_SOURCE_LINE="source = $CONFIG_DIR/hypr/kova.conf $HYPR_MARKER"
 
 # Format: "repo_relative_path|target_path"
-# Matches the exact Vitrum repository layout
+# Matches the exact Kova repository layout
 LINKS=(
     "config/hypr|$CONFIG_DIR/hypr"
     "config/quickshell|$CONFIG_DIR/quickshell"
@@ -45,6 +45,8 @@ LINKS=(
     "local/bin/qs-theme|$BIN_DIR/qs-theme"
     "local/bin/qs-updates|$BIN_DIR/qs-updates"
     "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
+    "local/bin/kova-ctl|$BIN_DIR/kova-ctl"
+    "local/bin/kova-update|$BIN_DIR/kova-update"
     "local/bin/vitrum-ctl|$BIN_DIR/vitrum-ctl"
     "local/bin/vitrum-update|$BIN_DIR/vitrum-update"
 )
@@ -69,7 +71,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Install Vitrum shell using symlinks with automatic timestamped config backups.
+Install Kova shell using symlinks with automatic timestamped config backups.
 
 Options:
   --skip-deps    Skip running deps.sh (symlink configs and scripts only)
@@ -127,7 +129,7 @@ backup_existing() {
 }
 
 link_configs() {
-    info "Linking Vitrum configuration files and helper scripts..."
+    info "Linking Kova configuration files and helper scripts..."
 
     local entry rel_src dst src current_target expected_target
     for entry in "${LINKS[@]}"; do
@@ -162,8 +164,8 @@ patch_hyprland() {
     local hypr_dir="$CONFIG_DIR/hypr"
     local repo_hypr="$REPO_DIR_CANON/config/hypr"
 
-    # Vitrum uses Hyprland 0.57+ native Lua (config/hypr/hyprland.lua).
-    # When ~/.config/hypr is symlinked directly to the Vitrum repo, do not create
+    # Kova uses Hyprland 0.57+ native Lua (config/hypr/hyprland.lua).
+    # When ~/.config/hypr is symlinked directly to the Kova repo, do not create
     # a conflicting hyprland.conf inside the repository.
     if [[ -L "$hypr_dir" && "$(readlink -f "$hypr_dir" || true)" == "$repo_hypr" ]]; then
         ok "Hyprland Lua config linked directly ($hypr_dir/hyprland.lua)."
@@ -175,9 +177,9 @@ patch_hyprland() {
         return
     fi
 
-    # Fallback: if a user keeps a custom non-symlinked hypr directory with vitrum.conf,
+    # Fallback: if a user keeps a custom non-symlinked hypr directory with kova.conf,
     # manage a single idempotent source line in hyprland.conf.
-    if [[ ! -f "$CONFIG_DIR/hypr/vitrum.conf" ]]; then
+    if [[ ! -f "$CONFIG_DIR/hypr/kova.conf" ]]; then
         info "Skipping hyprland.conf source patch (using Hyprland Lua entry point)."
         return
     fi
@@ -190,7 +192,7 @@ patch_hyprland() {
     fi
 
     if [[ -f "$HYPR_CONF" ]] && grep -Fq "$HYPR_MARKER" "$HYPR_CONF"; then
-        ok "Vitrum source line already exists in hyprland.conf."
+        ok "Kova source line already exists in hyprland.conf."
         return
     fi
 
@@ -199,7 +201,7 @@ patch_hyprland() {
     else
         printf '\n%s\n' "$HYPR_SOURCE_LINE" >> "$HYPR_CONF"
     fi
-    ok "Added Vitrum source line to hyprland.conf."
+    ok "Added Kova source line to hyprland.conf."
 }
 
 finalize_environment() {
@@ -290,7 +292,7 @@ main() {
     finalize_environment
     save_state
 
-    ok "Vitrum installation complete. Run 'hyprctl reload' or log back in."
+    ok "Kova installation complete. Run 'hyprctl reload' or log back in."
 }
 
 main

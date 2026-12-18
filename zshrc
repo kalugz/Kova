@@ -85,6 +85,7 @@ if command -v eza >/dev/null 2>&1; then
     alias ll='eza -la --icons --group-directories-first'
     alias la='eza -a --icons --group-directories-first'
     alias lt='eza --tree --level=2 --icons'
+    alias exo='/home/kalugz/.local/bin/ExoPanda.AppImage'
 else
     alias ls='ls --color=auto'
     alias ll='ls -lah --color=auto'

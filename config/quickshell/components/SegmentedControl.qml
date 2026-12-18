@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "../services"
 
-// Apple macOS / Material 3 Gliding-Pill Segmented Control
+// Kova M3 Tonal Gliding Segmented Control (ZERO borders, snappy OutExpo glide)
 // Expects `model` = array of { id: "...", label: "...", icon?: "..." }
 Rectangle {
     id: seg
@@ -14,8 +14,6 @@ Rectangle {
 
     signal selected(var itemId, int index)
 
-    readonly property bool isSolid: ShellState.glassMode === "solid"
-    readonly property bool isLiquid: ShellState.glassMode === "prism" || ShellState.glassMode === "optical"
     readonly property int count: Array.isArray(model) ? model.length : 0
     readonly property int activeIndex: {
         if (!Array.isArray(model)) return -1;
@@ -28,21 +26,14 @@ Rectangle {
     }
 
     Layout.fillWidth: true
-    implicitHeight: compact ? 34 : 42
-    radius: compact ? 13 : 15
+    implicitHeight: compact ? Math.max(30, Theme.controlH - 4) : Theme.controlH
+    radius: Theme.rMd
+    color: Theme.tonalLow
+    border.width: 0
 
-    color: isSolid
-        ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, 0.95)
-        : (isLiquid
-            ? Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.15 : 0.24)
-            : Qt.rgba(Theme.surfaceContainerLow.r, Theme.surfaceContainerLow.g, Theme.surfaceContainerLow.b, Theme.isDark ? 0.36 : 0.45))
+    Behavior on radius { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
 
-    border.width: 1
-    border.color: isLiquid
-        ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.20 : 0.55)
-        : Qt.rgba(Theme.glassBorder.r, Theme.glassBorder.g, Theme.glassBorder.b, isSolid ? 0.50 : 0.35)
-
-    // Smoothly gliding active indicator pill
+    // Snappy gliding M3 tonal active pill
     Rectangle {
         id: sliderPill
         visible: seg.count > 0 && seg.activeIndex >= 0
@@ -53,41 +44,14 @@ Rectangle {
         height: seg.height - pad * 2
         x: pad + Math.max(0, seg.activeIndex) * segW
         width: Math.max(0, segW)
-        radius: seg.radius - 2.5
+        radius: Math.max(2, seg.radius - 2)
 
-        color: seg.isSolid
-            ? Theme.primaryContainer
-            : (seg.isLiquid
-                ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, Theme.isDark ? 0.66 : 0.76)
-                : Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, Theme.isDark ? 0.86 : 0.90))
-        border.width: 1
-        border.color: Qt.rgba(seg.accentColor.r, seg.accentColor.g, seg.accentColor.b, seg.isLiquid ? 0.72 : 0.55)
+        color: Theme.primaryContainer
+        border.width: 0
 
-        // Subtle glass top highlight on active gliding capsule
-        Rectangle {
-            visible: seg.isLiquid
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            height: 1
-            color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.36 : 0.85)
-        }
-
-        Behavior on x {
-            NumberAnimation {
-                duration: ShellState.animMs(230)
-                easing.type: Easing.OutBack
-                easing.overshoot: 0.42
-            }
-        }
-        Behavior on width {
-            NumberAnimation {
-                duration: ShellState.animMs(180)
-                easing.type: Easing.OutExpo
-            }
-        }
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(165); easing.type: Easing.OutExpo } }
+        Behavior on width { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutExpo } }
+        Behavior on color { ColorAnimation { duration: ShellState.animMs(130) } }
     }
 
     Row {
@@ -111,29 +75,25 @@ Rectangle {
                 width: seg.count > 0 ? (parent.width / seg.count) : 0
                 height: parent.height
 
-                // Subtle hover wash on inactive segments
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 1
-                    radius: seg.radius - 3
-                    color: (!optItem.isActive && optMouse.containsMouse)
-                        ? Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, Theme.isDark ? 0.08 : 0.07)
-                        : "transparent"
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    radius: Math.max(2, seg.radius - 3)
+                    color: (!optItem.isActive && optMouse.containsMouse) ? Theme.tonalHover : "transparent"
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
                 }
 
                 RowLayout {
                     anchors.centerIn: parent
-                    width: Math.min(implicitWidth, parent.width - 10)
+                    width: Math.min(implicitWidth, parent.width - 8)
                     spacing: 5
 
                     Text {
                         visible: optItem.itemIcon.length > 0
                         text: optItem.itemIcon
                         font.family: Theme.fontIcon
-                        font.pixelSize: seg.compact ? 13 : 15
-                        color: optItem.isActive ? Theme.fgPrimaryContainer : (optMouse.containsMouse ? Theme.primary : Theme.fgSurfaceVariant)
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        font.pixelSize: seg.compact ? 13 : 14
+                        color: optItem.isActive ? Theme.fgPrimaryContainer : (optMouse.containsMouse ? Theme.fgSurface : Theme.fgSurfaceVariant)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
                     }
 
                     Text {
@@ -144,8 +104,8 @@ Rectangle {
                         font.weight: optItem.isActive ? Font.DemiBold : Font.Medium
                         color: optItem.isActive ? Theme.fgPrimaryContainer : Theme.fgSurface
                         elide: Text.ElideRight
-                        Layout.maximumWidth: optItem.width - (optItem.itemIcon.length > 0 ? 28 : 12)
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Layout.maximumWidth: optItem.width - (optItem.itemIcon.length > 0 ? 24 : 10)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
                     }
                 }
 

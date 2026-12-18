@@ -7,7 +7,7 @@ import "../services"
 PanelWindow {
     id: capWin
 
-    // macOS Cmd+Shift+5 style Liquid Glass Capture, Recording & Color Picker Studio HUD
+    // Kova Capture, Screen Recording & Color Picker Studio HUD — Pure M3 Expressive Tonal
     WlrLayershell.namespace: "quickshell-glass-capture"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -17,7 +17,7 @@ PanelWindow {
         bottom: true
     }
 
-    readonly property int capMarginBottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 28) : 26
+    readonly property int capMarginBottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 24) : 24
     margins {
         bottom: capMarginBottom
     }
@@ -26,24 +26,9 @@ PanelWindow {
     property bool annotateMode: true
     property string copiedHex: ""
 
-    implicitWidth: 660
-    implicitHeight: mainCol.implicitHeight + 44
+    implicitWidth: 656
+    implicitHeight: mainCol.implicitHeight + 36
     color: "transparent"
-
-    readonly property real winScreenX: Math.round(((screen ? screen.width : 1920) - capWin.width) / 2)
-    readonly property real winScreenY: (screen ? screen.height : 1080) - capMarginBottom - capWin.height
-
-    VitrumBackdrop {
-        id: capBackdrop
-        screen: capWin.screen
-        active: true
-        captureWindows: true
-        refreshMs: 400
-        regionX: capWin.winScreenX - 44
-        regionY: capWin.winScreenY - 44
-        regionW: capWin.width + 88
-        regionH: capWin.height + 88
-    }
 
     Component.onCompleted: Qt.callLater(() => { entered = true; })
 
@@ -70,25 +55,21 @@ PanelWindow {
         focus: true
         Keys.onEscapePressed: ShellState.closeAll()
 
-        GlassPill {
-            backdrop: capBackdrop
-            screenX: capWin.winScreenX + x
-            screenY: capWin.winScreenY + y
-            dropShadow: true
-            shadowPad: 10
+        Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: capWin.entered ? 6 : -18
+            anchors.bottomMargin: capWin.entered ? 4 : -14
             width: 636
             height: mainCol.implicitHeight + 28
-            cornerRadius: 26
+            radius: Theme.rXl
+            color: Theme.panelBg
 
             opacity: capWin.entered ? 1.0 : 0.0
-            scale: capWin.entered ? 1.0 : 0.92
+            scale: capWin.entered ? 1.0 : 0.95
 
-            Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(280); easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(260); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+            Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
 
             ColumnLayout {
                 id: mainCol
@@ -113,36 +94,23 @@ PanelWindow {
                         Layout.fillWidth: true
                     }
 
-                    // Toggle: Annotate (Satty) vs Copy Only
-                    GlassPill {
-                        implicitWidth: modeRow.implicitWidth + 10
-                        implicitHeight: 28
-                        cornerRadius: 14
-
-                        RowLayout {
-                            id: modeRow
-                            anchors.centerIn: parent
-                            spacing: 3
-
-                            Rectangle {
-                                implicitWidth: annLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
-                                color: capWin.annotateMode ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85) : "transparent"
-                                Text { id: annLbl; anchors.centerIn: parent; text: "󰏫 " + I18n.t("capAnnotate"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: capWin.annotateMode ? Font.DemiBold : Font.Normal; color: capWin.annotateMode ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: capWin.annotateMode = true }
-                            }
-                            Rectangle {
-                                implicitWidth: cpyLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
-                                color: !capWin.annotateMode ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.85) : "transparent"
-                                Text { id: cpyLbl; anchors.centerIn: parent; text: "󰆏 " + I18n.t("capCopyOnly"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: !capWin.annotateMode ? Font.DemiBold : Font.Normal; color: !capWin.annotateMode ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: capWin.annotateMode = false }
-                            }
-                        }
+                    SegmentedControl {
+                        Layout.fillWidth: false
+                        implicitWidth: 204
+                        compact: true
+                        model: [
+                            { id: true,  icon: "󰏫", label: I18n.t("capAnnotate") },
+                            { id: false, icon: "󰆏", label: I18n.t("capCopyOnly") }
+                        ]
+                        currentValue: capWin.annotateMode
+                        onSelected: v => { capWin.annotateMode = v; }
                     }
 
-                    GlassPill {
-                        implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                    Rectangle {
+                        implicitWidth: 30; implicitHeight: 30; radius: 15
+                        color: capClsM.containsMouse ? Theme.tonalHover : Theme.tonalMid
                         Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeAll() }
+                        MouseArea { id: capClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeAll() }
                     }
                 }
 
@@ -153,47 +121,65 @@ PanelWindow {
 
                     Repeater {
                         model: [
-                            { id: "region", icon: "󰩭", label: I18n.t("capRegion"),    col: Theme.primary },
-                            { id: "window", icon: "󰖯", label: I18n.t("capWindow"),    col: Theme.primary },
-                            { id: "full",   icon: "󰍹", label: I18n.t("capFull"),      col: Theme.primary },
-                            { id: "delay",  icon: "󱎫", label: I18n.t("capDelay"),     col: Theme.secondary }
+                            { id: "region", icon: "󰩭", label: I18n.t("capRegion"), col: Theme.primary },
+                            { id: "window", icon: "󰖯", label: I18n.t("capWindow"), col: Theme.primary },
+                            { id: "full",   icon: "󰍹", label: I18n.t("capFull"),   col: Theme.primary },
+                            { id: "delay",  icon: "󱎫", label: I18n.t("capDelay"),  col: Theme.secondary }
                         ]
 
-                        GlassPill {
+                        Rectangle {
+                            id: shotBtn
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 56
-                            cornerRadius: 16
-                            interactive: true
+                            radius: Theme.rMd
+                            color: shotM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                            scale: shotM.pressed ? 0.94 : 1.0
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
 
                             ColumnLayout {
                                 anchors.centerIn: parent
                                 spacing: 3
-                                Text { Layout.alignment: Qt.AlignHCenter; text: parent.parent.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 19; color: parent.parent.modelData.col }
-                                Text { Layout.alignment: Qt.AlignHCenter; text: parent.parent.modelData.label; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: shotBtn.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 19; color: shotBtn.modelData.col }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: shotBtn.modelData.label; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerShot(parent.modelData.id) }
+                            MouseArea { id: shotM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerShot(shotBtn.modelData.id) }
                         }
                     }
 
-                    Rectangle { implicitWidth: 1; implicitHeight: 38; color: Theme.glassBorder; opacity: 0.6 }
+                    Rectangle { implicitWidth: 1; implicitHeight: 34; color: Theme.tonalHigh }
 
                     // Record Screen
-                    GlassPill {
+                    Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        cornerRadius: 16
-                        interactive: true
-                        active: RecorderService.isRecording
+                        radius: Theme.rMd
+                        color: RecorderService.isRecording
+                            ? Theme.errorColor
+                            : (recScrM.containsMouse ? Theme.tonalHover : Theme.tonalLow)
+                        scale: recScrM.pressed ? 0.94 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
 
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 3
-                            Text { Layout.alignment: Qt.AlignHCenter; text: RecorderService.isRecording ? "󰓛" : "󰑊"; font.family: Theme.fontIcon; font.pixelSize: 19; color: Theme.errorColor }
-                            Text { Layout.alignment: Qt.AlignHCenter; text: RecorderService.isRecording ? RecorderService.formattedTime : I18n.t("capRecScreen"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: RecorderService.isRecording ? Theme.errorColor : Theme.fgSurface }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: RecorderService.isRecording ? "󰓛" : "󰑊"
+                                font.family: Theme.fontIcon; font.pixelSize: 19
+                                color: RecorderService.isRecording ? Theme.contrastInk(Theme.errorColor) : Theme.errorColor
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: RecorderService.isRecording ? RecorderService.formattedTime : I18n.t("capRecScreen")
+                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium
+                                color: RecorderService.isRecording ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurface
+                            }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: recScrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 ShellState.closeAll();
                                 if (RecorderService.isRecording) RecorderService.stop();
@@ -203,12 +189,15 @@ PanelWindow {
                     }
 
                     // Record Region
-                    GlassPill {
+                    Rectangle {
                         visible: !RecorderService.isRecording
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        cornerRadius: 16
-                        interactive: true
+                        radius: Theme.rMd
+                        color: recRegM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                        scale: recRegM.pressed ? 0.94 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
 
                         ColumnLayout {
                             anchors.centerIn: parent
@@ -217,17 +206,20 @@ PanelWindow {
                             Text { Layout.alignment: Qt.AlignHCenter; text: I18n.t("capRecRegion"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            id: recRegM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { ShellState.closeAll(); RecorderService.startRegion(); }
                         }
                     }
 
                     // Color Picker (hyprpicker)
-                    GlassPill {
+                    Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        cornerRadius: 16
-                        interactive: true
+                        radius: Theme.rMd
+                        color: pickM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                        scale: pickM.pressed ? 0.94 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
 
                         ColumnLayout {
                             anchors.centerIn: parent
@@ -235,11 +227,11 @@ PanelWindow {
                             Text { Layout.alignment: Qt.AlignHCenter; text: "󰈊"; font.family: Theme.fontIcon; font.pixelSize: 19; color: Theme.tertiary }
                             Text { Layout.alignment: Qt.AlignHCenter; text: I18n.t("capPickColor"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerPicker() }
+                        MouseArea { id: pickM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerPicker() }
                     }
                 }
 
-                // Recent Picked HEX Swatches Strip (auto-appears once user picks colors)
+                // Recent Picked HEX Swatches Strip
                 RowLayout {
                     visible: ShellState.recentColors.length > 0
                     Layout.fillWidth: true
@@ -261,10 +253,8 @@ PanelWindow {
                             required property string modelData
                             implicitWidth: swRow.implicitWidth + 14
                             implicitHeight: 24
-                            radius: 12
-                            color: Qt.rgba(Theme.surfaceContainerHigh.r, Theme.surfaceContainerHigh.g, Theme.surfaceContainerHigh.b, 0.45)
-                            border.width: 1
-                            border.color: capWin.copiedHex === modelData ? Theme.primary : Qt.rgba(1, 1, 1, 0.16)
+                            radius: Theme.rSm
+                            color: capWin.copiedHex === modelData ? Theme.primaryContainer : Theme.tonalMid
 
                             RowLayout {
                                 id: swRow
@@ -273,14 +263,13 @@ PanelWindow {
                                 Rectangle {
                                     width: 12; height: 12; radius: 6
                                     color: swChip.modelData
-                                    border.width: 1
-                                    border.color: Qt.rgba(1, 1, 1, 0.45)
                                 }
                                 Text {
                                     text: capWin.copiedHex === swChip.modelData ? I18n.t("notesCopied") : swChip.modelData
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
-                                    color: capWin.copiedHex === swChip.modelData ? Theme.primary : Theme.fgSurface
+                                    font.bold: capWin.copiedHex === swChip.modelData
+                                    color: capWin.copiedHex === swChip.modelData ? Theme.fgPrimaryContainer : Theme.fgSurface
                                 }
                             }
 
