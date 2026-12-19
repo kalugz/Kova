@@ -11,6 +11,9 @@ AUTO_YES=false
 DEVICE_TYPE="auto"
 GPU_MODE="auto"
 
+C_CYAN='\033[1;36m'
+C_BOLD='\033[1m'
+C_DIM='\033[2m'
 C_BLUE='\033[1;34m'
 C_GREEN='\033[1;32m'
 C_YELLOW='\033[1;33m'
@@ -825,7 +828,16 @@ verify_runtime() {
     ok "All core runtime dependencies look good."
 }
 
+print_header() {
+    [[ "${KOVA_FROM_INSTALLER:-0}" == "1" ]] && return 0
+    printf "\n"
+    printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}— Dependency Installer & Runtime Verifier${C_RESET}          ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n\n"
+}
+
 main() {
+    print_header
     $DRY_RUN && warn "DRY-RUN mode active - no changes will be made."
 
     if ! $CHECK_ONLY; then

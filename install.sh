@@ -490,7 +490,7 @@ main() {
             $AUTO_YES && deps_args+=(--yes)
             [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
             [[ -n "$GPU_MODE" ]] && deps_args+=(--gpu "$GPU_MODE")
-            "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
+            KOVA_FROM_INSTALLER=1 "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
         else
             warn "deps.sh is missing or not executable at $REPO_DIR/deps.sh (skipping)."
         fi
