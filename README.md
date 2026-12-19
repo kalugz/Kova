@@ -80,9 +80,10 @@ Kova is a ground-up v4 redesign focused on pure **Material 3 Expressive** tonal 
 | Distro / Family | Status | Install |
 | :--- | :---: | :--- |
 | **Arch / CachyOS / EndeavourOS / Garuda / Manjaro / Artix** | Tested | Automatic (`pacman` + `paru`/`yay`) |
+| **NixOS** | Tested | Declarative packages + `./install.sh --skip-deps` |
 | **openSUSE Tumbleweed / Slowroll** | Supported | Automatic (`zypper`) |
 | **Debian / Ubuntu / Pop!_OS / Mint** | Supported | Base packages (`apt`) + dependency check |
-| **NixOS / Gentoo / Fedora Atomic** | Supported | Declarative packages + `./install.sh --skip-deps` |
+| **Gentoo / Fedora Atomic** | Supported | Declarative / manual packages + `./install.sh --skip-deps` |
 | **Fedora / Void Linux** | Experimental | Base packages + dependency check |
 
 ```bash
