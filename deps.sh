@@ -406,6 +406,23 @@ install_cursor_fallback() {
     rm -rf "$tmp_dir"
 }
 
+install_spotify_fallback() {
+    if command -v spotify >/dev/null 2>&1 || command -v spotify-launcher >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v flatpak >/dev/null 2>&1; then
+        if flatpak info com.spotify.Client >/dev/null 2>&1; then
+            return 0
+        fi
+        info "Installing Spotify via Flatpak (Flathub)..."
+        run flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+        run flatpak install -y --user flathub com.spotify.Client || \
+            warn "Could not install Spotify via Flatpak; install it manually if desired."
+    else
+        info "Spotify is optional (not in standard repos on this distro — install via Flatpak 'com.spotify.Client' if desired)."
+    fi
+}
+
 install_deps() {
     local family="$1"
     local priv
@@ -424,10 +441,10 @@ install_deps() {
                 pipewire pipewire-pulse wireplumber playerctl cava
                 grim slurp satty wf-recorder cliphist wl-clipboard
                 networkmanager bluez bluez-utils
-                kitty firefox neovim btop
+                kitty firefox nemo spotify-launcher neovim btop
                 zsh starship zsh-autosuggestions zsh-syntax-highlighting
                 fastfetch eza zoxide fzf fd ripgrep pacman-contrib
-                qt6ct adw-gtk-theme inter-font ttf-jetbrains-mono-nerd
+                qt6ct qt6-imageformats adw-gtk-theme inter-font ttf-jetbrains-mono-nerd
             )
             local optional_pkgs=(vimix-cursors nwg-displays)
 
@@ -486,7 +503,7 @@ install_deps() {
                 pipewire pipewire-pulse wireplumber playerctl cava
                 grim slurp wf-recorder wl-clipboard
                 network-manager bluez
-                kitty firefox neovim btop
+                kitty firefox nemo neovim btop
                 zsh zsh-autosuggestions zsh-syntax-highlighting
                 fzf fd-find ripgrep qt6ct fonts-inter fontconfig
             )
@@ -499,6 +516,7 @@ install_deps() {
             run ${priv:+$priv} apt-get install -y "${deb_pkgs[@]}"
             install_nerd_font_fallback
             install_cursor_fallback
+            install_spotify_fallback
 
             warn "Debian/Ubuntu/Devuan repos rarely ship Hyprland 0.57+ (Lua), Quickshell, Matugen v4, awww/swww, satty, cliphist, or starship."
             warn "Install or build the remaining tools manually:"
@@ -545,10 +563,10 @@ install_deps() {
                 pipewire pipewire-utils pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp satty wf-recorder cliphist wl-clipboard
                 NetworkManager bluez
-                kitty firefox neovim btop
+                kitty firefox nemo neovim btop
                 zsh starship zsh-autosuggestions zsh-syntax-highlighting
                 fastfetch eza zoxide fzf fd-find ripgrep
-                qt6ct adw-gtk3-theme rsms-inter-fonts fontconfig
+                qt6ct qt6-qtimageformats adw-gtk3-theme rsms-inter-fonts fontconfig
             )
             if [[ "$DEVICE_TYPE" == "laptop" ]]; then
                 fed_pkgs+=(brightnessctl power-profiles-daemon)
@@ -559,6 +577,7 @@ install_deps() {
                 warn "Some optional Fedora packages were unavailable; check verify output below."
             install_nerd_font_fallback
             install_cursor_fallback
+            install_spotify_fallback
             ;;
 
         opensuse)
@@ -590,10 +609,10 @@ install_deps() {
                 pipewire pipewire-tools pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp wf-recorder cliphist wl-clipboard
                 NetworkManager bluez
-                kitty MozillaFirefox neovim btop
+                kitty MozillaFirefox nemo neovim btop
                 zsh starship zsh-autosuggestions zsh-syntax-highlighting
                 fastfetch eza zoxide fzf fd ripgrep
-                qt6ct adw-gtk3 inter-fonts fontconfig
+                qt6ct qt6-imageformats adw-gtk3 inter-fonts fontconfig
             )
             local suse_obs_pkgs=(quickshell matugen satty swww)
             if [[ "$DEVICE_TYPE" == "laptop" ]]; then
@@ -611,6 +630,7 @@ install_deps() {
                 warn "Some OBS packages (quickshell/matugen/satty) could not be resolved automatically; try 'opi quickshell' and 'opi matugen'."
             install_nerd_font_fallback
             install_cursor_fallback
+            install_spotify_fallback
             ;;
 
         gentoo)
@@ -629,7 +649,7 @@ install_deps() {
                 pipewire wireplumber playerctl cava
                 grim slurp wf-recorder wl-clipboard
                 NetworkManager bluez
-                kitty firefox neovim btop
+                kitty firefox nemo neovim btop
                 zsh starship zsh-autosuggestions zsh-syntax-highlighting
                 fastfetch eza zoxide fzf fd ripgrep qt6ct fontconfig
             )
@@ -641,6 +661,7 @@ install_deps() {
             run ${priv:+$priv} xbps-install -Sy "${void_pkgs[@]}"
             install_nerd_font_fallback
             install_cursor_fallback
+            install_spotify_fallback
 
             warn "Hyprland 0.57+, Quickshell, Matugen v4, awww/swww, satty, and cliphist require Void community templates or manual builds."
             ;;
@@ -650,7 +671,7 @@ install_deps() {
             warn "Add these packages to your NixOS / Home Manager configuration:"
             warn "  hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent quickshell matugen awww"
             warn "  pipewire wireplumber playerctl cava grim slurp satty wf-recorder cliphist wl-clipboard"
-            warn "  kitty firefox neovim btop zsh starship fastfetch eza zoxide fzf fd ripgrep python3 jq curl"
+            warn "  kitty firefox nemo spotify neovim btop zsh starship fastfetch eza zoxide fzf fd ripgrep python3 jq curl"
             warn "  inter nerd-fonts.jetbrains-mono adw-gtk3 libsForQt5.qtstyleplugin-kvantum qt6ct"
             ;;
 
@@ -768,6 +789,8 @@ verify_runtime() {
     check_optional_bin "Idle daemon"       "automatic lock & DPMS sleep" hypridle
     check_optional_bin "File finder"       "Command Palette '~' instant file search" fd fdfind
     check_optional_bin "Terminal"          "default Kova terminal" kitty
+    check_optional_bin "File manager"      "default GUI file manager (SUPER + E)" nemo nautilus dolphin thunar
+    check_optional_bin "Music player"      "Spotify client (optional)" spotify spotify-launcher
     check_optional_bin "Shell prompt"      "Zsh + Starship pill prompt" starship
 
     if [[ "$DEVICE_TYPE" == "laptop" ]]; then

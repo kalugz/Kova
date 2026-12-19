@@ -624,10 +624,10 @@ QtObject {
 
         // 2. File Manager
         const files = _findInstalledApp([
-            { id: "org.gnome.Nautilus", name: "Files",   match: "nautilus", icon: "org.gnome.Nautilus", fallback: "󰉋", cmd: ["nautilus"] },
+            { id: "nemo",               name: "Files",   match: "nemo",     icon: "nemo",                fallback: "󰉋", cmd: ["nemo"] },
+            { id: "org.gnome.Nautilus", name: "Files",   match: "nautilus", icon: "org.gnome.Nautilus",  fallback: "󰉋", cmd: ["nautilus"] },
             { id: "org.kde.dolphin",    name: "Dolphin", match: "dolphin",  icon: "system-file-manager", fallback: "󰉋", cmd: ["dolphin"] },
             { id: "thunar",             name: "Files",   match: "thunar",   icon: "thunar",              fallback: "󰉋", cmd: ["thunar"] },
-            { id: "nemo",               name: "Files",   match: "nemo",     icon: "nemo",                fallback: "󰉋", cmd: ["nemo"] },
             { id: "pcmanfm",            name: "Files",   match: "pcmanfm",  icon: "system-file-manager", fallback: "󰉋", cmd: ["pcmanfm"] },
             { id: "pcmanfm-qt",         name: "Files",   match: "pcmanfm",  icon: "system-file-manager", fallback: "󰉋", cmd: ["pcmanfm-qt"] }
         ], null);
@@ -654,8 +654,9 @@ QtObject {
 
         // 5. Music (optional: only pin if installed)
         const music = _findInstalledApp([
-            { id: "spotify",          name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify"] },
-            { id: "spotify-launcher", name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify-launcher"] }
+            { id: "spotify",            name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify"] },
+            { id: "spotify-launcher",   name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify-launcher"] },
+            { id: "com.spotify.Client", name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["flatpak", "run", "com.spotify.Client"] }
         ], null);
         if (music) list.push(music);
 

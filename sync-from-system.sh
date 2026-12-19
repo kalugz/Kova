@@ -6,6 +6,13 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$REPO_DIR/config" "$REPO_DIR/local/bin"
 
 for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
+    if [ ! -d "$HOME/.config/$dir" ]; then
+        echo "ERR: Missing $HOME/.config/$dir — aborting sync to prevent data loss." >&2
+        exit 1
+    fi
+done
+
+for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
     rm -rf "$REPO_DIR/config/$dir"
     cp -a "$HOME/.config/$dir" "$REPO_DIR/config/$dir"
 done

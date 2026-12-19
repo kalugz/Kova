@@ -112,7 +112,7 @@ programs.zsh.enable = true;
 environment.systemPackages = with pkgs; [
   quickshell matugen awww
   hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-  kitty firefox neovim starship fastfetch btop cava
+  kitty firefox nemo neovim starship fastfetch btop cava
   eza zoxide fzf ripgrep fd
   grim slurp satty wf-recorder cliphist wl-clipboard
   playerctl qt6ct adw-gtk3 nwg-displays ddcutil

@@ -48,36 +48,69 @@ QtObject {
     readonly property string album: activePlayer ? (activePlayer.trackAlbum || "") : ""
     readonly property string rawArtUrl: activePlayer ? (activePlayer.trackArtUrl || "") : ""
     property string cachedArtUrl: ""
+    property string fetchedArtKey: ""
+    property string pendingArtUrl: ""
     readonly property string artUrl: {
-        if (!rawArtUrl || rawArtUrl.length === 0) return "";
-        if (rawArtUrl.startsWith("http://") || rawArtUrl.startsWith("https://")) return cachedArtUrl;
-        return rawArtUrl;
+        const u = normalizeArtUrl(rawArtUrl);
+        if (!u) return "";
+        if (u.startsWith("http://") || u.startsWith("https://")) return cachedArtUrl;
+        return u;
+    }
+
+    function normalizeArtUrl(u) {
+        if (!u) return "";
+        let s = String(u).trim();
+        if (s.startsWith("https://open.spotify.com/image/")) {
+            s = "https://i.scdn.co/image/" + s.slice("https://open.spotify.com/image/".length);
+        }
+        return s;
     }
 
     function syncArt() {
-        if (!rawArtUrl || rawArtUrl.length === 0) {
+        const u = normalizeArtUrl(rawArtUrl);
+        if (!u) {
+            pendingArtUrl = "";
+            fetchedArtKey = "";
             cachedArtUrl = "";
-            artFetchProc.running = false;
+            artFetchTimer.stop();
             return;
         }
-        if (rawArtUrl.startsWith("http://") || rawArtUrl.startsWith("https://")) {
-            artFetchProc.running = false;
-            artFetchProc.command = [
-                "bash", "-lc",
-                "mkdir -p /tmp/vitrum-art; " +
-                "h=$(printf '%s' \"$1\" | sha1sum | awk '{print $1}'); " +
-                "f=\"/tmp/vitrum-art/$h.img\"; " +
-                "if [ ! -s \"$f\" ]; then curl -fsSL --max-time 6 -o \"$f.tmp\" \"$1\" && mv -f \"$f.tmp\" \"$f\"; fi; " +
-                "[ -s \"$f\" ] && printf 'file://%s' \"$f\"",
-                "--", rawArtUrl
-            ];
-            artFetchProc.running = true;
+        if (u.startsWith("http://") || u.startsWith("https://")) {
+            if (u === fetchedArtKey && cachedArtUrl.length > 0) return;
+            pendingArtUrl = u;
+            if (artFetchProc.running) {
+                artFetchProc.running = false;
+            } else {
+                artFetchTimer.restart();
+            }
         } else {
-            cachedArtUrl = rawArtUrl;
+            pendingArtUrl = "";
+            fetchedArtKey = u;
+            cachedArtUrl = u;
         }
     }
 
+    function startPendingArtFetch() {
+        const u = pendingArtUrl;
+        if (!u || artFetchProc.running) return;
+        artFetchProc.targetUrl = u;
+        artFetchProc.command = [
+            "bash", "-lc",
+            "mkdir -p /tmp/kova-art; " +
+            "h=$(printf '%s' \"$1\" | sha1sum | awk '{print $1}'); " +
+            "f=\"/tmp/kova-art/$h.jpg\"; " +
+            "if [ ! -s \"$f\" ]; then " +
+            "  curl -fsSL --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.0' -o \"$f.tmp\" \"$1\" && " +
+            "  [ -s \"$f.tmp\" ] && mv -f \"$f.tmp\" \"$f\" || rm -f \"$f.tmp\"; " +
+            "fi; " +
+            "[ -s \"$f\" ] && printf 'file://%s' \"$f\"",
+            "--", u
+        ];
+        artFetchProc.running = true;
+    }
+
     onRawArtUrlChanged: syncArt()
+    onActivePlayerChanged: syncArt()
     Component.onCompleted: syncArt()
     readonly property string playerName: activePlayer ? (activePlayer.identity || activePlayer.dbusName || "Media") : ""
     readonly property real length: activePlayer ? (activePlayer.length || 0) : 0
@@ -257,16 +290,30 @@ QtObject {
         }
     }
 
-    // Fetch remote album art via curl to avoid Qt 6.12.1 QHttp2Connection crashes
+    property Timer artFetchTimer: Timer {
+        interval: 60
+        repeat: false
+        onTriggered: root.startPendingArtFetch()
+    }
+
+    // Fetch remote album art via curl to avoid Qt 6.12.1 QHttp2Connection crashes.
+    // Queued via pendingArtUrl + onRunningChanged so rapid track skips never drop art.
     property Process artFetchProc: Process {
         id: artFetchProc
+        property string targetUrl: ""
         stdout: SplitParser {
             splitMarker: ""
             onRead: data => {
                 const path = data.trim();
                 if (path.startsWith("file://")) {
+                    root.fetchedArtKey = artFetchProc.targetUrl;
                     root.cachedArtUrl = path;
                 }
+            }
+        }
+        onRunningChanged: {
+            if (!running && root.pendingArtUrl.length > 0 && root.pendingArtUrl !== artFetchProc.targetUrl) {
+                artFetchTimer.restart();
             }
         }
     }
