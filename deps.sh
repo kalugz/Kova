@@ -289,7 +289,7 @@ install_gpu_drivers() {
                         run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers mesa-va-drivers || true
                         ;;
                     opensuse)
-                        run ${priv:+$priv} zypper --non-interactive install --no-recommends Mesa-dri libvulkan_radeon Mesa-libva || true
+                        run ${priv:+$priv} zypper --non-interactive --ignore-unknown install --no-recommends Mesa-dri libvulkan_radeon Mesa-libva || true
                         ;;
                     void)
                         run ${priv:+$priv} xbps-install -Sy mesa-dri vulkan-loader mesa-vulkan-radeon mesa-vaapi || true
@@ -313,7 +313,7 @@ install_gpu_drivers() {
                         run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers intel-media-driver || true
                         ;;
                     opensuse)
-                        run ${priv:+$priv} zypper --non-interactive install --no-recommends Mesa-dri libvulkan_intel intel-media-driver || true
+                        run ${priv:+$priv} zypper --non-interactive --ignore-unknown install --no-recommends Mesa-dri libvulkan_intel intel-media-driver || true
                         ;;
                     void)
                         run ${priv:+$priv} xbps-install -Sy mesa-dri vulkan-loader mesa-vulkan-intel intel-media-driver || true
@@ -510,25 +510,53 @@ install_deps() {
             ;;
 
         opensuse)
-            local suse_pkgs=(
+            # Add community OBS repos for Quickshell & Matugen on Tumbleweed/Slowroll (idempotent, lower priority 100)
+            local suse_obs_added=false
+            if $DRY_RUN || ! zypper --non-interactive se -x quickshell >/dev/null 2>&1; then
+                if $DRY_RUN || ! zypper lr 2>/dev/null | grep -qi "home:Fisiu:apps"; then
+                    info "Adding OBS repo home:Fisiu:apps for Quickshell..."
+                    run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys addrepo --check --refresh --priority 100 \
+                        "https://download.opensuse.org/repositories/home:Fisiu:apps/openSUSE_Tumbleweed/home:Fisiu:apps.repo" || true
+                    suse_obs_added=true
+                fi
+            fi
+            if $DRY_RUN || ! zypper --non-interactive se -x matugen >/dev/null 2>&1; then
+                if $DRY_RUN || ! zypper lr 2>/dev/null | grep -qi "home:carluad"; then
+                    info "Adding OBS repo home:carluad for Matugen..."
+                    run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys addrepo --check --refresh --priority 100 \
+                        "https://download.opensuse.org/repositories/home:carluad/openSUSE_Tumbleweed/home:carluad.repo" || true
+                    suse_obs_added=true
+                fi
+            fi
+            if $suse_obs_added; then
+                run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys refresh || true
+            fi
+
+            local suse_core_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-                quickshell matugen swww
-                lua54 python3 git curl jq xdg-utils libnotify-tools
+                awww lua54 python3 git curl jq xdg-utils libnotify-tools opi
                 pipewire pipewire-tools pipewire-pulseaudio wireplumber playerctl cava
-                grim slurp satty wf-recorder cliphist wl-clipboard
+                grim slurp wf-recorder cliphist wl-clipboard
                 NetworkManager bluez
                 kitty MozillaFirefox neovim btop
                 zsh starship zsh-autosuggestions zsh-syntax-highlighting
                 fastfetch eza zoxide fzf fd ripgrep
-                qt6ct adw-gtk3-theme inter-fonts fontconfig
+                qt6ct adw-gtk3 inter-fonts fontconfig
             )
+            local suse_obs_pkgs=(quickshell matugen satty swww)
             if [[ "$DEVICE_TYPE" == "laptop" ]]; then
-                suse_pkgs+=(brightnessctl power-profiles-daemon)
+                suse_core_pkgs+=(brightnessctl power-profiles-daemon)
             fi
 
-            info "Installing available packages via zypper..."
-            run ${priv:+$priv} zypper --non-interactive install --no-recommends "${suse_pkgs[@]}" || \
-                warn "Some openSUSE packages may require OBS repos or manual builds (e.g., quickshell, matugen v4, awww/swww)."
+            # Pass 1: Official Tumbleweed/Slowroll packages (--ignore-unknown avoids aborting on one missing pkg)
+            info "Installing base openSUSE packages via zypper..."
+            run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys --ignore-unknown install --no-recommends "${suse_core_pkgs[@]}" || \
+                warn "Some base openSUSE packages reported warnings; continuing..."
+
+            # Pass 2: Community OBS packages (isolated so an OBS dep issue never blocks Pass 1)
+            info "Installing Quickshell, Matugen, and optional tools via zypper/OBS..."
+            run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys --ignore-unknown install --no-recommends "${suse_obs_pkgs[@]}" || \
+                warn "Some OBS packages (quickshell/matugen/satty) could not be resolved automatically; try 'opi quickshell' and 'opi matugen'."
             install_nerd_font_fallback
             ;;
 
