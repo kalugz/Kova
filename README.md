@@ -15,22 +15,40 @@
 
 <img src="screenshots/kova-desktop.png" width="100%" alt="Kova Desktop Showcase" />
 
+<!-- TODO: add a short demo video/GIF here (Hub, Control Center, Radial Wheel in motion) -->
+
 </div>
 
 ---
 
-## Architecture
+## Why Kova
 
-Kova is a ground-up v4 redesign focused on pure **Material 3 Expressive** tonal layering, **zero-seam 4-edge bar docking**, and deep live customization — running on native Hyprland Kawase blur (**Frosted**) or **Solid Matte** (`0%` idle GPU, `~224 MB PSS` on dual high-refresh monitors).
+Kova is a ground-up v4 redesign built around **Material 3 Expressive** tonal layering, **seamless 4-edge bar docking** and deep live customization. It runs on native Hyprland Kawase blur (**Frosted**) or **Solid Matte** (`0%` idle GPU, `~224 MB PSS` on dual high-refresh monitors).
 
-* **Seamless 4-Edge Sculpted Docking (`Top / Bottom / Left / Right`):** In **Sculpted (`crown`)** and **Attached** bar modes, Control Center, Kova Hub, Audio/EQ, and System Monitor render directly inside the same Wayland `PanelWindow` as the bar (`mask: Region` multi-region click-through) — so Hyprland runs **one single live Kawase blur pass** across the bar and docked drawer with `0.0px` seam while still live-blurring real windows underneath.
-* **Pure Frosted Blur & Solid Matte (6 Presets + Full Tuning):** Switch live (`SUPER + F2`) between **Frosted** (native Kawase `variant = 0`) and **Solid** (opaque matte, `0%` blur GPU), or pick from 6 presets (**Airy**, **Silk**, **Velvet**, **Smoked**, **Vivid**, **Solid**) with live Radius, Passes (`1–5`), Opacity, Vibrancy, Contrast, Brightness, and Grain controls.
-* **Deep Customization in Kova Studio (`SUPER + ,`):**
-  * **Bar & Workspace Layout:** Drag-free `Left / Center / Right` module slot transfer and ordering, **Morphing Bars / Roman / Numbers** workspace styles, **Sculpted Screen Frame Corners** toggle, and independent **Attached vs Floating** popup style.
-  * **Appearance & Motion Profiles:** Live **Compact / Comfortable** density, **Sharp / Soft / Pill** corner geometry, live **UI & Mono Font** pickers, and synced **Instant (0ms) / Snappy / Smooth** motion curves across Quickshell and Hyprland.
-  * **Color Studio:** Matugen v4 adaptive wallpaper palette + 9 built-in themes + **Custom Accent HEX** override with 10 swatches and **Accent Vibrancy (`65–135%`)**.
-  * **Asymmetric Control Center (`SUPER + Space`):** Hero Wi-Fi/BT duo, 5 shape-morphing Circle↔Squircle quick toggles, adaptive Now-Playing / live CPU-RAM strip, audio mixer/EQ, and up to 6 customizable quick actions from a 12-action catalog.
-* **Zero-Shader Radial Wheel (`SUPER + X`) & Kova Loupe (`SUPER + Z`):** Cursor-centered 8-slice 2D Canvas radial wheel (`1–8` / mouse flick) and a physical magnifying loupe (`2×–12×`) with live `HEX / RGB / OKLCH` sampling and a 2-point pixel distance + angle ruler.
+> [!NOTE]
+> **Coming from Vitrum?** Vitrum was renamed to Kova and fully redesigned. `vitrum-ctl` and `vitrum-update` still work as compatibility aliases. If you cloned the old repo, point it at the new URL:
+> `git remote set-url origin https://github.com/kalugz/Kova.git`
+
+---
+
+## Features
+
+- **Seamless 4-edge docking** (`Top / Bottom / Left / Right`): in **Sculpted (`crown`)** and **Attached** modes, Control Center, Kova Hub, Audio/EQ and System Monitor live inside the bar's own `PanelWindow`. Hyprland runs a single Kawase blur pass over bar and drawer, with a `0.0px` seam.
+- **Frosted Blur or Solid Matte:** switch live with `SUPER + F2`. Six presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) plus live Radius, Passes (`1–5`), Opacity, Vibrancy, Contrast, Brightness and Grain.
+- **Kova Hub (`SUPER + A`):** a Dynamic Island–style hub with media controls, synced karaoke lyrics, `cava`, calendar, weather and Pomodoro.
+- **Kova Studio (`SUPER + ,`):** change almost everything without touching config files: bar layout, density, corner geometry, fonts, motion curves and colors.
+- **Color Studio:** Matugen v4 wallpaper palette, 9 built-in themes, custom accent HEX and Accent Vibrancy (`65–135%`).
+- **Asymmetric Control Center (`SUPER + Space`):** Wi-Fi/BT, shape-morphing quick toggles, per-app mixer, 10-band EQ and up to 6 customizable quick actions.
+- **Radial Wheel (`SUPER + X`) & Loupe (`SUPER + Z`):** an 8-slice radial menu, plus a `2×–12×` magnifier with `HEX / RGB / OKLCH` sampling and a pixel ruler.
+
+<details>
+<summary>More about Kova Studio</summary>
+
+- **Bar & workspaces:** `Left / Center / Right` slot ordering, **Morphing Bars / Roman / Numbers** workspace styles, **Sculpted Screen Frame Corners** toggle, **Attached vs Floating** popup style.
+- **Appearance & motion:** **Compact / Comfortable** density, **Sharp / Soft / Pill** corners, UI & Mono font pickers, **Instant (0ms) / Snappy / Smooth** curves synced across Quickshell and Hyprland.
+- **Control Center:** hero Wi-Fi/BT duo, 5 Circle↔Squircle toggles, adaptive Now-Playing / CPU-RAM strip, 12-action catalog.
+
+</details>
 
 ---
 
@@ -53,7 +71,7 @@ Kova is a ground-up v4 redesign focused on pure **Material 3 Expressive** tonal 
       <img src="screenshots/kova-hub.png" width="100%" alt="Kova Hub" />
     </td>
     <td width="50%" align="center">
-      <b>Kova Radial Wheel (SUPER + X)</b><br /><br />
+      <b>Radial Wheel (SUPER + X)</b><br /><br />
       <img src="screenshots/kova-radial-wheel.png" width="100%" alt="Kova Radial Wheel" />
     </td>
   </tr>
@@ -63,19 +81,19 @@ Kova is a ground-up v4 redesign focused on pure **Material 3 Expressive** tonal 
 
 ## Modules
 
-* **4-Edge Bar (`Sculpted / Attached / Floating / Pills`):** Horizontal and vertical rails with morphing workspace capsules, CPU/RAM micro-meters, two-tone mono clock, system tray, and multi-distro update pill.
-* **Kova Hub (`SUPER + A`):** MPRIS controls, split-track scrubber, synced karaoke lyrics (LRCLIB), 16-bar `cava` visualizer, Calendar + Open-Meteo Weather, Pomodoro Focus + Quick Todo, and Recording/Bluetooth quick strips.
-* **Control Center & 10-Band PipeWire EQ (`SUPER + Space`):** Wi-Fi/BT management (with Bluetooth battery %), per-app PipeWire mixer, 10-band filter-chain EQ with per-device auto-profiles, unplug recovery, and JSON import/export, plus Alerts & Clipboard tabs.
-* **Kova Studio (`SUPER + ,`):** Live instant search across Appearance/Blur, Panel/Dock/Slots, Widgets (8 draggable desktop widgets), Audio/EQ, native Hyprland Display/Hz/Scale/VRR + `ddcutil` brightness, Wi-Fi/BT, Weather, and System tools.
-* **Launcher, Overview & Lockscreen:** Fuzzy command palette (`SUPER + R` with `=` calc, `>` shell, `?` web, `~` `fd` files, `@` actions, dockable to Left/Right/Bottom/Center), live `ScreencopyView` Workspace Overview (`SUPER + Tab`) + MRU `Alt + Tab`, 3D Wallpaper Carousel + Wallhaven (`SUPER + W`), Capture & Color Studio (`Print`), Scratchpad (`SUPER + G`), and native `WlSessionLock` + PAM lockscreen (`SUPER + L`).
-* **Synced Game Mode (`SUPER + F1`):** Automatic fullscreen/Gamescope detection that pauses blur, animations, and `cava`, restoring exact user appearance settings on exit.
+- **4-Edge Bar (`Sculpted / Attached / Floating / Pills`):** horizontal and vertical rails with morphing workspace capsules, CPU/RAM micro-meters, two-tone mono clock, system tray and multi-distro update pill.
+- **Kova Hub (`SUPER + A`):** MPRIS controls, split-track scrubber, synced lyrics (LRCLIB), 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, Recording/Bluetooth quick strips.
+- **Control Center & 10-Band PipeWire EQ (`SUPER + Space`):** Wi-Fi/BT management (with Bluetooth battery %), per-app mixer, 10-band filter-chain EQ with per-device auto-profiles, unplug recovery and JSON import/export, plus Alerts & Clipboard tabs.
+- **Kova Studio (`SUPER + ,`):** live search across Appearance/Blur, Panel/Dock/Slots, Widgets (8 draggable desktop widgets), Audio/EQ, native Hyprland Display/Hz/Scale/VRR + `ddcutil` brightness, Wi-Fi/BT, Weather and System tools.
+- **Launcher, Overview & Lockscreen:** command palette (`SUPER + R`: `=` calc, `>` shell, `?` web, `~` `fd` files, `@` actions; dockable Left/Right/Bottom/Center), live Workspace Overview (`SUPER + Tab`) + MRU `Alt + Tab`, 3D Wallpaper Carousel + Wallhaven (`SUPER + W`), Capture & Color Studio (`Print`), Scratchpad (`SUPER + G`), and a native `WlSessionLock` + PAM lockscreen (`SUPER + L`).
+- **Synced Game Mode (`SUPER + F1`):** detects fullscreen/Gamescope, pauses blur, animations and `cava`, then restores your exact appearance settings on exit.
 
 ---
 
 ## Installation
 
 > [!IMPORTANT]
-> Requires **Hyprland 0.57+** (native Lua config support), **Quickshell**, and **Matugen v4**.
+> Requires **Hyprland 0.57+** (native Lua config support), **Quickshell** and **Matugen v4**.
 
 | Distro / Family | Status | Install |
 | :--- | :---: | :--- |
@@ -93,10 +111,9 @@ cd ~/Kova
 ./install.sh
 ```
 
-Existing configs are backed up to `~/.local/share/kova/backups/` before linking via symlinks. Useful flags:
+Existing configs are backed up to `~/.local/share/kova/backups/` before being linked via symlinks. Other useful commands:
 
 ```bash
-./install.sh --dry-run                 # preview without modifying files
 ./install.sh --skip-deps --laptop      # symlink configs only (NixOS / Gentoo / manual deps)
 ./deps.sh --check-only                 # check binaries, PipeWire DSP & fonts
 ./uninstall.sh                         # remove symlinks and optionally restore last backup
@@ -134,14 +151,14 @@ Then deploy configs with `./install.sh --skip-deps`.
 | Shortcut | Action |
 | :--- | :--- |
 | `SUPER + R` / `D` | Command Palette (`=` calc, `>` shell, `?` web, `~` files, `@` actions) |
-| `SUPER + Space` | Control Center (connectivity, morph toggles, mixer, EQ, custom actions) |
-| `SUPER + A` | Kova Hub (Media + Cava + Lyrics / Calendar + Weather / Focus) |
-| `SUPER + X` | Kova Radial Wheel (8-slice 2D Canvas radial menu) |
-| `SUPER + Z` | Kova Loupe (`2×–12×` lens, HEX/RGB/OKLCH, 2-point px ruler) |
+| `SUPER + Space` | Control Center |
+| `SUPER + A` | Kova Hub (Media + Lyrics / Calendar + Weather / Focus) |
+| `SUPER + X` | Radial Wheel |
+| `SUPER + Z` | Loupe (`2×–12×`, HEX/RGB/OKLCH, pixel ruler) |
 | `SUPER + Tab` | Workspace Overview & Live Window Switcher |
-| `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Browser |
+| `SUPER + W` | Wallpaper Carousel & Wallhaven Browser |
 | `SUPER + ,` | Kova Studio Settings |
-| `SUPER + F1` / `F2` | Game Mode / Toggle Frosted Blur ↔ Solid Matte |
+| `SUPER + F1` / `F2` | Game Mode / Frosted Blur ↔ Solid Matte |
 | `SUPER + /` | Live Keybinds Cheat Sheet (parsed from `binds.lua`) |
 
 <details>
@@ -162,7 +179,7 @@ Then deploy configs with `./install.sh --skip-deps`.
 | `SUPER + Shift + S` | Region Screenshot + Satty |
 | `SUPER + Shift + R` / `Alt + R` | Record Screen / Region |
 | `SUPER + Shift + C` | Color Picker (`hyprpicker`) |
-| `SUPER + L` | Native Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
+| `SUPER + L` | Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
 | `SUPER + Q` / `B` / `N` | Kitty / Firefox / Neovim |
 
 </details>
@@ -171,12 +188,23 @@ Then deploy configs with `./install.sh --skip-deps`.
 
 ## CLI & Updates
 
-* **`kova-ctl`** (`vitrum-ctl` symlinked for compatibility):
-  * `kova-ctl surface <frosted|solid|toggle>` — toggle Frosted Blur ↔ Solid Matte
-  * `kova-ctl bar <crown|attached|floating|pills>` & `kova-ctl pos <top|bottom|left|right>` — live bar geometry
-  * `kova-ctl theme <preset|list>`, `kova-ctl mode <dark|light|toggle>`, `kova-ctl gamemode`, `kova-ctl restart`
-  * `kova-ctl --doctor --copy` — generate and copy a full diagnostic report (distros, monitors, PSS RAM, GPU %, PipeWire DSP, binaries)
-* **Safe updates:** Run `kova-update` (or `vitrum-update`) to pull updates while preserving `state.json`, `todos.json`, `notes.txt`, active colors, and `monitors.lua`.
+- **`kova-ctl`** (`vitrum-ctl` symlinked for compatibility):
+  - `kova-ctl surface <frosted|solid|toggle>`: toggle Frosted Blur ↔ Solid Matte
+  - `kova-ctl bar <crown|attached|floating|pills>` and `kova-ctl pos <top|bottom|left|right>`: live bar geometry
+  - `kova-ctl theme <preset|list>`, `kova-ctl mode <dark|light|toggle>`, `kova-ctl gamemode`, `kova-ctl restart`
+- **Safe updates:** run `kova-update` (or `vitrum-update`) to pull updates while preserving `state.json`, `todos.json`, `notes.txt`, active colors and `monitors.lua`.
+
+---
+
+## Troubleshooting
+
+Something not working? Run:
+
+```bash
+kova-ctl --doctor --copy
+```
+
+It copies a full diagnostic report (distro, monitors, PSS RAM, GPU %, PipeWire DSP, binaries) to your clipboard. Paste it into your [issue](https://github.com/kalugz/Kova/issues).
 
 ---
 
