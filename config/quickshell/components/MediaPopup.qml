@@ -678,65 +678,15 @@ Item {
                                     spacing: 4
                                     visible: MediaService.hasPlayer
 
-                                    Item {
+                                    WavyProgressBar {
                                         id: progressTrack
                                         Layout.fillWidth: true
-                                        implicitHeight: 18
-
-                                        readonly property real ratio: MediaService.length > 0
+                                        value: MediaService.length > 0
                                             ? Math.min(1.0, Math.max(0.0, MediaService.currentPosition / MediaService.length))
                                             : 0.0
-                                        readonly property real thumbX: Math.round(ratio * width)
-                                        readonly property real gapHalf: (seekMouse.containsMouse || seekMouse.pressed) ? 6 : 3
-
-                                        // Left filled track
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: 0
-                                            width: Math.max(0, progressTrack.thumbX - progressTrack.gapHalf)
-                                            height: seekMouse.containsMouse || seekMouse.pressed ? 7 : 5
-                                            radius: Math.round(height / 2)
-                                            color: Theme.primary
-                                            Behavior on height { NumberAnimation { duration: ShellState.animMs(100) } }
-                                        }
-
-                                        // Right remaining track
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: Math.min(parent.width, progressTrack.thumbX + progressTrack.gapHalf)
-                                            width: Math.max(0, parent.width - x)
-                                            height: seekMouse.containsMouse || seekMouse.pressed ? 7 : 5
-                                            radius: Math.round(height / 2)
-                                            color: Theme.tonalHigh
-                                            Behavior on height { NumberAnimation { duration: ShellState.animMs(100) } }
-                                        }
-
-                                        // M3 Vertical Pill Handle
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: Math.max(0, Math.min(parent.width - width, progressTrack.thumbX - Math.round(width / 2)))
-                                            width: seekMouse.pressed ? 5 : 4
-                                            height: seekMouse.pressed ? 18 : (seekMouse.containsMouse ? 16 : 12)
-                                            radius: 2
-                                            color: Theme.primary
-                                            Behavior on height { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
-                                        }
-
-                                        MouseArea {
-                                            id: seekMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: MediaService.canSeek && MediaService.length > 0
-                                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-
-                                            function seekAt(mx) {
-                                                const frac = Math.min(1.0, Math.max(0.0, mx / Math.max(1, width)));
-                                                MediaService.seekTo(frac * MediaService.length);
-                                            }
-
-                                            onPressed: mouse => seekAt(mouse.x)
-                                            onPositionChanged: mouse => { if (pressed) seekAt(mouse.x); }
-                                        }
+                                        playing: MediaService.isPlaying
+                                        interactive: MediaService.canSeek && MediaService.length > 0
+                                        onSeekRequested: frac => MediaService.seekTo(frac * MediaService.length)
                                     }
 
                                     RowLayout {
