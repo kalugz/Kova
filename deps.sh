@@ -465,11 +465,26 @@ install_deps() {
                 return 0
             fi
 
-            info "Enabling community COPR repos for Hyprland, Quickshell, and Starship (if available)..."
+            # Ensure DNF COPR plugin is installed (required on fresh Fedora DNF5 installs)
+            if ! $DRY_RUN && ! dnf copr --help >/dev/null 2>&1; then
+                info "Installing DNF COPR plugin..."
+                run ${priv:+$priv} dnf install -y dnf5-plugins || \
+                    run ${priv:+$priv} dnf install -y dnf-plugins-core || true
+            fi
+
+            info "Enabling active Fedora COPR repos (Hyprland, Quickshell, Matugen, swww, cliphist, Starship)..."
             if $DRY_RUN || dnf copr --help >/dev/null 2>&1; then
-                run ${priv:+$priv} dnf copr enable -y solopasha/hyprland || true
+                # lionheartp/Hyprland replaced the unmaintained solopasha/hyprland COPR on Fedora 43+
+                run ${priv:+$priv} dnf copr enable -y lionheartp/Hyprland || \
+                    run ${priv:+$priv} dnf copr enable -y sdegler/hyprland || true
                 run ${priv:+$priv} dnf copr enable -y errornointernet/quickshell || true
+                run ${priv:+$priv} dnf copr enable -y duxlabs/dux-repo || \
+                    run ${priv:+$priv} dnf copr enable -y avengemedia/danklinux || true
+                run ${priv:+$priv} dnf copr enable -y materka/swww || true
+                run ${priv:+$priv} dnf copr enable -y alternateved/cliphist || true
                 run ${priv:+$priv} dnf copr enable -y atim/starship || true
+            else
+                warn "DNF 'copr' plugin is unavailable; Hyprland/Quickshell/Matugen require COPR repos on Fedora."
             fi
 
             local fed_pkgs=(
