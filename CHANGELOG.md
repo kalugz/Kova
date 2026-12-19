@@ -1,3 +1,18 @@
+# Kova v4.0.1
+
+**Installer & Updater Hardening — Automatic GPU Detection (NVIDIA / AMD / Intel), Symlink-Safe `kova-update` & Interactive Zsh Setup**
+
+### What's New in v4.0.1
+- **Automatic GPU Detection & Driver Setup (`deps.sh` + `env.lua`):**
+  - Detects NVIDIA, AMD, and Intel GPUs automatically via `/sys/class/drm` and `lspci` (`--gpu auto|nvidia|amd|intel|none`, `--skip-gpu`).
+  - On Arch-based distros, detects the running kernel headers (`linux`, `linux-zen`, `linux-lts`, `linux-cachyos`, `linux-hardened`) and GPU generation (Turing+ `nvidia-open-dkms` vs Maxwell/Pascal `nvidia-dkms`) and prompts cleanly before installing NVIDIA kernel drivers, while ensuring `mesa` / `vulkan-*` / VA-API packages for AMD and Intel.
+  - Dynamically applies modern Hyprland 0.57+ NVIDIA Wayland env vars (`NVD_BACKEND=direct`, plus `LIBVA_DRIVER_NAME=nvidia` and `__GLX_VENDOR_LIBRARY_NAME=nvidia` on dedicated NVIDIA desktops without waking Optimus laptop dGPUs).
+- **Symlink-Safe `kova-update`:** Fixed `kova-update` for symlinked `./install.sh` setups — now preserves and deep-merges `state.json`, `todos.json`, `notes.txt`, `colors.json`, `monitors.lua`, and `colors.lua` **before** `git stash` / `git pull --ff-only`, keeps all symlinks intact, avoids same-file `cp` collisions, auto-resolves repo location from `~/.local/share/kova/install.state`, and adds `--dry-run`.
+- **Interactive Default Zsh Prompt (`install.sh`):** Offers to switch the login shell to Zsh (`chsh -s /usr/bin/zsh`) at the end of installation when not already using Zsh (skippable via `--no-chsh`).
+- **Portable Defaults:** Removed personal `monitors.lua` and sanitized default `state.json` (plus automatic sanitization in `sync-from-system.sh`).
+
+---
+
 # Kova v4.0.0
 
 **Complete Material 3 Expressive Architectural Redesign — Seamless 4-Edge Docking, Pure Frosted/Solid Engine, Deep Studio Customization & `kova-ctl`**

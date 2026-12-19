@@ -53,7 +53,9 @@ LINKS=(
 
 DRY_RUN=false
 SKIP_DEPS=false
+SKIP_CHSH=false
 DEVICE_TYPE=""
+GPU_MODE=""
 BACKUP_CREATED=false
 
 C_BLUE='\033[1;34m'
@@ -78,6 +80,9 @@ Options:
   --dry-run      Preview all actions without modifying any files
   --desktop      Pass Desktop PC profile to deps.sh
   --laptop       Pass Laptop profile to deps.sh
+  --gpu <mode>   Pass GPU driver mode to deps.sh (auto|nvidia|amd|intel|none)
+  --skip-gpu     Skip automatic GPU driver detection/installation in deps.sh
+  --no-chsh      Skip prompting to change default login shell to Zsh
   -h, --help     Show this help message
 EOF
 }
@@ -88,6 +93,16 @@ while [[ $# -gt 0 ]]; do
         --skip-deps|--configs-only) SKIP_DEPS=true; shift ;;
         --desktop|--pc)        DEVICE_TYPE="desktop"; shift ;;
         --laptop)              DEVICE_TYPE="laptop"; shift ;;
+        --skip-gpu)            GPU_MODE="none"; shift ;;
+        --gpu)
+            if [[ $# -lt 2 ]]; then
+                err "--gpu requires an argument: auto, nvidia, amd, intel, or none"
+                exit 1
+            fi
+            GPU_MODE="${2,,}"
+            shift 2
+            ;;
+        --no-chsh)             SKIP_CHSH=true; shift ;;
         -h|--help)             usage; exit 0 ;;
         *)                     err "Unknown option: $1"; usage; exit 1 ;;
     esac
@@ -272,6 +287,43 @@ save_state() {
     ok "Saved install state to $STATE_FILE"
 }
 
+offer_zsh_shell() {
+    $SKIP_CHSH && return 0
+
+    local zsh_bin
+    zsh_bin="$(command -v zsh 2>/dev/null || true)"
+    [[ -z "$zsh_bin" ]] && return 0
+
+    local current_shell=""
+    if command -v getent >/dev/null 2>&1; then
+        current_shell="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || true)"
+    fi
+    [[ -z "$current_shell" ]] && current_shell="${SHELL:-}"
+
+    if [[ "$(basename "$current_shell")" == "zsh" ]]; then
+        ok "Default login shell is already Zsh ($current_shell)."
+        return 0
+    fi
+
+    if $DRY_RUN; then
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} Prompt to set Zsh as default login shell: chsh -s %s\n" "$zsh_bin"
+        return 0
+    fi
+
+    if [[ -t 0 ]]; then
+        read -r -p "Set Zsh ($zsh_bin) as your default login shell? [y/N]: " ans
+        if [[ "${ans,,}" == "y" || "${ans,,}" == "yes" ]]; then
+            if chsh -s "$zsh_bin"; then
+                ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
+            else
+                warn "Could not run chsh automatically. Run manually: chsh -s $zsh_bin"
+            fi
+        fi
+    else
+        info "Tip: switch your default shell to Zsh with: chsh -s $zsh_bin (then log out and back in)."
+    fi
+}
+
 main() {
     $DRY_RUN && warn "DRY-RUN mode active - no files will be modified."
 
@@ -281,6 +333,7 @@ main() {
             local deps_args=()
             $DRY_RUN && deps_args+=(--dry-run)
             [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
+            [[ -n "$GPU_MODE" ]] && deps_args+=(--gpu "$GPU_MODE")
             "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
         else
             warn "deps.sh is missing or not executable at $REPO_DIR/deps.sh (skipping)."
@@ -291,6 +344,7 @@ main() {
     patch_hyprland
     finalize_environment
     save_state
+    offer_zsh_shell
 
     ok "Kova installation complete. Run 'hyprctl reload' or log back in."
 }

@@ -1,41 +1,59 @@
 #!/usr/bin/env bash
-# Kova Shell safe updater: pulls latest updates from GitHub while preserving user
-# state.json, todos.json, notes.txt, monitors.lua, and active color palettes.
+# Kova Shell safe updater: pulls latest updates from GitHub while preserving symlinks,
+# state.json (deep-merged), todos.json, notes.txt, monitors.lua, and active color palettes.
 set -euo pipefail
 
 REPO_URL="${KOVA_REPO_URL:-${VITRUM_REPO_URL:-https://github.com/kalugz/Kova.git}}"
-if [ -n "${KOVA_REPO_DIR:-}" ]; then
+STATE_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/kova/install.state"
+
+# Resolve local repo path: explicit env -> install.state -> ~/Kova -> ~/Vitrum
+REPO_DIR=""
+if [[ -n "${KOVA_REPO_DIR:-}" ]]; then
     REPO_DIR="$KOVA_REPO_DIR"
-elif [ -n "${VITRUM_REPO_DIR:-}" ]; then
+elif [[ -n "${VITRUM_REPO_DIR:-}" ]]; then
     REPO_DIR="$VITRUM_REPO_DIR"
-elif [ -d "$HOME/Kova/.git" ]; then
-    REPO_DIR="$HOME/Kova"
-elif [ -d "$HOME/Vitrum/.git" ]; then
-    REPO_DIR="$HOME/Vitrum"
-else
-    REPO_DIR="$HOME/Kova"
+elif [[ -f "$STATE_FILE" ]]; then
+    # shellcheck disable=SC1090
+    source "$STATE_FILE"
 fi
+if [[ -z "$REPO_DIR" || ! -d "$REPO_DIR/.git" ]]; then
+    if [[ -d "$HOME/Kova/.git" ]]; then
+        REPO_DIR="$HOME/Kova"
+    elif [[ -d "$HOME/Vitrum/.git" ]]; then
+        REPO_DIR="$HOME/Vitrum"
+    else
+        REPO_DIR="$HOME/Kova"
+    fi
+fi
+
 BACKUP_ROOT="$HOME/.cache/kova-backups"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 CHECK_ONLY=0
 DO_RESTART=0
+DRY_RUN=0
 SEND_NOTIFY=1
 
 for arg in "$@"; do
     case "$arg" in
         --check|-c)   CHECK_ONLY=1 ;;
         --restart|-r) DO_RESTART=1 ;;
+        --dry-run|-n) DRY_RUN=1 ;;
         --notify)     SEND_NOTIFY=1 ;;
         --quiet|-q)   SEND_NOTIFY=0 ;;
         --help|-h)
             cat <<'EOF'
 Usage: kova-update [options]
   --check, -c     Check if updates are available on GitHub without modifying files
+  --dry-run, -n   Preview update mode and upstream status without modifying files
   --restart, -r   Restart Quickshell cleanly (low-RAM mode) after updating
   --quiet, -q     Disable desktop notifications
   --help, -h      Show this help
 EOF
             exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            exit 1
             ;;
     esac
 done
@@ -44,14 +62,14 @@ notify() {
     local title="$1"
     local body="$2"
     echo "==> $title: $body"
-    if [[ "$SEND_NOTIFY" == "1" ]] && command -v notify-send >/dev/null 2>&1; then
+    if [[ "$SEND_NOTIFY" == "1" && "$DRY_RUN" == "0" ]] && command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Kova" "$title" "$body" || true
     fi
 }
 
 # 1. Ensure repository exists locally
 if [[ ! -d "$REPO_DIR/.git" ]]; then
-    if [[ "$CHECK_ONLY" == "1" ]]; then
+    if [[ "$CHECK_ONLY" == "1" || "$DRY_RUN" == "1" ]]; then
         notify "Kova Update" "Local repo not found at $REPO_DIR. Run 'kova-update' to clone."
         exit 0
     fi
@@ -59,7 +77,30 @@ if [[ ! -d "$REPO_DIR/.git" ]]; then
     git clone "$REPO_URL" "$REPO_DIR"
 fi
 
+REPO_DIR_CANON="$(readlink -f "$REPO_DIR")"
+
+# Detect whether ~/.config is symlinked to the repo (install.sh default) or copied
+IS_SYMLINK_INSTALL=0
+if [[ -L "$HOME/.config/quickshell" ]]; then
+    QS_REAL="$(readlink -f "$HOME/.config/quickshell" || true)"
+    if [[ "$QS_REAL" == "$REPO_DIR_CANON/config/quickshell" ]]; then
+        IS_SYMLINK_INSTALL=1
+    fi
+fi
+
 # 2. Fetch latest upstream commits
+if [[ "$DRY_RUN" == "1" ]]; then
+    BRANCH="$(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD)"
+    LOCAL_SHA="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
+    MODE_LABEL="copy"
+    [[ "$IS_SYMLINK_INSTALL" == "1" ]] && MODE_LABEL="symlink"
+    echo "[dry-run] Repo: $REPO_DIR_CANON (branch: $BRANCH @ $LOCAL_SHA)"
+    echo "[dry-run] Detected install mode: $MODE_LABEL"
+    echo "[dry-run] Would preserve state.json/todos/notes/colors/monitors BEFORE git pull --ff-only"
+    echo "[dry-run] Would deep-merge state.json, keep symlinks intact, adapt paths, and reload Hyprland"
+    exit 0
+fi
+
 git -C "$REPO_DIR" fetch --quiet origin || {
     notify "Kova Update Failed" "Could not reach GitHub ($REPO_URL)."
     exit 1
@@ -83,59 +124,28 @@ if [[ "$CHECK_ONLY" == "1" ]]; then
     exit 0
 fi
 
-# 3. Pull upstream cleanly (auto-stash if working tree is dirty)
-STASHED=0
-if [[ "$BEHIND" -gt 0 ]]; then
-    if [[ -n "$(git -C "$REPO_DIR" status --porcelain)" ]]; then
-        git -C "$REPO_DIR" stash push -u -m "kova-update-$STAMP" >/dev/null
-        STASHED=1
-    fi
-    if ! git -C "$REPO_DIR" pull --ff-only origin "$BRANCH"; then
-        notify "Kova Update Failed" "Local branch diverged from origin/$BRANCH. Resolve manually in $REPO_DIR."
-        exit 1
-    fi
-fi
-
-# 4. Snapshot backup of current user configs (keep latest 5)
-BACKUP_DIR="$BACKUP_ROOT/$STAMP"
-mkdir -p "$BACKUP_DIR" "$HOME/.config" "$HOME/.local/bin"
-for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
-    [[ -e "$HOME/.config/$dir" ]] && cp -a "$HOME/.config/$dir" "$BACKUP_DIR/$dir"
-done
-ls -1dt "$BACKUP_ROOT"/* 2>/dev/null | tail -n +6 | xargs -r rm -rf --
-
-# Preserve user-specific files before applying updated configs
+# 3. Preserve user-specific files & snapshot backup BEFORE touching git working tree!
+#    (Crucial for symlink installs where ~/.config/* lives inside $REPO_DIR/config/*.)
 TMP_PRESERVE="$(mktemp -d)"
 trap 'rm -rf "$TMP_PRESERVE"' EXIT
 
-[[ -f "$HOME/.config/quickshell/state.json" ]]  && cp -a "$HOME/.config/quickshell/state.json"  "$TMP_PRESERVE/state.json"
-[[ -f "$HOME/.config/quickshell/todos.json" ]]  && cp -a "$HOME/.config/quickshell/todos.json"  "$TMP_PRESERVE/todos.json"
-[[ -f "$HOME/.config/quickshell/notes.txt" ]]   && cp -a "$HOME/.config/quickshell/notes.txt"   "$TMP_PRESERVE/notes.txt"
-[[ -f "$HOME/.config/quickshell/colors.json" ]] && cp -a "$HOME/.config/quickshell/colors.json" "$TMP_PRESERVE/colors.json"
-[[ -f "$HOME/.config/hypr/monitors.lua" ]]      && cp -a "$HOME/.config/hypr/monitors.lua"      "$TMP_PRESERVE/monitors.lua"
-[[ -f "$HOME/.config/hypr/colors.lua" ]]        && cp -a "$HOME/.config/hypr/colors.lua"        "$TMP_PRESERVE/colors.lua"
+[[ -f "$HOME/.config/quickshell/state.json" ]]  && cp -aL "$HOME/.config/quickshell/state.json"  "$TMP_PRESERVE/state.json"
+[[ -f "$HOME/.config/quickshell/todos.json" ]]  && cp -aL "$HOME/.config/quickshell/todos.json"  "$TMP_PRESERVE/todos.json"
+[[ -f "$HOME/.config/quickshell/notes.txt" ]]   && cp -aL "$HOME/.config/quickshell/notes.txt"   "$TMP_PRESERVE/notes.txt"
+[[ -f "$HOME/.config/quickshell/colors.json" ]] && cp -aL "$HOME/.config/quickshell/colors.json" "$TMP_PRESERVE/colors.json"
+[[ -f "$HOME/.config/hypr/monitors.lua" ]]      && cp -aL "$HOME/.config/hypr/monitors.lua"      "$TMP_PRESERVE/monitors.lua"
+[[ -f "$HOME/.config/hypr/colors.lua" ]]        && cp -aL "$HOME/.config/hypr/colors.lua"        "$TMP_PRESERVE/colors.lua"
 
-# 5. Apply updated configs from repo
+BACKUP_DIR="$BACKUP_ROOT/$STAMP"
+mkdir -p "$BACKUP_DIR" "$HOME/.config" "$HOME/.local/bin"
 for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
-    if [[ -d "$REPO_DIR/config/$dir" ]]; then
-        rm -rf "$HOME/.config/$dir"
-        cp -a "$REPO_DIR/config/$dir" "$HOME/.config/$dir"
-    fi
+    [[ -e "$HOME/.config/$dir" ]] && cp -aL "$HOME/.config/$dir" "$BACKUP_DIR/$dir" 2>/dev/null || true
 done
+ls -1dt "$BACKUP_ROOT"/* 2>/dev/null | tail -n +6 | xargs -r rm -rf --
 
-[[ -f "$REPO_DIR/config/starship.toml" ]] && cp -a "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
-
-# Install updated helper scripts + preserve compatibility symlinks
-if [[ -d "$REPO_DIR/local/bin" ]]; then
-    cp -a "$REPO_DIR/local/bin/"* "$HOME/.local/bin/"
-    chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-update} 2>/dev/null || true
-    ln -sf kova-ctl "$HOME/.local/bin/vitrum-ctl"
-    ln -sf kova-update "$HOME/.local/bin/vitrum-update"
-fi
-
-# 6. Restore preserved user state (deep-merging state.json so new default keys are kept)
-if [[ -f "$TMP_PRESERVE/state.json" ]]; then
-    python3 - "$HOME/.config/quickshell/state.json" "$TMP_PRESERVE/state.json" <<'PY'
+restore_preserved_state() {
+    if [[ -f "$TMP_PRESERVE/state.json" ]]; then
+        python3 - "$HOME/.config/quickshell/state.json" "$TMP_PRESERVE/state.json" <<'PY'
 import json, sys
 repo_path, user_path = sys.argv[1:3]
 try:
@@ -147,20 +157,93 @@ with open(user_path, "r", encoding="utf-8") as f:
     user_data = json.load(f)
 merged.update(user_data)
 with open(repo_path, "w", encoding="utf-8") as f:
-    json.dump(merged, f, indent=2)
+    json.dump(merged, f, indent=4, sort_keys=True)
+    f.write("\n")
 PY
-fi
-[[ -f "$TMP_PRESERVE/todos.json" ]]  && cp -a "$TMP_PRESERVE/todos.json"  "$HOME/.config/quickshell/todos.json"
-[[ -f "$TMP_PRESERVE/notes.txt" ]]   && cp -a "$TMP_PRESERVE/notes.txt"   "$HOME/.config/quickshell/notes.txt"
-[[ -f "$TMP_PRESERVE/colors.json" ]] && cp -a "$TMP_PRESERVE/colors.json" "$HOME/.config/quickshell/colors.json"
-[[ -f "$TMP_PRESERVE/monitors.lua" ]] && cp -a "$TMP_PRESERVE/monitors.lua" "$HOME/.config/hypr/monitors.lua"
-[[ -f "$TMP_PRESERVE/colors.lua" ]]   && cp -a "$TMP_PRESERVE/colors.lua"   "$HOME/.config/hypr/colors.lua"
+    fi
+    [[ -f "$TMP_PRESERVE/todos.json" ]]  && cp -a "$TMP_PRESERVE/todos.json"  "$HOME/.config/quickshell/todos.json"
+    [[ -f "$TMP_PRESERVE/notes.txt" ]]   && cp -a "$TMP_PRESERVE/notes.txt"   "$HOME/.config/quickshell/notes.txt"
+    [[ -f "$TMP_PRESERVE/colors.json" ]] && cp -a "$TMP_PRESERVE/colors.json" "$HOME/.config/quickshell/colors.json"
+    [[ -f "$TMP_PRESERVE/monitors.lua" ]] && cp -a "$TMP_PRESERVE/monitors.lua" "$HOME/.config/hypr/monitors.lua"
+    [[ -f "$TMP_PRESERVE/colors.lua" ]]   && cp -a "$TMP_PRESERVE/colors.lua"   "$HOME/.config/hypr/colors.lua"
+}
 
-# 7. Adapt absolute paths for current user
-sed -i "s|/home/kalugz|$HOME|g" \
-    "$HOME/.config/matugen/config.toml" \
-    "$HOME/.config/btop/btop.conf" \
-    "$HOME/.config/qt6ct/qt6ct.conf" 2>/dev/null || true
+# 4. Pull upstream cleanly (auto-stash if working tree is dirty)
+STASHED=0
+if [[ "$BEHIND" -gt 0 ]]; then
+    if [[ -n "$(git -C "$REPO_DIR" status --porcelain)" ]]; then
+        git -C "$REPO_DIR" stash push -u -m "kova-update-$STAMP" >/dev/null
+        STASHED=1
+    fi
+    if ! git -C "$REPO_DIR" pull --ff-only origin "$BRANCH"; then
+        [[ "$STASHED" == "1" ]] && git -C "$REPO_DIR" stash pop --quiet 2>/dev/null || true
+        restore_preserved_state
+        notify "Kova Update Failed" "Local branch diverged from origin/$BRANCH. Resolve manually in $REPO_DIR."
+        exit 1
+    fi
+fi
+
+# 5. Apply updated configs & helper scripts cleanly (respecting symlink vs copy installs)
+chmod +x "$REPO_DIR/local/bin/"* 2>/dev/null || true
+
+if [[ "$IS_SYMLINK_INSTALL" == "1" ]]; then
+    # Symlinks already point into $REPO_DIR/config/* — keep them intact and link any new binaries
+    if [[ -d "$REPO_DIR/local/bin" ]]; then
+        for src in "$REPO_DIR/local/bin/"*; do
+            [[ -e "$src" || -L "$src" ]] || continue
+            name="$(basename "$src")"
+            dst="$HOME/.local/bin/$name"
+            if [[ -L "$dst" && "$(readlink -f "$dst" || true)" == "$(readlink -f "$src" || true)" ]]; then
+                continue
+            fi
+            ln -sfn "$src" "$dst"
+        done
+    fi
+else
+    for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
+        if [[ -d "$REPO_DIR/config/$dir" ]]; then
+            src_real="$(readlink -f "$REPO_DIR/config/$dir")"
+            dst_real="$(readlink -f "$HOME/.config/$dir" 2>/dev/null || true)"
+            if [[ "$src_real" != "$dst_real" ]]; then
+                rm -rf "$HOME/.config/$dir"
+                cp -a "$REPO_DIR/config/$dir" "$HOME/.config/$dir"
+            fi
+        fi
+    done
+
+    if [[ -f "$REPO_DIR/config/starship.toml" ]]; then
+        if [[ "$(readlink -f "$REPO_DIR/config/starship.toml")" != "$(readlink -f "$HOME/.config/starship.toml" 2>/dev/null || true)" ]]; then
+            cp -a "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
+        fi
+    fi
+
+    if [[ -d "$REPO_DIR/local/bin" ]]; then
+        for src in "$REPO_DIR/local/bin/"*; do
+            [[ -e "$src" || -L "$src" ]] || continue
+            name="$(basename "$src")"
+            dst="$HOME/.local/bin/$name"
+            if [[ "$(readlink -f "$src" 2>/dev/null || true)" != "$(readlink -f "$dst" 2>/dev/null || true)" ]]; then
+                cp -a "$src" "$dst"
+            fi
+        done
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-update} 2>/dev/null || true
+    fi
+fi
+
+# 6. Restore preserved user state (deep-merging state.json so new keys are picked up)
+restore_preserved_state
+
+# 7. Adapt absolute paths for non-author usernames
+if [[ "$HOME" != "/home/kalugz" ]]; then
+    for pf in \
+        "$HOME/.config/matugen/config.toml" \
+        "$HOME/.config/btop/btop.conf" \
+        "$HOME/.config/qt6ct/qt6ct.conf"; do
+        if [[ -f "$pf" ]] && grep -q "/home/kalugz" "$pf"; then
+            sed -i "s|/home/kalugz|$HOME|g" "$pf"
+        fi
+    done
+fi
 
 # 8. Reload Hyprland (and optionally clean-restart Quickshell)
 if command -v hyprctl >/dev/null 2>&1; then
@@ -175,9 +258,9 @@ fi
 
 NEW_SHA="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
 EXTRA=""
-[[ "$STASHED" == "1" ]] && EXTRA=" (local changes stashed)"
+[[ "$STASHED" == "1" ]] && EXTRA=" (previous local edits stashed)"
 if [[ "$BEHIND" -gt 0 ]]; then
     notify "Kova Updated ($NEW_SHA)" "Applied $BEHIND new commit(s). State & monitors preserved.$EXTRA"
 else
-    notify "Kova Synced ($NEW_SHA)" "Already on latest commit — live configs refreshed safely."
+    notify "Kova Synced ($NEW_SHA)" "Already on latest commit — configs up to date."
 fi

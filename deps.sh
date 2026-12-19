@@ -8,6 +8,7 @@ set -euo pipefail
 DRY_RUN=false
 CHECK_ONLY=false
 DEVICE_TYPE="auto"
+GPU_MODE="auto"
 
 C_BLUE='\033[1;34m'
 C_GREEN='\033[1;32m'
@@ -27,22 +28,37 @@ Usage: $(basename "$0") [OPTIONS]
 Install and verify system dependencies for Kova (Hyprland Lua + Quickshell + Matugen v4).
 
 Options:
-  --check-only   Only verify installed binaries, DSP modules, and fonts (no installs)
+  --check-only   Only verify installed binaries, GPU drivers, DSP modules, and fonts
   --dry-run      Print commands without executing them
   --desktop      Desktop PC profile (skip laptop brightness/power-profile packages)
   --laptop       Laptop profile (include brightnessctl and power-profiles-daemon)
+  --gpu <mode>   GPU driver setup: auto (default), nvidia, amd, intel, none
+  --skip-gpu     Skip automatic GPU driver detection and installation
   -h, --help     Show this help message
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dry-run)     DRY_RUN=true; shift ;;
-        --check-only)  CHECK_ONLY=true; shift ;;
+        --dry-run)      DRY_RUN=true; shift ;;
+        --check-only)   CHECK_ONLY=true; shift ;;
         --desktop|--pc) DEVICE_TYPE="desktop"; shift ;;
-        --laptop)      DEVICE_TYPE="laptop"; shift ;;
-        -h|--help)     usage; exit 0 ;;
-        *)             err "Unknown option: $1"; usage; exit 1 ;;
+        --laptop)       DEVICE_TYPE="laptop"; shift ;;
+        --skip-gpu)     GPU_MODE="none"; shift ;;
+        --gpu)
+            if [[ $# -lt 2 ]]; then
+                err "--gpu requires an argument: auto, nvidia, amd, intel, or none"
+                exit 1
+            fi
+            GPU_MODE="${2,,}"
+            case "$GPU_MODE" in
+                auto|nvidia|amd|intel|none) ;;
+                *) err "Invalid --gpu mode: $2 (expected auto|nvidia|amd|intel|none)"; exit 1 ;;
+            esac
+            shift 2
+            ;;
+        -h|--help)      usage; exit 0 ;;
+        *)              err "Unknown option: $1"; usage; exit 1 ;;
     esac
 done
 
@@ -117,6 +133,198 @@ detect_aur_helper() {
         fi
     done
     echo ""
+}
+
+detect_gpus() {
+    if [[ "$GPU_MODE" != "auto" ]]; then
+        [[ "$GPU_MODE" == "none" ]] && echo "" || echo "$GPU_MODE"
+        return
+    fi
+
+    local vendors=""
+    local found=()
+
+    if compgen -G "/sys/class/drm/card*/device/vendor" >/dev/null 2>&1; then
+        vendors="$(cat /sys/class/drm/card*/device/vendor 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+    fi
+
+    if [[ -n "$vendors" ]]; then
+        grep -q "0x10de" <<< "$vendors" && found+=("nvidia")
+        grep -q "0x1002" <<< "$vendors" && found+=("amd")
+        grep -q "0x8086" <<< "$vendors" && found+=("intel")
+    elif command -v lspci >/dev/null 2>&1; then
+        local pci_vga
+        pci_vga="$(lspci -nn 2>/dev/null | grep -iE 'vga|3d|display' || true)"
+        grep -qi "nvidia" <<< "$pci_vga" && found+=("nvidia")
+        grep -qiE "amd|ati|radeon" <<< "$pci_vga" && found+=("amd")
+        grep -qi "intel" <<< "$pci_vga" && found+=("intel")
+    fi
+
+    echo "${found[*]}"
+}
+
+detect_arch_kernel_headers() {
+    local kver
+    kver="$(uname -r 2>/dev/null || true)"
+    case "$kver" in
+        *cachyos-lts*) echo "linux-cachyos-lts-headers" ;;
+        *cachyos*)     echo "linux-cachyos-headers" ;;
+        *zen*)         echo "linux-zen-headers" ;;
+        *lts*)         echo "linux-lts-headers" ;;
+        *hardened*)    echo "linux-hardened-headers" ;;
+        *)             echo "linux-headers" ;;
+    esac
+}
+
+detect_nvidia_arch_module() {
+    if command -v lspci >/dev/null 2>&1; then
+        local nv_line
+        nv_line="$(lspci 2>/dev/null | grep -iE 'vga|3d' | grep -i 'nvidia' | head -n1 || true)"
+        # Pre-Turing (Maxwell/Pascal: GTX 7xx/9xx/10xx, MX1xx-4xx, Quadro M/P) requires proprietary dkms
+        if grep -qiE 'GTX (7|9|10)[0-9]{2}|GT (7|10)[0-9]{2}|MX[1-4][0-9]{2}|Quadro [MP]' <<< "$nv_line"; then
+            echo "nvidia-dkms"
+            return
+        fi
+    fi
+    # Turing+ (GTX 16xx / RTX 20xx/30xx/40xx/50xx) uses Arch's default open kernel module
+    echo "nvidia-open-dkms"
+}
+
+install_gpu_drivers() {
+    local family="$1"
+    local priv
+    priv="$(detect_priv_esc)"
+    local gpus
+    gpus="$(detect_gpus)"
+
+    if [[ -z "$gpus" ]]; then
+        [[ "$GPU_MODE" == "none" ]] && info "Skipping GPU driver setup (--skip-gpu)." || warn "Could not detect GPU vendor; skipping automatic GPU driver setup."
+        return 0
+    fi
+
+    info "Detected GPU vendor(s): $gpus"
+
+    local gpu
+    for gpu in $gpus; do
+        case "$gpu" in
+            nvidia)
+                local nv_loaded=false
+                if [[ -d /sys/module/nvidia ]] || command -v nvidia-smi >/dev/null 2>&1; then
+                    nv_loaded=true
+                fi
+
+                case "$family" in
+                    arch)
+                        local hdr_pkg nv_mod
+                        hdr_pkg="$(detect_arch_kernel_headers)"
+                        nv_mod="$(detect_nvidia_arch_module)"
+                        local nv_wayland_pkgs=(nvidia-utils egl-wayland libva-nvidia-driver vulkan-icd-loader)
+                        local nv_full_pkgs=("$hdr_pkg" "$nv_mod" "${nv_wayland_pkgs[@]}")
+
+                        if $nv_loaded; then
+                            ok "NVIDIA kernel driver already active; ensuring Wayland/VA-API packages..."
+                            run ${priv:+$priv} pacman -S --needed --noconfirm "${nv_wayland_pkgs[@]}" || \
+                                warn "Could not install some NVIDIA Wayland helper packages."
+                        else
+                            warn "NVIDIA GPU detected without an active proprietary/open driver."
+                            local do_nv=false
+                            if $DRY_RUN; then
+                                do_nv=true
+                            elif [[ -t 0 ]]; then
+                                read -r -p "Install NVIDIA Wayland driver stack (${nv_full_pkgs[*]})? [y/N]: " ans
+                                [[ "${ans,,}" == "y" || "${ans,,}" == "yes" ]] && do_nv=true
+                            else
+                                warn "Non-interactive shell: skipping automatic NVIDIA kernel driver install."
+                                warn "Install manually: ${priv:-sudo} pacman -S --needed ${nv_full_pkgs[*]}"
+                            fi
+
+                            if $do_nv; then
+                                info "Installing NVIDIA Wayland driver stack via pacman..."
+                                run ${priv:+$priv} pacman -S --needed --noconfirm "${nv_full_pkgs[@]}" || \
+                                    warn "NVIDIA driver installation reported errors; verify with 'nvidia-smi' after reboot."
+                                info "NVIDIA tip: ensure 'nvidia_drm.modeset=1' is enabled in your bootloader and reboot before starting Hyprland."
+                            fi
+                        fi
+                        ;;
+                    fedora)
+                        if $nv_loaded; then
+                            ok "NVIDIA driver already active."
+                        else
+                            warn "NVIDIA GPU detected on Fedora. Enable RPM Fusion Nonfree and install: akmod-nvidia xorg-x11-drv-nvidia-cuda libva-nvidia-driver"
+                        fi
+                        ;;
+                    debian)
+                        if $nv_loaded; then
+                            ok "NVIDIA driver already active."
+                        else
+                            warn "NVIDIA GPU detected on Debian/Ubuntu. Install your distro's NVIDIA driver (e.g., 'sudo ubuntu-drivers install' or 'nvidia-driver' + 'nvidia-vaapi-driver')."
+                        fi
+                        ;;
+                    opensuse)
+                        if $nv_loaded; then
+                            ok "NVIDIA driver already active."
+                        else
+                            warn "NVIDIA GPU detected on openSUSE. Add the NVIDIA repository and install 'nvidia-open-driver-G06-signed-kmp-default' + 'nvidia-gl-G06'."
+                        fi
+                        ;;
+                    nixos)
+                        warn "NVIDIA GPU detected on NixOS: enable 'hardware.nvidia.modesetting.enable = true;' and 'services.xserver.videoDrivers = [ \"nvidia\" ];'."
+                        ;;
+                    *)
+                        warn "NVIDIA GPU detected: install your distribution's NVIDIA driver + egl-wayland + libva-nvidia-driver and enable nvidia_drm.modeset=1."
+                        ;;
+                esac
+                ;;
+
+            amd)
+                case "$family" in
+                    arch)
+                        info "Ensuring AMD Mesa/Vulkan/VA-API packages..."
+                        run ${priv:+$priv} pacman -S --needed --noconfirm mesa vulkan-radeon libva-mesa-driver || true
+                        ;;
+                    fedora)
+                        run ${priv:+$priv} dnf install -y --skip-unavailable mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers || true
+                        ;;
+                    debian)
+                        run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers mesa-va-drivers || true
+                        ;;
+                    opensuse)
+                        run ${priv:+$priv} zypper --non-interactive install --no-recommends Mesa-dri libvulkan_radeon Mesa-libva || true
+                        ;;
+                    void)
+                        run ${priv:+$priv} xbps-install -Sy mesa-dri vulkan-loader mesa-vulkan-radeon mesa-vaapi || true
+                        ;;
+                    *)
+                        info "AMD GPU detected (uses built-in kernel amdgpu + Mesa/Vulkan)."
+                        ;;
+                esac
+                ;;
+
+            intel)
+                case "$family" in
+                    arch)
+                        info "Ensuring Intel Mesa/Vulkan/VA-API packages..."
+                        run ${priv:+$priv} pacman -S --needed --noconfirm mesa vulkan-intel intel-media-driver || true
+                        ;;
+                    fedora)
+                        run ${priv:+$priv} dnf install -y --skip-unavailable mesa-dri-drivers mesa-vulkan-drivers intel-media-driver || true
+                        ;;
+                    debian)
+                        run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers intel-media-driver || true
+                        ;;
+                    opensuse)
+                        run ${priv:+$priv} zypper --non-interactive install --no-recommends Mesa-dri libvulkan_intel intel-media-driver || true
+                        ;;
+                    void)
+                        run ${priv:+$priv} xbps-install -Sy mesa-dri vulkan-loader mesa-vulkan-intel intel-media-driver || true
+                        ;;
+                    *)
+                        info "Intel GPU detected (uses built-in kernel i915/xe + Mesa/Vulkan)."
+                        ;;
+                esac
+                ;;
+        esac
+    done
 }
 
 install_nerd_font_fallback() {
@@ -457,7 +665,31 @@ verify_runtime() {
         check_optional_bin "Power profiles"    "laptop Power Saver / Balanced / Performance" powerprofilesctl
     fi
 
-    # 7. Fonts check (Inter + JetBrainsMono Nerd Font; avoid SIGPIPE under pipefail!)
+    # 7. GPU & driver status
+    local detected_gpus
+    detected_gpus="$(detect_gpus)"
+    if [[ -n "$detected_gpus" ]]; then
+        local g
+        for g in $detected_gpus; do
+            case "$g" in
+                nvidia)
+                    if [[ -d /sys/module/nvidia ]] || command -v nvidia-smi >/dev/null 2>&1; then
+                        ok "GPU detected: NVIDIA (driver active)"
+                    else
+                        warn "GPU detected: NVIDIA (nvidia driver not active - run ./deps.sh --gpu nvidia)"
+                    fi
+                    ;;
+                amd)
+                    ok "GPU detected: AMD (amdgpu / Mesa)"
+                    ;;
+                intel)
+                    ok "GPU detected: Intel (i915/xe / Mesa)"
+                    ;;
+            esac
+        done
+    fi
+
+    # 8. Fonts check (Inter + JetBrainsMono Nerd Font; avoid SIGPIPE under pipefail!)
     if command -v fc-list >/dev/null 2>&1; then
         local font_families
         font_families="$(fc-list : family 2>/dev/null || true)"
@@ -488,6 +720,7 @@ main() {
         local family
         family="$(detect_distro_family)"
         install_deps "$family"
+        install_gpu_drivers "$family"
     fi
 
     verify_runtime
