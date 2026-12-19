@@ -111,23 +111,37 @@ elif [[ "$COLOR_PRESET" == "matugen" && ( -z "$OUTPUT" || "$OUTPUT" == "$PRIMARY
     SHOULD_MATUGEN=1
 fi
 
-# 2. Generate system-wide Material You palette (Matugen v4)
+# 2. Generate system-wide Material You palette (Matugen v4), respecting per-app theme toggles
 if [[ "$SHOULD_MATUGEN" == "1" ]]; then
+    QS_THEME="$HOME/.local/bin/qs-theme"
     if command -v matugen >/dev/null 2>&1; then
-        matugen image "$WALLPAPER" \
-            --mode "$MODE" \
-            --type "$SCHEME" \
-            --source-color-index 0
+        TMP_MATUGEN="/tmp/kova-matugen-${UID:-1000}.toml"
+        if [[ -x "$QS_THEME" ]] && "$QS_THEME" write-matugen-config "$TMP_MATUGEN" 2>/dev/null; then
+            matugen -c "$TMP_MATUGEN" image "$WALLPAPER" \
+                --mode "$MODE" \
+                --type "$SCHEME" \
+                --source-color-index 0
+            rm -f "$TMP_MATUGEN"
+        else
+            matugen image "$WALLPAPER" \
+                --mode "$MODE" \
+                --type "$SCHEME" \
+                --source-color-index 0
+        fi
     else
         echo "Warning: matugen is not installed. Install with: sudo pacman -S matugen" >&2
     fi
 
-    # 3. Sync Dark/Light mode for GTK/portals and live-reload Neovim
-    if command -v gsettings >/dev/null 2>&1; then
+    # 3. Sync app hooks (GTK/Firefox) and Dark/Light mode only for enabled targets
+    [[ -x "$QS_THEME" ]] && "$QS_THEME" sync-apps || true
+    GTK_THEMED="$(python3 -c "import json; d=json.load(open('$STATE_FILE')); raw=d.get('themeAppsJson','{}'); m=json.loads(raw) if isinstance(raw,str) and raw.strip() else {}; print('1' if m.get('gtk', True) else '0')" 2>/dev/null || echo 1)"
+    NVIM_THEMED="$(python3 -c "import json; d=json.load(open('$STATE_FILE')); raw=d.get('themeAppsJson','{}'); m=json.loads(raw) if isinstance(raw,str) and raw.strip() else {}; print('1' if m.get('nvim', True) else '0')" 2>/dev/null || echo 1)"
+
+    if [[ "$GTK_THEMED" == "1" ]] && command -v gsettings >/dev/null 2>&1; then
         gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
         gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
     fi
-    pkill -SIGUSR1 nvim 2>/dev/null || true
+    [[ "$NVIM_THEMED" == "1" ]] && (pkill -SIGUSR1 nvim 2>/dev/null || true)
 fi
 
 # 4. Persist current state to state.json (keeps CLI invocations & per-monitor map in sync)

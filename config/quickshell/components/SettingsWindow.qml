@@ -128,7 +128,7 @@ PanelWindow {
 
     readonly property var navItems: [
         { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains popup attached floating motion instant snappy smooth rounding gaps game mode wheel loupe" },
-        { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow" },
+        { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached height workspace launcher dock apps pin control center actions lyrics clock" },
         { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
         { idx: 4, grp: "hw",     icon: "󰕾", label: I18n.t("setTabAudio"),   kw: "audio volume speaker microphone mixer app streams pipewire" },
@@ -148,6 +148,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
         { tab: 1, sub: -1, icon: "󰈊", label: I18n.t("setCustomAccent") + " & " + I18n.t("setAccentVibrancy"), subLbl: I18n.t("setTabTheme"), kw: "custom accent color hex picker swatch vibrancy saturation" },
         { tab: 1, sub: -1, icon: "󰏘", label: I18n.t("setCardPresets"), subLbl: I18n.t("setTabTheme"), kw: "theme color preset matugen catppuccin tokyo nord gruvbox dracula dark light" },
+        { tab: 1, sub: -1, icon: "󰀻", label: I18n.t("setCardAppTheming"), subLbl: I18n.t("setTabTheme"), kw: "app theming matugen firefox spicetify spotify kitty neovim nvim gtk qt6 hyprland btop cava toggle enable disable detect" },
         { tab: 1, sub: -1, icon: "󰸉", label: I18n.t("setCardWallpaper"), subLbl: I18n.t("setTabTheme"), kw: "wallpaper slideshow carousel wallhaven schedule day night" },
         { tab: 2, sub: 0,  icon: "󰘔", label: I18n.t("setCardBarSlots"), subLbl: I18n.t("setTabBar"), kw: "bar module order slot left center right reorder sculpted pills floating attached" },
         { tab: 2, sub: 1,  icon: "󱂬", label: I18n.t("subTabDock"), subLbl: I18n.t("setTabBar"), kw: "dock autohide icon size pin apps monitors" },
@@ -193,9 +194,31 @@ PanelWindow {
         }
     }
 
+    property var detectedThemeApps: ({ firefox: true, spicetify: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
+
+    function refreshDetectedApps() {
+        detectAppsProc.running = false;
+        detectAppsProc.running = true;
+    }
+
+    Process {
+        id: detectAppsProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const obj = JSON.parse(data.trim());
+                    if (obj && typeof obj === "object") win.detectedThemeApps = obj;
+                } catch (e) {}
+            }
+        }
+    }
+
     Component.onCompleted: {
         Qt.callLater(() => { entered = true; });
-        if (ShellState.settingsTab === 6) refreshDisplays();
+        if (ShellState.settingsTab === 1) refreshDetectedApps();
+        else if (ShellState.settingsTab === 6) refreshDisplays();
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
             NetworkService.refreshBt();
@@ -207,7 +230,8 @@ PanelWindow {
         function onSettingsTabChanged() {
             tabRevealAnim.restart();
             settingsFlick.contentY = 0;
-            if (ShellState.settingsTab === 6) win.refreshDisplays();
+            if (ShellState.settingsTab === 1) win.refreshDetectedApps();
+            else if (ShellState.settingsTab === 6) win.refreshDisplays();
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
                 NetworkService.refreshBt();
@@ -1280,10 +1304,11 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: Theme.gapMd
 
-                                // Card 1: Custom Accent Override + Accent Vibrancy
+                                // Card 1: Matugen v4 & Color Themes (Dark/Light + Presets + Scheme + Live Swatches)
                                 SettingsCard {
-                                    title: I18n.t("setCardAccent")
-                                    icon: "󰈊"
+                                    title: I18n.t("setCardPresets")
+                                    icon: "󰏘"
+                                    accentColor: Theme.tertiary
 
                                     SegmentedControl {
                                         model: [
@@ -1297,168 +1322,6 @@ PanelWindow {
                                             }
                                         }
                                     }
-
-                                    Text { text: I18n.t("setCustomAccent"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
-
-                                    // Swatch Row: Auto + 10 curated accent hues
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 7
-
-                                        Rectangle {
-                                            implicitWidth: autoAccTxt.implicitWidth + 18
-                                            implicitHeight: 30
-                                            radius: Theme.rSm
-                                            color: !Theme.hasCustomAccent ? Theme.primary : Theme.tonalMid
-                                            Text {
-                                                id: autoAccTxt
-                                                anchors.centerIn: parent
-                                                text: I18n.t("setAccentAuto")
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: !Theme.hasCustomAccent ? Theme.fgPrimary : Theme.fgSurface
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    ShellState.setSetting("customAccent", "");
-                                                    win.hexDraft = "";
-                                                }
-                                            }
-                                        }
-
-                                        Repeater {
-                                            model: ["#6ea8fe", "#9b8afb", "#6ee7b7", "#b9e64c", "#fbbf24", "#fb7185", "#f472b6", "#2dd4bf", "#94a3b8", "#e4e4e7"]
-
-                                            Rectangle {
-                                                id: swBtn
-                                                required property string modelData
-                                                readonly property bool isSel: String(ShellState.customAccent || "").toLowerCase() === modelData.toLowerCase()
-                                                Layout.fillWidth: true
-                                                implicitHeight: 30
-                                                radius: isSel ? 15 : Theme.rSm
-                                                color: modelData
-                                                scale: isSel ? 1.06 : 1.0
-                                                Behavior on radius { NumberAnimation { duration: ShellState.animMs(130) } }
-                                                Behavior on scale { NumberAnimation { duration: ShellState.animMs(130) } }
-
-                                                Text {
-                                                    visible: swBtn.isSel
-                                                    anchors.centerIn: parent
-                                                    text: "󰄬"
-                                                    font.family: Theme.fontIcon
-                                                    font.pixelSize: 13
-                                                    color: Theme.contrastInk(Qt.color(swBtn.modelData))
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        ShellState.setSetting("customAccent", swBtn.modelData);
-                                                        win.hexDraft = swBtn.modelData;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Custom HEX Input + Apply
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: 34
-                                            radius: Theme.rSm
-                                            color: Theme.tonalMid
-                                            border.width: hexInput.activeFocus ? 1 : 0
-                                            border.color: Theme.primary
-
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 10
-                                                spacing: 8
-
-                                                Rectangle {
-                                                    width: 14
-                                                    height: 14
-                                                    radius: 4
-                                                    color: /^#[0-9a-fA-F]{6}$/.test(hexInput.text.trim()) ? hexInput.text.trim() : Theme.primary
-                                                }
-
-                                                TextInput {
-                                                    id: hexInput
-                                                    Layout.fillWidth: true
-                                                    text: win.hexDraft
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 12
-                                                    color: Theme.fgSurface
-                                                    clip: true
-                                                    selectByMouse: true
-                                                    onTextChanged: win.hexDraft = text
-                                                    Keys.onReturnPressed: {
-                                                        const clean = text.trim();
-                                                        if (/^#[0-9a-fA-F]{6}$/.test(clean)) ShellState.setSetting("customAccent", clean);
-                                                        else if (clean.length === 0) ShellState.setSetting("customAccent", "");
-                                                    }
-
-                                                    Text {
-                                                        anchors.verticalCenter: parent.verticalCenter
-                                                        text: "#RRGGBB (empty = Matugen / theme accent)"
-                                                        font: parent.font
-                                                        color: Theme.fgSurfaceVariant
-                                                        opacity: 0.62
-                                                        visible: parent.text.length === 0
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            implicitWidth: 82
-                                            implicitHeight: 34
-                                            radius: Theme.rSm
-                                            color: /^#[0-9a-fA-F]{6}$/.test(win.hexDraft.trim()) ? Theme.primary : Theme.tonalMid
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "Apply"
-                                                font.family: Theme.fontUi
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                                color: /^#[0-9a-fA-F]{6}$/.test(win.hexDraft.trim()) ? Theme.fgPrimary : Theme.fgSurfaceVariant
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    const clean = win.hexDraft.trim();
-                                                    if (/^#[0-9a-fA-F]{6}$/.test(clean)) ShellState.setSetting("customAccent", clean);
-                                                    else if (clean.length === 0) ShellState.setSetting("customAccent", "");
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    SettingSlider {
-                                        Layout.fillWidth: true
-                                        icon: "󰃠"
-                                        label: I18n.t("setAccentVibrancy")
-                                        from: 0.65; to: 1.35; step: 0.05; isPercent: true
-                                        value: ShellState.accentVibrancy
-                                        onChangedValue: v => ShellState.setSetting("accentVibrancy", v)
-                                    }
-                                }
-
-                                // Card 2: Theme Presets & Matugen v4 Palette
-                                SettingsCard {
-                                    title: I18n.t("setCardPresets")
-                                    icon: "󰏘"
-                                    accentColor: Theme.tertiary
 
                                     GridLayout {
                                         Layout.fillWidth: true
@@ -1610,6 +1473,236 @@ PanelWindow {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Card 2: Per-App Theming Toggles (choose which apps Matugen & themes recolor)
+                                SettingsCard {
+                                    title: I18n.t("setCardAppTheming")
+                                    icon: "󰀻"
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("setAppThemingSub")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.fgSurfaceVariant
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: Theme.gapSm
+                                        columnSpacing: Theme.gapSm
+
+                                        Repeater {
+                                            model: {
+                                                const det = win.detectedThemeApps || {};
+                                                const all = [
+                                                    { id: "spicetify", icon: "󰓇", title: "Spicetify (Spotify)", sub: I18n.t("setAppSpicetifySub") },
+                                                    { id: "firefox",   icon: "󰈹", title: "Firefox",             sub: I18n.t("setAppFirefoxSub") },
+                                                    { id: "kitty",     icon: "󰆍", title: "Kitty",               sub: I18n.t("setAppKittySub") },
+                                                    { id: "gtk",       icon: "󰉋", title: "GTK 3 & 4",           sub: I18n.t("setAppGtkSub") },
+                                                    { id: "qt6",       icon: "󰍹", title: "Qt6 (qt6ct)",         sub: I18n.t("setAppQtSub") },
+                                                    { id: "nvim",      icon: "󰕷", title: "Neovim",              sub: I18n.t("setAppNvimSub") },
+                                                    { id: "hyprland",  icon: "󰘔", title: "Hyprland & Lock",     sub: I18n.t("setAppHyprSub") },
+                                                    { id: "btop",      icon: "󰻠", title: "btop",                sub: I18n.t("setAppBtopSub") },
+                                                    { id: "cava",      icon: "󰝚", title: "Cava",                sub: I18n.t("setAppCavaSub") }
+                                                ];
+                                                // Show detected/installed apps first, uninstalled ones last
+                                                all.sort((a, b) => ((det[b.id] ? 1 : 0) - (det[a.id] ? 1 : 0)));
+                                                return all;
+                                            }
+
+                                            VitrumToggle {
+                                                id: appThemeTgl
+                                                required property var modelData
+                                                readonly property bool installed: !!(win.detectedThemeApps && win.detectedThemeApps[modelData.id])
+                                                compact: true
+                                                opacity: installed ? 1.0 : 0.55
+                                                icon: modelData.icon
+                                                title: modelData.title
+                                                subtitle: (installed ? ("● " + I18n.t("setAppDetected")) : I18n.t("setAppNotInstalled")) + " · " + modelData.sub
+                                                checked: ShellState.isAppThemed(modelData.id) && installed
+                                                onToggled: if (installed) ShellState.setAppThemed(modelData.id, !ShellState.isAppThemed(modelData.id))
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 36
+                                        radius: Theme.rMd
+                                        color: reapplyM.containsMouse ? Theme.tonalHover : Theme.tonalMid
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            Text { text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                                            Text { text: I18n.t("setReapplyTheme"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                        }
+                                        MouseArea { id: reapplyM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.reapplyActiveTheme() }
+                                    }
+                                }
+
+                                // Card 3: Custom Accent Override + Accent Vibrancy
+                                SettingsCard {
+                                    title: I18n.t("setCardAccent")
+                                    icon: "󰈊"
+
+                                    Text { text: I18n.t("setCustomAccent"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+                                    // Swatch Row: Auto + 10 curated accent hues
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 7
+
+                                        Rectangle {
+                                            implicitWidth: autoAccTxt.implicitWidth + 18
+                                            implicitHeight: 30
+                                            radius: Theme.rSm
+                                            color: !Theme.hasCustomAccent ? Theme.primary : Theme.tonalMid
+                                            Text {
+                                                id: autoAccTxt
+                                                anchors.centerIn: parent
+                                                text: I18n.t("setAccentAuto")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                color: !Theme.hasCustomAccent ? Theme.fgPrimary : Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    ShellState.setSetting("customAccent", "");
+                                                    win.hexDraft = "";
+                                                }
+                                            }
+                                        }
+
+                                        Repeater {
+                                            model: ["#6ea8fe", "#9b8afb", "#6ee7b7", "#b9e64c", "#fbbf24", "#fb7185", "#f472b6", "#2dd4bf", "#94a3b8", "#e4e4e7"]
+
+                                            Rectangle {
+                                                id: swBtn
+                                                required property string modelData
+                                                readonly property bool isSel: String(ShellState.customAccent || "").toLowerCase() === modelData.toLowerCase()
+                                                Layout.fillWidth: true
+                                                implicitHeight: 30
+                                                radius: isSel ? 15 : Theme.rSm
+                                                color: modelData
+                                                scale: isSel ? 1.06 : 1.0
+                                                Behavior on radius { NumberAnimation { duration: ShellState.animMs(130) } }
+                                                Behavior on scale { NumberAnimation { duration: ShellState.animMs(130) } }
+
+                                                Text {
+                                                    visible: swBtn.isSel
+                                                    anchors.centerIn: parent
+                                                    text: "󰄬"
+                                                    font.family: Theme.fontIcon
+                                                    font.pixelSize: 13
+                                                    color: Theme.contrastInk(Qt.color(swBtn.modelData))
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        ShellState.setSetting("customAccent", swBtn.modelData);
+                                                        win.hexDraft = swBtn.modelData;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Custom HEX Input + Apply
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 34
+                                            radius: Theme.rSm
+                                            color: Theme.tonalMid
+                                            border.width: hexInput.activeFocus ? 1 : 0
+                                            border.color: Theme.primary
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 10
+                                                spacing: 8
+
+                                                Rectangle {
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 4
+                                                    color: /^#[0-9a-fA-F]{6}$/.test(hexInput.text.trim()) ? hexInput.text.trim() : Theme.primary
+                                                }
+
+                                                TextInput {
+                                                    id: hexInput
+                                                    Layout.fillWidth: true
+                                                    text: win.hexDraft
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 12
+                                                    color: Theme.fgSurface
+                                                    clip: true
+                                                    selectByMouse: true
+                                                    onTextChanged: win.hexDraft = text
+                                                    Keys.onReturnPressed: {
+                                                        const clean = text.trim();
+                                                        if (/^#[0-9a-fA-F]{6}$/.test(clean)) ShellState.setSetting("customAccent", clean);
+                                                        else if (clean.length === 0) ShellState.setSetting("customAccent", "");
+                                                    }
+
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: "#RRGGBB (empty = Matugen / theme accent)"
+                                                        font: parent.font
+                                                        color: Theme.fgSurfaceVariant
+                                                        opacity: 0.62
+                                                        visible: parent.text.length === 0
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: 82
+                                            implicitHeight: 34
+                                            radius: Theme.rSm
+                                            color: /^#[0-9a-fA-F]{6}$/.test(win.hexDraft.trim()) ? Theme.primary : Theme.tonalMid
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: I18n.t("btnApply")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                color: /^#[0-9a-fA-F]{6}$/.test(win.hexDraft.trim()) ? Theme.fgPrimary : Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const clean = win.hexDraft.trim();
+                                                    if (/^#[0-9a-fA-F]{6}$/.test(clean)) ShellState.setSetting("customAccent", clean);
+                                                    else if (clean.length === 0) ShellState.setSetting("customAccent", "");
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SettingSlider {
+                                        Layout.fillWidth: true
+                                        icon: "󰃠"
+                                        label: I18n.t("setAccentVibrancy")
+                                        from: 0.65; to: 1.35; step: 0.05; isPercent: true
+                                        value: ShellState.accentVibrancy
+                                        onChangedValue: v => ShellState.setSetting("accentVibrancy", v)
                                     }
                                 }
 

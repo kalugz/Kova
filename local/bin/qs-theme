@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Vitrum built-in color theme engine (renders all Matugen templates without overwriting user setup)."""
+"""Kova color theme engine (renders Matugen & built-in presets with per-app toggles)."""
 
+import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -12,6 +14,165 @@ HOME = os.path.expanduser("~")
 CONFIG_TOML = os.path.join(HOME, ".config/matugen/config.toml")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
 RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
+
+DEFAULT_THEME_APPS = {
+    "hyprland": True,
+    "kitty": True,
+    "nvim": True,
+    "gtk": True,
+    "qt6": True,
+    "firefox": True,
+    "spicetify": True,
+    "btop": True,
+    "cava": True,
+}
+
+# Maps Matugen [templates.<name>] keys to user-facing app toggles (None = always themed)
+TEMPLATE_APP_MAP = {
+    "hyprland": "hyprland",
+    "hyprlock": "hyprland",
+    "quickshell": None,
+    "kitty": "kitty",
+    "nvim": "nvim",
+    "gtk3": "gtk",
+    "gtk4": "gtk",
+    "firefox": "firefox",
+    "spicetify": "spicetify",
+    "cava": "cava",
+    "btop": "btop",
+    "qt6ct": "qt6",
+}
+
+SPICETIFY_USER_CSS = """/* Kova v4 — Material 3 Expressive Spotify Theme (Matugen-synced + Clean Home) */
+:root {
+    --kova-radius-lg: 16px;
+    --kova-radius-md: 12px;
+    --kova-radius-pill: 9999px;
+    --kova-ease: cubic-bezier(0.2, 0.9, 0.2, 1);
+    --spice-font-family: "Inter", "JetBrainsMono Nerd Font", sans-serif;
+}
+
+body, .Root__top-container {
+    font-family: var(--spice-font-family) !important;
+    background-color: var(--spice-sidebar) !important;
+}
+
+/* 1. Hide Spotify promo banners, billboards, upsells & home-screen clutter */
+button[title="Upgrade to Premium"],
+button[aria-label="Upgrade to Premium"],
+a[href*="/download"],
+a[href*="/premium"],
+.main-topBar-UpgradeButton,
+.main-leaderboardComponent-container,
+.desktoproutes-homepage-takeover-ad-hptoComponent-parentContainer,
+.view-homeShortcutsGrid-shortcut[data-testid="promo-card"],
+section[aria-label*="Sponsored"],
+section[aria-label*="Merch"],
+div[data-testid="hpto-parent-container"],
+div[data-testid="ad-slot-container"],
+div[data-testid="billboard"],
+.SponsorBanner,
+.UpgradeButton {
+    display: none !important;
+}
+
+/* 2. Material 3 Expressive Surface Hierarchy & Rounded Architecture */
+.Root__main-view,
+.Root__nav-bar,
+.Root__right-sidebar,
+.main-yourLibraryX-entryPoints,
+.main-yourLibraryX-libraryContainer {
+    border-radius: var(--kova-radius-lg) !important;
+    background-color: var(--spice-main) !important;
+}
+
+.Root__nav-bar,
+.main-yourLibraryX-entryPoints,
+.main-yourLibraryX-libraryContainer {
+    background-color: var(--spice-sidebar) !important;
+}
+
+/* Subtle Material You tinted hero gradient instead of clashing stock colors */
+.main-home-homeHeader,
+.main-entityHeader-backgroundColor,
+.main-actionBarBackground-background {
+    background-image: linear-gradient(
+        180deg,
+        rgba(var(--spice-rgb-accent), 0.20) 0%,
+        rgba(var(--spice-rgb-main), 0.0) 100%
+    ) !important;
+}
+
+/* 3. Elevated Tonal Cards & Album Art */
+.main-card-card,
+.view-homeShortcutsGrid-shortcut {
+    background-color: var(--spice-card) !important;
+    border-radius: var(--kova-radius-lg) !important;
+    transition: background-color 160ms var(--kova-ease), transform 160ms var(--kova-ease) !important;
+}
+
+.main-card-card:hover,
+.view-homeShortcutsGrid-shortcut:hover {
+    background-color: var(--spice-highlight) !important;
+    transform: translateY(-2px);
+}
+
+.main-cardImage-imageWrapper,
+.main-cardImage-image,
+.main-image-image,
+.main-trackList-rowImage {
+    border-radius: var(--kova-radius-md) !important;
+}
+
+/* 4. Pill Search, Filter Chips & Active Nav */
+form[role="search"] input,
+.x-searchInput-searchInputInput,
+button[role="checkbox"],
+.ChipInnerComponent-sm-selected,
+.ChipInnerComponent-sm {
+    border-radius: var(--kova-radius-pill) !important;
+}
+
+/* 5. Floating Now-Playing Bar & Expressive Play Button */
+.Root__now-playing-bar {
+    margin: 4px 8px 8px 8px !important;
+    border-radius: var(--kova-radius-lg) !important;
+    background-color: var(--spice-player) !important;
+    padding: 4px 12px !important;
+}
+
+.main-playButton-PlayButton button,
+.player-controls__buttons button[data-testid="control-button-playpause"] {
+    transition: transform 140ms var(--kova-ease) !important;
+}
+
+.main-playButton-PlayButton button:hover,
+.player-controls__buttons button[data-testid="control-button-playpause"]:hover {
+    transform: scale(1.07);
+}
+
+/* Accent progress bar */
+.x-progressBar-fillColor {
+    background-color: var(--spice-accent) !important;
+    border-radius: var(--kova-radius-pill) !important;
+}
+
+/* Active track row highlight */
+.main-trackList-trackListRow:hover {
+    background-color: rgba(var(--spice-rgb-accent), 0.09) !important;
+    border-radius: var(--kova-radius-md) !important;
+}
+
+.main-trackList-active .main-trackList-rowTitle {
+    color: var(--spice-accent) !important;
+}
+
+/* Sleek thin scrollbars */
+.os-scrollbar-handle {
+    background: rgba(var(--spice-rgb-accent), 0.35) !important;
+    border-radius: var(--kova-radius-pill) !important;
+}
+"""
 
 # Curated Material-3-mapped palettes (every Matugen template token covered)
 THEMES = {
@@ -324,6 +485,202 @@ THEMES = {
 }
 
 
+def get_theme_apps() -> dict[str, bool]:
+    apps = dict(DEFAULT_THEME_APPS)
+    if not os.path.exists(STATE_FILE):
+        return apps
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        raw = data.get("themeAppsJson", "")
+        parsed = json.loads(raw) if isinstance(raw, str) and raw.strip() else (raw if isinstance(raw, dict) else {})
+        if isinstance(parsed, dict):
+            for k in DEFAULT_THEME_APPS:
+                if k in parsed:
+                    apps[k] = bool(parsed[k])
+    except Exception:
+        pass
+    return apps
+
+
+def is_template_enabled(tpl_name: str, apps: dict[str, bool]) -> bool:
+    app_key = TEMPLATE_APP_MAP.get(tpl_name)
+    if app_key is None:
+        return True
+    return bool(apps.get(app_key, True))
+
+
+def _update_marked_line(file_path: str, line: str, marker: str, enable: bool) -> None:
+    existing = []
+    if os.path.exists(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                existing = f.read().splitlines()
+        except Exception:
+            existing = []
+    filtered = [l for l in existing if marker not in l]
+    if enable:
+        filtered.append(line)
+    elif not os.path.exists(file_path):
+        return
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    with open(file_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(filtered) + ("\n" if filtered else ""))
+
+
+def _find_spicetify() -> str | None:
+    p = shutil.which("spicetify")
+    if p:
+        return p
+    for cand in (
+        os.path.join(HOME, ".local/bin/spicetify"),
+        os.path.join(HOME, ".spicetify/spicetify"),
+    ):
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def _find_spotify_dir() -> str | None:
+    for cand in (
+        os.path.join(HOME, ".local/share/spotify-launcher/install/usr/share/spotify"),
+        "/opt/spotify",
+        "/usr/share/spotify",
+    ):
+        if os.path.isdir(cand):
+            return cand
+    return None
+
+
+def detect_installed_apps() -> dict[str, bool]:
+    has_ff = bool(
+        shutil.which("firefox")
+        or shutil.which("firefox-developer-edition")
+        or os.path.isdir(os.path.join(HOME, ".mozilla/firefox"))
+        or os.path.isdir(os.path.join(HOME, ".config/mozilla/firefox"))
+    )
+    return {
+        "firefox": has_ff,
+        "spicetify": _find_spicetify() is not None,
+        "kitty": shutil.which("kitty") is not None,
+        "gtk": bool(shutil.which("gsettings") or os.path.isdir(os.path.join(HOME, ".config/gtk-3.0"))),
+        "qt6": shutil.which("qt6ct") is not None,
+        "nvim": shutil.which("nvim") is not None,
+        "hyprland": bool(shutil.which("Hyprland") or shutil.which("hyprland")),
+        "btop": shutil.which("btop") is not None,
+        "cava": shutil.which("cava") is not None,
+    }
+
+
+def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
+    if apps is None:
+        apps = get_theme_apps()
+
+    # 1. GTK 3 & GTK 4 (@import 'colors.css';)
+    gtk_enabled = bool(apps.get("gtk", True))
+    for gtk_dir in (".config/gtk-3.0", ".config/gtk-4.0"):
+        css_path = os.path.join(HOME, gtk_dir, "gtk.css")
+        if os.path.exists(os.path.dirname(css_path)):
+            try:
+                lines = open(css_path, "r", encoding="utf-8").read().splitlines() if os.path.exists(css_path) else []
+                clean = [l for l in lines if "colors.css" not in l]
+                if gtk_enabled:
+                    clean.insert(0, "@import 'colors.css';")
+                with open(css_path, "w", encoding="utf-8") as f:
+                    f.write("\n".join(clean) + ("\n" if clean else ""))
+            except Exception:
+                pass
+
+    # 2. Firefox userChrome.css + user.js (idempotent kova-managed marker)
+    ff_enabled = bool(apps.get("firefox", True))
+    ff_css = os.path.join(HOME, ".config/matugen/generated/firefox-colors.css")
+    import_line = f'@import url("file://{ff_css}"); /* kova-managed */'
+    pref_line = 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // kova-managed'
+
+    profile_dirs = set()
+    for base in (".mozilla/firefox", ".config/mozilla/firefox"):
+        for prefs in glob.glob(os.path.join(HOME, base, "*", "prefs.js")):
+            profile_dirs.add(os.path.dirname(prefs))
+
+    for pdir in sorted(profile_dirs):
+        try:
+            _update_marked_line(os.path.join(pdir, "chrome", "userChrome.css"), import_line, "kova-managed", ff_enabled)
+            if ff_enabled:
+                _update_marked_line(os.path.join(pdir, "user.js"), pref_line, "kova-managed", True)
+        except Exception:
+            pass
+
+    # 3. Spicetify (Spotify dynamic Material 3 Kova theme)
+    sp_bin = _find_spicetify()
+    if sp_bin:
+        sp_enabled = bool(apps.get("spicetify", True))
+        theme_dir = os.path.join(HOME, ".config/spicetify/Themes/Kova")
+        color_ini = os.path.join(theme_dir, "color.ini")
+        user_css = os.path.join(theme_dir, "user.css")
+        try:
+            os.makedirs(theme_dir, exist_ok=True)
+            with open(user_css, "w", encoding="utf-8") as f:
+                f.write(SPICETIFY_USER_CSS)
+            if sp_enabled and os.path.exists(color_ini):
+                sp_dir = _find_spotify_dir()
+                if sp_dir:
+                    subprocess.run([sp_bin, "-q", "config", "spotify_path", sp_dir], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                prefs_p = os.path.join(HOME, ".config/spotify/prefs")
+                if os.path.exists(prefs_p):
+                    subprocess.run([sp_bin, "-q", "config", "prefs_path", prefs_p], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(
+                    [sp_bin, "-q", "config", "current_theme", "Kova", "color_scheme", "Kova", "inject_css", "1", "replace_colors", "1", "overwrite_assets", "0"],
+                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+                r = subprocess.run([sp_bin, "-q", "refresh"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if r.returncode != 0:
+                    subprocess.run([sp_bin, "-q", "apply"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            elif not sp_enabled:
+                subprocess.run([sp_bin, "-q", "restore"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+    return 0
+
+
+def write_matugen_config(out_path: str) -> int:
+    if not os.path.exists(CONFIG_TOML):
+        print(f"Matugen config not found: {CONFIG_TOML}", file=sys.stderr)
+        return 1
+    apps = get_theme_apps()
+    with open(CONFIG_TOML, "rb") as f:
+        cfg = tomllib.load(f)
+
+    out_lines = ["[config]"]
+    for k, v in cfg.get("config", {}).items():
+        if isinstance(v, bool):
+            out_lines.append(f"{k} = {'true' if v else 'false'}")
+        elif isinstance(v, (int, float)):
+            out_lines.append(f"{k} = {v}")
+        else:
+            out_lines.append(f"{k} = {json.dumps(str(v))}")
+    out_lines.append("")
+
+    for name, spec in cfg.get("templates", {}).items():
+        if not is_template_enabled(name, apps):
+            continue
+        out_lines.append(f"[templates.{name}]")
+        for k, v in spec.items():
+            if isinstance(v, bool):
+                out_lines.append(f"{k} = {'true' if v else 'false'}")
+            elif isinstance(v, (int, float)):
+                out_lines.append(f"{k} = {v}")
+            else:
+                val = str(v).replace("/home/kalugz", HOME)
+                out_lines.append(f"{k} = {json.dumps(val)}")
+        out_lines.append("")
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out_lines))
+    return 0
+
+
 def update_state(preset: str, mode: str | None = None) -> None:
     if not os.path.exists(STATE_FILE):
         return
@@ -375,12 +732,15 @@ def apply_preset(preset_id: str) -> int:
     with open(CONFIG_TOML, "rb") as f:
         cfg = tomllib.load(f)
 
+    apps = get_theme_apps()
     templates = cfg.get("templates", {})
     post_hooks: list[str] = []
 
-    for _name, spec in templates.items():
-        in_path = os.path.expanduser(spec.get("input_path", ""))
-        out_path = os.path.expanduser(spec.get("output_path", ""))
+    for name, spec in templates.items():
+        if not is_template_enabled(name, apps):
+            continue
+        in_path = os.path.expanduser(spec.get("input_path", "").replace("/home/kalugz", HOME))
+        out_path = os.path.expanduser(spec.get("output_path", "").replace("/home/kalugz", HOME))
         if not in_path or not out_path or not os.path.exists(in_path):
             continue
         with open(in_path, "r", encoding="utf-8") as f:
@@ -394,15 +754,18 @@ def apply_preset(preset_id: str) -> int:
 
     # Persist preset + mode
     update_state(preset_id, mode)
+    sync_app_hooks(apps)
 
-    # Sync GTK / portal color scheme
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"prefer-{mode}"], check=False)
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", f"adw-gtk3-{mode}"], check=False)
+    # Sync GTK / portal color scheme only when GTK theming is enabled
+    if apps.get("gtk", True):
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"prefer-{mode}"], check=False)
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", f"adw-gtk3-{mode}"], check=False)
 
-    # Trigger live reloads across Hyprland, Kitty, Neovim, Cava, btop
+    # Trigger live reloads across enabled apps
     for hook in post_hooks:
         subprocess.run(["bash", "-lc", hook], check=False)
-    subprocess.run(["pkill", "-SIGUSR1", "nvim"], check=False)
+    if apps.get("nvim", True):
+        subprocess.run(["pkill", "-SIGUSR1", "nvim"], check=False)
 
     return 0
 
@@ -432,14 +795,30 @@ def list_presets() -> int:
 
 def main() -> int:
     if len(sys.argv) < 2:
-        print("Usage: qs-theme list | apply <preset_id>", file=sys.stderr)
+        print("Usage: qs-theme list | apply <preset_id> | sync-apps [--reapply] | write-matugen-config <path>", file=sys.stderr)
         return 1
     cmd = sys.argv[1]
     if cmd == "list":
         return list_presets()
+    if cmd == "detect-apps":
+        print(json.dumps(detect_installed_apps()))
+        return 0
     if cmd == "apply" and len(sys.argv) >= 3:
         return apply_preset(sys.argv[2])
-    print("Usage: qs-theme list | apply <preset_id>", file=sys.stderr)
+    if cmd == "write-matugen-config" and len(sys.argv) >= 3:
+        return write_matugen_config(sys.argv[2])
+    if cmd == "sync-apps":
+        rc = sync_app_hooks()
+        if "--reapply" in sys.argv[2:]:
+            preset = "matugen"
+            if os.path.exists(STATE_FILE):
+                try:
+                    preset = json.load(open(STATE_FILE, "r", encoding="utf-8")).get("colorPreset", "matugen")
+                except Exception:
+                    preset = "matugen"
+            return apply_preset(preset)
+        return rc
+    print("Usage: qs-theme list | apply <preset_id> | sync-apps [--reapply] | write-matugen-config <path>", file=sys.stderr)
     return 1
 
 

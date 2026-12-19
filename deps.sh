@@ -791,6 +791,7 @@ verify_runtime() {
     check_optional_bin "Terminal"          "default Kova terminal" kitty
     check_optional_bin "File manager"      "default GUI file manager (SUPER + E)" nemo nautilus dolphin thunar
     check_optional_bin "Music player"      "Spotify client (optional)" spotify spotify-launcher
+    check_optional_bin "Spicetify"         "dynamic Spotify Material You theming (optional)" spicetify
     check_optional_bin "Shell prompt"      "Zsh + Starship pill prompt" starship
 
     if [[ "$DEVICE_TYPE" == "laptop" ]]; then

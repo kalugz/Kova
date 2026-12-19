@@ -236,6 +236,41 @@ QtObject {
     property alias mode: stateAdapter.mode
     property alias scheme: stateAdapter.scheme
     property alias colorPreset: stateAdapter.colorPreset
+    property alias themeAppsJson: stateAdapter.themeAppsJson
+
+    readonly property var themeApps: {
+        const defaults = { hyprland: true, kitty: true, nvim: true, gtk: true, qt6: true, firefox: true, spicetify: true, btop: true, cava: true };
+        if (!themeAppsJson || themeAppsJson.trim().length === 0) return defaults;
+        try {
+            const parsed = JSON.parse(themeAppsJson);
+            if (parsed && typeof parsed === "object") {
+                const out = Object.assign({}, defaults);
+                for (const k in defaults) {
+                    if (parsed[k] !== undefined) out[k] = !!parsed[k];
+                }
+                return out;
+            }
+        } catch (e) {}
+        return defaults;
+    }
+
+    function isAppThemed(appId) {
+        return themeApps[appId] !== false;
+    }
+
+    function setAppThemed(appId, enabled) {
+        const next = Object.assign({}, themeApps);
+        next[appId] = !!enabled;
+        themeAppsJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+        const args = [Quickshell.env("HOME") + "/.local/bin/qs-theme", "sync-apps"];
+        if (enabled) args.push("--reapply");
+        Quickshell.execDetached(args);
+    }
+
+    function reapplyActiveTheme() {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-theme", "sync-apps", "--reapply"]);
+    }
     property alias currentWallpaper: stateAdapter.wallpaper
     property alias liquidGlass: stateAdapter.liquidGlass
     property alias glassMode: stateAdapter.glassMode // "frosted" | "solid"
@@ -1917,6 +1952,7 @@ QtObject {
             property string mode: "dark"
             property string scheme: "scheme-tonal-spot"
             property string colorPreset: "matugen"
+            property string themeAppsJson: "{\"hyprland\":true,\"kitty\":true,\"nvim\":true,\"gtk\":true,\"qt6\":true,\"firefox\":true,\"spicetify\":true,\"btop\":true,\"cava\":true}"
             property string wallpaper: "/usr/share/hypr/wall0.png"
             property bool liquidGlass: false
             property string glassMode: "frosted"
