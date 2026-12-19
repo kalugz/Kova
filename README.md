@@ -26,7 +26,7 @@
 Kova is a ground-up v4 redesign built around **Material 3 Expressive** tonal layering, **seamless 4-edge bar docking** and deep live customization. It runs on native Hyprland Kawase blur (**Frosted**) or **Solid Matte** (`0%` idle GPU, `~224 MB PSS` on dual high-refresh monitors).
 
 > [!NOTE]
-> **Coming from Vitrum?** Vitrum was renamed to Kova and fully redesigned. `vitrum-ctl` and `vitrum-update` still work as compatibility aliases. If you cloned the old repo, point it at the new URL:
+> **Coming from Vitrum?** Vitrum was renamed to Kova and fully redesigned. After updating, the old `vitrum-ctl` and `vitrum-update` commands no longer work; use `kova-ctl` and `kova-update` instead. If you cloned the old repo, point it at the new URL:
 > `git remote set-url origin https://github.com/kalugz/Kova.git`
 
 ---
@@ -108,6 +108,7 @@ Kova is a ground-up v4 redesign built around **Material 3 Expressive** tonal lay
 ```bash
 git clone https://github.com/kalugz/Kova.git ~/Kova
 cd ~/Kova
+./install.sh --dry-run   # optional: preview without modifying files
 ./install.sh
 ```
 
@@ -188,11 +189,11 @@ Then deploy configs with `./install.sh --skip-deps`.
 
 ## CLI & Updates
 
-- **`kova-ctl`** (`vitrum-ctl` symlinked for compatibility):
+- **`kova-ctl`**:
   - `kova-ctl surface <frosted|solid|toggle>`: toggle Frosted Blur ↔ Solid Matte
   - `kova-ctl bar <crown|attached|floating|pills>` and `kova-ctl pos <top|bottom|left|right>`: live bar geometry
   - `kova-ctl theme <preset|list>`, `kova-ctl mode <dark|light|toggle>`, `kova-ctl gamemode`, `kova-ctl restart`
-- **Safe updates:** run `kova-update` (or `vitrum-update`) to pull updates while preserving `state.json`, `todos.json`, `notes.txt`, active colors and `monitors.lua`.
+- **Safe updates:** run `kova-update` to pull updates while preserving `state.json`, `todos.json`, `notes.txt`, active colors and `monitors.lua`.
 
 ---
 
