@@ -256,6 +256,9 @@ QtObject {
     property alias nightLight: stateAdapter.nightLight
     property alias nightLightTemp: stateAdapter.nightLightTemp
     property alias lang: stateAdapter.lang
+    property alias kbLayout: stateAdapter.kbLayout
+    property alias kbVariant: stateAdapter.kbVariant
+    property alias kbOptions: stateAdapter.kbOptions
 
     property alias refraction: stateAdapter.refraction
     property alias bulb: stateAdapter.bulb
@@ -580,13 +583,92 @@ QtObject {
     property alias slideshowMinutes: stateAdapter.slideshowMinutes
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
-    readonly property var defaultDockApps: [
-        { id: "kitty",        name: "Kitty",    match: "kitty",        icon: "kitty",                       fallback: "󰆍", cmd: ["kitty"],                customCmd: false },
-        { id: "firefox",      name: "Firefox",  match: "firefox",      icon: "firefox",                     fallback: "󰈹", cmd: ["firefox"],              customCmd: false },
-        { id: "nvim-term",    name: "Neovim",   match: "nvim",         icon: "nvim",                        fallback: "󰕷", cmd: ["kitty", "-e", "nvim"],  customCmd: true  },
-        { id: "btop-term",    name: "btop",     match: "btop",         icon: "utilities-system-monitor",    fallback: "󰻠", cmd: ["kitty", "-e", "btop"],  customCmd: true  },
-        { id: "nwg-displays", name: "Displays", match: "nwg-displays", icon: "preferences-desktop-display", fallback: "󰍹", cmd: ["nwg-displays"],         customCmd: false }
-    ]
+    function _findInstalledApp(candidates, fallbackEntry) {
+        for (let i = 0; i < candidates.length; i++) {
+            const c = candidates[i];
+            const de = DesktopEntries.byId(c.id);
+            if (de) {
+                const rawCmd = (de.command && de.command.length > 0) ? [...de.command] : c.cmd;
+                const execCmd = de.runInTerminal ? ["kitty", "-e"].concat(rawCmd) : rawCmd;
+                return {
+                    id: de.id || c.id,
+                    name: de.name || c.name,
+                    match: String(de.startupClass || c.match || c.id).toLowerCase().replace(/\.desktop$/, ""),
+                    icon: de.icon || c.icon,
+                    fallback: c.fallback,
+                    cmd: execCmd,
+                    customCmd: false
+                };
+            }
+        }
+        return fallbackEntry || null;
+    }
+
+    readonly property var defaultDockApps: {
+        // Trigger reactive re-evaluation when DesktopEntries populates
+        const _apps = DesktopEntries.applications ? DesktopEntries.applications.values : [];
+        const _count = _apps ? _apps.length : 0;
+        const list = [];
+
+        // 1. Web Browser
+        const browser = _findInstalledApp([
+            { id: "firefox",         name: "Firefox",  match: "firefox",   icon: "firefox",       fallback: "󰈹", cmd: ["firefox"] },
+            { id: "zen",             name: "Zen",      match: "zen",       icon: "zen-browser",   fallback: "󰖟", cmd: ["zen-browser"] },
+            { id: "zen-browser",     name: "Zen",      match: "zen",       icon: "zen-browser",   fallback: "󰖟", cmd: ["zen-browser"] },
+            { id: "brave-browser",   name: "Brave",    match: "brave",     icon: "brave-desktop", fallback: "󰖟", cmd: ["brave"] },
+            { id: "chromium",        name: "Chromium", match: "chromium",  icon: "chromium",      fallback: "󰊯", cmd: ["chromium"] },
+            { id: "google-chrome",   name: "Chrome",   match: "chrome",    icon: "google-chrome", fallback: "󰊯", cmd: ["google-chrome-stable"] },
+            { id: "librewolf",       name: "LibreWolf",match: "librewolf", icon: "librewolf",     fallback: "󰈹", cmd: ["librewolf"] }
+        ], { id: "firefox", name: "Firefox", match: "firefox", icon: "firefox", fallback: "󰈹", cmd: ["firefox"], customCmd: false });
+        if (browser) list.push(browser);
+
+        // 2. File Manager
+        const files = _findInstalledApp([
+            { id: "org.gnome.Nautilus", name: "Files",   match: "nautilus", icon: "org.gnome.Nautilus", fallback: "󰉋", cmd: ["nautilus"] },
+            { id: "org.kde.dolphin",    name: "Dolphin", match: "dolphin",  icon: "system-file-manager", fallback: "󰉋", cmd: ["dolphin"] },
+            { id: "thunar",             name: "Files",   match: "thunar",   icon: "thunar",              fallback: "󰉋", cmd: ["thunar"] },
+            { id: "nemo",               name: "Files",   match: "nemo",     icon: "nemo",                fallback: "󰉋", cmd: ["nemo"] },
+            { id: "pcmanfm",            name: "Files",   match: "pcmanfm",  icon: "system-file-manager", fallback: "󰉋", cmd: ["pcmanfm"] },
+            { id: "pcmanfm-qt",         name: "Files",   match: "pcmanfm",  icon: "system-file-manager", fallback: "󰉋", cmd: ["pcmanfm-qt"] }
+        ], null);
+        if (files) list.push(files);
+
+        // 3. Terminal
+        const term = _findInstalledApp([
+            { id: "kitty",                 name: "Terminal", match: "kitty",     icon: "kitty",     fallback: "󰆍", cmd: ["kitty"] },
+            { id: "com.mitchellh.ghostty", name: "Ghostty",  match: "ghostty",   icon: "ghostty",   fallback: "󰆍", cmd: ["ghostty"] },
+            { id: "Alacritty",             name: "Terminal", match: "alacritty", icon: "Alacritty", fallback: "󰆍", cmd: ["alacritty"] },
+            { id: "foot",                  name: "Terminal", match: "foot",      icon: "foot",      fallback: "󰆍", cmd: ["foot"] }
+        ], { id: "kitty", name: "Terminal", match: "kitty", icon: "kitty", fallback: "󰆍", cmd: ["kitty"], customCmd: false });
+        if (term) list.push(term);
+
+        // 4. Editor / IDE (only if installed, else Neovim fallback)
+        const editor = _findInstalledApp([
+            { id: "code",                  name: "VS Code",  match: "code",        icon: "visual-studio-code", fallback: "󰨞", cmd: ["code"] },
+            { id: "codium",                name: "VSCodium", match: "codium",      icon: "vscodium",           fallback: "󰨞", cmd: ["codium"] },
+            { id: "dev.zed.Zed",           name: "Zed",      match: "zed",         icon: "zed",                fallback: "󰨞", cmd: ["zeditor"] },
+            { id: "org.gnome.TextEditor",  name: "Notes",    match: "text-editor", icon: "org.gnome.TextEditor", fallback: "󰷈", cmd: ["gnome-text-editor"] },
+            { id: "org.kde.kate",          name: "Kate",     match: "kate",        icon: "kate",               fallback: "󰷈", cmd: ["kate"] }
+        ], { id: "nvim-term", name: "Neovim", match: "nvim", icon: "nvim", fallback: "󰕷", cmd: ["kitty", "-e", "nvim"], customCmd: true });
+        if (editor) list.push(editor);
+
+        // 5. Music (optional: only pin if installed)
+        const music = _findInstalledApp([
+            { id: "spotify",          name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify"] },
+            { id: "spotify-launcher", name: "Spotify", match: "spotify", icon: "spotify", fallback: "󰓇", cmd: ["spotify-launcher"] }
+        ], null);
+        if (music) list.push(music);
+
+        // 6. Chat (optional: only pin if installed)
+        const chat = _findInstalledApp([
+            { id: "discord",         name: "Discord", match: "discord", icon: "discord", fallback: "󰙯", cmd: ["discord"] },
+            { id: "vesktop",         name: "Vesktop", match: "vesktop", icon: "vesktop", fallback: "󰙯", cmd: ["vesktop"] },
+            { id: "equibop",         name: "Equibop", match: "equibop", icon: "equibop", fallback: "󰙯", cmd: ["equibop"] }
+        ], null);
+        if (chat) list.push(chat);
+
+        return _count >= 0 ? list : list;
+    }
 
     readonly property var dockApps: {
         if (!dockAppsJson || dockAppsJson.trim().length === 0) return defaultDockApps;
@@ -1537,12 +1619,50 @@ QtObject {
         ]);
     }
 
-    function toggleLang() {
-        lang = (lang === "pl") ? "en" : "pl";
+    function setLang(code) {
+        const supported = ["en", "pl", "fr", "de", "es"];
+        const target = supported.indexOf(String(code || "en").toLowerCase()) >= 0
+            ? String(code).toLowerCase()
+            : "en";
+        if (lang === target) return;
+        lang = target;
         stateFile.writeAdapter();
-        const title = (lang === "pl") ? "Język zmieniony na Polski 🇵🇱" : "Language switched to English 🇬🇧";
-        const body = (lang === "pl") ? "Przełącznik języka aktywowany!" : "Language switcher activated!";
-        Quickshell.execDetached(["notify-send", "-a", "Kova", title, body]);
+    }
+
+    function toggleLang() {
+        const order = ["en", "pl", "fr", "de", "es"];
+        const idx = order.indexOf(lang);
+        const next = order[(idx + 1) % order.length];
+        setLang(next);
+        const labels = {
+            en: "Language: English",
+            pl: "Język: Polski",
+            fr: "Langue : Français",
+            de: "Sprache: Deutsch",
+            es: "Idioma: Español"
+        };
+        Quickshell.execDetached(["notify-send", "-a", "Kova", labels[next] || "Language Updated", "Kova UI language applied."]);
+    }
+
+    function setKeyboardLayout(layout, variant, options) {
+        const cleanLayout = String(layout || "us").trim().replace(/[^a-zA-Z0-9,_-]/g, "");
+        if (!cleanLayout) return;
+        const cleanVariant = (variant !== undefined && variant !== null)
+            ? String(variant).trim().replace(/[^a-zA-Z0-9,_-]/g, "")
+            : kbVariant;
+        const cleanOptions = (options !== undefined && options !== null)
+            ? String(options).trim().replace(/[^a-zA-Z0-9,:_-]/g, "")
+            : kbOptions;
+
+        kbLayout = cleanLayout;
+        kbVariant = cleanVariant;
+        kbOptions = cleanOptions;
+        stateFile.writeAdapter();
+
+        const batch = "keyword input:kb_layout " + cleanLayout
+            + " ; keyword input:kb_variant " + cleanVariant
+            + " ; keyword input:kb_options " + cleanOptions;
+        Quickshell.execDetached(["hyprctl", "--batch", batch]);
     }
 
     function setAnimSpeed(speed) {
@@ -1816,6 +1936,9 @@ QtObject {
             property bool nightLight: false
             property int nightLightTemp: 4200
             property string lang: "en"
+            property string kbLayout: "us"
+            property string kbVariant: ""
+            property string kbOptions: ""
 
             property int refraction: 14
             property int bulb: 22

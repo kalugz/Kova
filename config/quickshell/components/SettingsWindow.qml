@@ -135,7 +135,7 @@ PanelWindow {
         { idx: 5, grp: "hw",     icon: "󰺢", label: I18n.t("setTabEq"),      kw: "equalizer eq 10-band bass treble vocal rock gaming json import export auto profile device" },
         { idx: 6, grp: "hw",     icon: "󰍹", label: I18n.t("setTabDisplay"), kw: "display monitor screen hz refresh rate scale vrr night light warmth temperature ddcutil brightness nwg-displays" },
         { idx: 7, grp: "hw",     icon: "󰖩", label: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network ssid bluetooth bt pair connect battery" },
-        { idx: 8, grp: "sys",    icon: "󰖐", label: I18n.t("setTabWeather"), kw: "weather city location latitude longitude language english polski region" },
+        { idx: 8, grp: "sys",    icon: "󰖐", label: I18n.t("setTabWeather"), kw: "weather city location latitude longitude language english polski french german spanish keyboard layout azerty qwertz xkb region" },
         { idx: 9, grp: "sys",    icon: ShellState.distroIcon, label: I18n.t("setTabSystem"), kw: "system about keybinds cheat sheet reload hyprland sync update kova restart shell doctor device desktop laptop welcome" }
     ]
 
@@ -158,7 +158,7 @@ PanelWindow {
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("dispMonitorsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor display hz refresh rate scale vrr position monitors.lua ddcutil brightness" },
         { tab: 6, sub: -1, icon: "󰈈", label: I18n.t("nightLight"), subLbl: I18n.t("setTabDisplay"), kw: "night light warmth temperature blue filter hyprsunset" },
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
-        { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski" },
+        { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
         { tab: 9, sub: -1, icon: "󰚰", label: I18n.t("setUpdateVitrum") + " / Doctor", subLbl: I18n.t("setTabSystem"), kw: "system update restart reload sync doctor about keybinds device laptop desktop welcome" }
     ]
 
@@ -2961,12 +2961,12 @@ PanelWindow {
                                         columnSpacing: 6
                                         Repeater {
                                             model: [
-                                                { city: "Gorzów Wlkp.", lat: 52.7325, lon: 15.2369 },
-                                                { city: "Warsaw",       lat: 52.2297, lon: 21.0122 },
-                                                { city: "Berlin",       lat: 52.5200, lon: 13.4050 },
-                                                { city: "London",       lat: 51.5074, lon: -0.1278 },
-                                                { city: "New York",     lat: 40.7128, lon: -74.0060 },
-                                                { city: "Tokyo",        lat: 35.6762, lon: 139.6503 }
+                                                { city: "London",   lat: 51.5074, lon: -0.1278 },
+                                                { city: "Paris",    lat: 48.8566, lon:  2.3522 },
+                                                { city: "Berlin",   lat: 52.5200, lon: 13.4050 },
+                                                { city: "Warsaw",   lat: 52.2297, lon: 21.0122 },
+                                                { city: "New York", lat: 40.7128, lon: -74.0060 },
+                                                { city: "Tokyo",    lat: 35.6762, lon: 139.6503 }
                                             ]
                                             Rectangle {
                                                 id: cityPill
@@ -3028,11 +3028,103 @@ PanelWindow {
 
                                     SegmentedControl {
                                         model: [
-                                            { id: "en", label: "English (Default)" },
-                                            { id: "pl", label: "Polski" }
+                                            { id: "en", label: "English" },
+                                            { id: "pl", label: "Polski" },
+                                            { id: "fr", label: "Français" },
+                                            { id: "de", label: "Deutsch" },
+                                            { id: "es", label: "Español" }
                                         ]
                                         currentValue: ShellState.lang
-                                        onSelected: id => { if (ShellState.lang !== id) ShellState.toggleLang(); }
+                                        onSelected: id => ShellState.setLang(id)
+                                    }
+                                }
+
+                                SettingsCard {
+                                    title: I18n.t("setCardKeyboard")
+                                    icon: "󰌌"
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: I18n.t("welcomeKbSub")
+                                        font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 6
+                                        rowSpacing: 6
+                                        columnSpacing: 6
+                                        Repeater {
+                                            model: [
+                                                { id: "us", lbl: "US" },
+                                                { id: "gb", lbl: "UK (GB)" },
+                                                { id: "fr", lbl: "FR (AZERTY)" },
+                                                { id: "de", lbl: "DE (QWERTZ)" },
+                                                { id: "es", lbl: "ES" },
+                                                { id: "pl", lbl: "PL" },
+                                                { id: "it", lbl: "IT" },
+                                                { id: "pt", lbl: "PT" },
+                                                { id: "br", lbl: "BR" },
+                                                { id: "se", lbl: "SE" },
+                                                { id: "ru", lbl: "RU" },
+                                                { id: "ua", lbl: "UA" }
+                                            ]
+                                            Rectangle {
+                                                id: setKbChip
+                                                required property var modelData
+                                                readonly property bool act: (ShellState.kbLayout || "us").toLowerCase() === modelData.id
+                                                Layout.fillWidth: true; implicitHeight: 34; radius: Theme.rSm
+                                                color: act ? Theme.primaryContainer : Theme.tonalMid
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: setKbChip.modelData.lbl
+                                                    font.family: Theme.fontUi; font.pixelSize: 11
+                                                    font.weight: setKbChip.act ? Font.Bold : Font.Medium
+                                                    color: setKbChip.act ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                }
+                                                MouseArea {
+                                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        ShellState.setKeyboardLayout(setKbChip.modelData.id, "", ShellState.kbOptions);
+                                                        setKbField.text = setKbChip.modelData.id;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Rectangle {
+                                            Layout.fillWidth: true; implicitHeight: 34; radius: Theme.rSm; color: Theme.tonalMid
+                                            TextInput {
+                                                id: setKbField
+                                                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                text: ShellState.kbLayout || "us"
+                                                font.family: Theme.fontMono; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                                                onAccepted: ShellState.setKeyboardLayout(text, "", ShellState.kbOptions)
+                                            }
+                                        }
+                                        Rectangle {
+                                            implicitWidth: 96; implicitHeight: 34; radius: Theme.rSm; color: Theme.primary
+                                            Text { anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setKeyboardLayout(setKbField.text, "", ShellState.kbOptions) }
+                                        }
+                                    }
+
+                                    Text { text: I18n.t("welcomeKbSwitch"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+
+                                    SegmentedControl {
+                                        model: [
+                                            { id: "",                      label: I18n.t("kbSwitchNone") },
+                                            { id: "grp:alt_shift_toggle",  label: I18n.t("kbSwitchAltShift") },
+                                            { id: "grp:ctrl_shift_toggle", label: I18n.t("kbSwitchWinSpace") }
+                                        ]
+                                        currentValue: ShellState.kbOptions
+                                        onSelected: opt => ShellState.setKeyboardLayout(ShellState.kbLayout || "us", ShellState.kbVariant, opt)
                                     }
                                 }
                             }
