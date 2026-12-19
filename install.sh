@@ -54,10 +54,14 @@ LINKS=(
 DRY_RUN=false
 SKIP_DEPS=false
 SKIP_CHSH=false
+AUTO_YES=false
 DEVICE_TYPE=""
 GPU_MODE=""
 BACKUP_CREATED=false
 
+C_CYAN='\033[1;36m'
+C_BOLD='\033[1m'
+C_DIM='\033[2m'
 C_BLUE='\033[1;34m'
 C_GREEN='\033[1;32m'
 C_YELLOW='\033[1;33m'
@@ -78,6 +82,7 @@ Install Kova shell using symlinks with automatic timestamped config backups.
 Options:
   --skip-deps    Skip running deps.sh (symlink configs and scripts only)
   --dry-run      Preview all actions without modifying any files
+  -y, --yes      Non-interactive mode (accept prompts automatically)
   --desktop      Pass Desktop PC profile to deps.sh
   --laptop       Pass Laptop profile to deps.sh
   --gpu <mode>   Pass GPU driver mode to deps.sh (auto|nvidia|amd|intel|none)
@@ -91,6 +96,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)             DRY_RUN=true; shift ;;
         --skip-deps|--configs-only) SKIP_DEPS=true; shift ;;
+        -y|--yes)              AUTO_YES=true; shift ;;
         --desktop|--pc)        DEVICE_TYPE="desktop"; shift ;;
         --laptop)              DEVICE_TYPE="laptop"; shift ;;
         --skip-gpu)            GPU_MODE="none"; shift ;;
@@ -112,6 +118,82 @@ if [[ "$EUID" -eq 0 ]]; then
     err "Do not run this script as root or with sudo/doas. Run it as your normal user."
     exit 1
 fi
+
+detect_pretty_os() {
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        source /etc/os-release
+        echo "${PRETTY_NAME:-${NAME:-Linux}}"
+    else
+        echo "Linux"
+    fi
+}
+
+detect_summary_profile() {
+    if [[ -n "$DEVICE_TYPE" ]]; then
+        echo "$DEVICE_TYPE"
+    elif compgen -G "/sys/class/power_supply/BAT*" >/dev/null 2>&1; then
+        echo "laptop (auto)"
+    else
+        echo "desktop (auto)"
+    fi
+}
+
+detect_summary_gpu() {
+    if [[ -n "$GPU_MODE" ]]; then
+        echo "$GPU_MODE"
+        return
+    fi
+    local found=()
+    if compgen -G "/sys/class/drm/card*/device/vendor" >/dev/null 2>&1; then
+        local vendors
+        vendors="$(cat /sys/class/drm/card*/device/vendor 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+        grep -q "0x10de" <<< "$vendors" && found+=("nvidia")
+        grep -q "0x1002" <<< "$vendors" && found+=("amd")
+        grep -q "0x8086" <<< "$vendors" && found+=("intel")
+    fi
+    if [[ ${#found[@]} -gt 0 ]]; then
+        echo "${found[*]} (auto)"
+    else
+        echo "auto"
+    fi
+}
+
+print_banner_and_confirm() {
+    local os_name profile_name gpu_name mode_label
+    os_name="$(detect_pretty_os)"
+    profile_name="$(detect_summary_profile)"
+    gpu_name="$(detect_summary_gpu)"
+
+    if $DRY_RUN; then
+        mode_label="Dry-run preview (no files will be modified)"
+    elif $SKIP_DEPS; then
+        mode_label="Symlink configs & scripts only (--skip-deps)"
+    else
+        mode_label="Dependencies + Symlinked configs & scripts"
+    fi
+
+    printf "\n"
+    printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.0 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
+    printf "  ${C_DIM}OS      :${C_RESET} %s\n" "$os_name"
+    printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"
+    printf "  ${C_DIM}GPU     :${C_RESET} %s\n" "$gpu_name"
+    printf "  ${C_DIM}Repo    :${C_RESET} %s\n" "$REPO_DIR_CANON"
+    printf "  ${C_DIM}Backups :${C_RESET} %s\n" "$BACKUP_DIR"
+    printf "  ${C_DIM}Mode    :${C_RESET} %s\n\n" "$mode_label"
+
+    if ! $DRY_RUN && ! $AUTO_YES && [[ -t 0 ]]; then
+        local ans
+        read -r -p "Proceed with Kova installation? [Y/n]: " ans
+        if [[ -n "$ans" && "${ans,,}" != "y" && "${ans,,}" != "yes" ]]; then
+            warn "Installation cancelled by user."
+            exit 0
+        fi
+        printf "\n"
+    fi
+}
 
 run() {
     if $DRY_RUN; then
@@ -254,10 +336,61 @@ finalize_environment() {
         ok "Linked $BIN_DIR/fd -> $(command -v fdfind)"
     fi
 
-    # Note if dunst is active (Quickshell provides org.freedesktop.Notifications)
-    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet dunst.service 2>/dev/null; then
-        warn "dunst.service is active and may conflict with Quickshell notifications."
-        warn "Disable it with: systemctl --user disable --now dunst.service && systemctl --user mask dunst.service"
+    # Detect and optionally disable conflicting notification daemons or third-party bars
+    handle_conflicting_daemons
+}
+
+handle_conflicting_daemons() {
+    local notif_daemons=(dunst mako swaync)
+    local bar_daemons=(waybar hyprpanel eww)
+    local active_svcs=()
+    local active_procs=()
+    local d
+
+    for d in "${notif_daemons[@]}" "${bar_daemons[@]}"; do
+        if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet "${d}.service" 2>/dev/null; then
+            active_svcs+=("${d}.service")
+        elif command -v pgrep >/dev/null 2>&1 && pgrep -x "$d" >/dev/null 2>&1; then
+            active_procs+=("$d")
+        fi
+    done
+
+    if [[ ${#active_svcs[@]} -eq 0 && ${#active_procs[@]} -eq 0 ]]; then
+        return 0
+    fi
+
+    warn "Detected conflicting bar / notification daemon(s): ${active_svcs[*]} ${active_procs[*]}"
+    warn "Kova includes its own native bar and org.freedesktop.Notifications daemon via Quickshell."
+
+    local disable_it=false
+    if $DRY_RUN || $AUTO_YES; then
+        disable_it=true
+    elif [[ -t 0 ]]; then
+        local ans
+        read -r -p "Disable conflicting daemon(s) now? [Y/n]: " ans
+        if [[ -z "$ans" || "${ans,,}" == "y" || "${ans,,}" == "yes" ]]; then
+            disable_it=true
+        fi
+    fi
+
+    if $disable_it; then
+        local svc proc
+        for svc in "${active_svcs[@]}"; do
+            run systemctl --user disable --now "$svc" || true
+            # Mask notification services so D-Bus activation does not respawn them over Quickshell
+            case "$svc" in
+                dunst.service|mako.service|swaync.service)
+                    run systemctl --user mask "$svc" || true
+                    ;;
+            esac
+            ok "Disabled conflicting user service: $svc"
+        done
+        for proc in "${active_procs[@]}"; do
+            run pkill -x "$proc" || true
+            ok "Stopped conflicting process: $proc"
+        done
+    else
+        info "Left existing daemons running; disable them manually if notifications or bars overlap."
     fi
 }
 
@@ -310,7 +443,13 @@ offer_zsh_shell() {
         return 0
     fi
 
-    if [[ -t 0 ]]; then
+    if $AUTO_YES; then
+        if chsh -s "$zsh_bin" </dev/null 2>/dev/null; then
+            ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
+        else
+            info "Tip: switch your default shell to Zsh with: chsh -s $zsh_bin"
+        fi
+    elif [[ -t 0 ]]; then
         read -r -p "Set Zsh ($zsh_bin) as your default login shell? [y/N]: " ans
         if [[ "${ans,,}" == "y" || "${ans,,}" == "yes" ]]; then
             if chsh -s "$zsh_bin"; then
@@ -324,7 +463,23 @@ offer_zsh_shell() {
     fi
 }
 
+print_quickstart() {
+    printf "\n"
+    printf "${C_GREEN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
+    printf "${C_GREEN}  ║${C_RESET}  ${C_BOLD}Kova installation complete!${C_RESET}                             ${C_GREEN}║${C_RESET}\n"
+    printf "${C_GREEN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
+    printf "  ${C_BOLD}Next step:${C_RESET} Log out and select Hyprland (or run ${C_CYAN}hyprctl reload${C_RESET})\n\n"
+    printf "  ${C_BOLD}Essential Shortcuts:${C_RESET}\n"
+    printf "    ${C_CYAN}%-15s${C_RESET} Control Center, Wi-Fi/BT & 10-Band PipeWire EQ\n" "SUPER + Space"
+    printf "    ${C_CYAN}%-15s${C_RESET} Kova Studio (Appearance, Blur Presets, Bar & Layout)\n" "SUPER + ,"
+    printf "    ${C_CYAN}%-15s${C_RESET} Searchable Keybinds Cheat Sheet\n" "SUPER + /"
+    printf "    ${C_CYAN}%-15s${C_RESET} Power & Session Menu (Lock / Sleep / Logout / Reboot)\n\n" "SUPER + Esc"
+    printf "  ${C_BOLD}CLI Helpers:${C_RESET} ${C_CYAN}kova-update${C_RESET} (safe updates) · ${C_CYAN}kova-ctl --doctor${C_RESET} (diagnostics)\n"
+    printf "  ${C_BOLD}Uninstall  :${C_RESET} ${C_CYAN}%s/uninstall.sh${C_RESET} (restores backed-up configs)\n\n" "$REPO_DIR_CANON"
+}
+
 main() {
+    print_banner_and_confirm
     $DRY_RUN && warn "DRY-RUN mode active - no files will be modified."
 
     if ! $SKIP_DEPS; then
@@ -332,6 +487,7 @@ main() {
             info "Running dependency manager..."
             local deps_args=()
             $DRY_RUN && deps_args+=(--dry-run)
+            $AUTO_YES && deps_args+=(--yes)
             [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
             [[ -n "$GPU_MODE" ]] && deps_args+=(--gpu "$GPU_MODE")
             "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
@@ -345,8 +501,7 @@ main() {
     finalize_environment
     save_state
     offer_zsh_shell
-
-    ok "Kova installation complete. Run 'hyprctl reload' or log back in."
+    print_quickstart
 }
 
 main

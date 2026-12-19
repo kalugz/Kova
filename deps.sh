@@ -7,6 +7,7 @@ set -euo pipefail
 
 DRY_RUN=false
 CHECK_ONLY=false
+AUTO_YES=false
 DEVICE_TYPE="auto"
 GPU_MODE="auto"
 
@@ -30,6 +31,7 @@ Install and verify system dependencies for Kova (Hyprland Lua + Quickshell + Mat
 Options:
   --check-only   Only verify installed binaries, GPU drivers, DSP modules, and fonts
   --dry-run      Print commands without executing them
+  -y, --yes      Non-interactive mode (accept prompts automatically)
   --desktop      Desktop PC profile (skip laptop brightness/power-profile packages)
   --laptop       Laptop profile (include brightnessctl and power-profiles-daemon)
   --gpu <mode>   GPU driver setup: auto (default), nvidia, amd, intel, none
@@ -42,6 +44,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)      DRY_RUN=true; shift ;;
         --check-only)   CHECK_ONLY=true; shift ;;
+        -y|--yes)       AUTO_YES=true; shift ;;
         --desktop|--pc) DEVICE_TYPE="desktop"; shift ;;
         --laptop)       DEVICE_TYPE="laptop"; shift ;;
         --skip-gpu)     GPU_MODE="none"; shift ;;
@@ -228,7 +231,7 @@ install_gpu_drivers() {
                         else
                             warn "NVIDIA GPU detected without an active proprietary/open driver."
                             local do_nv=false
-                            if $DRY_RUN; then
+                            if $DRY_RUN || $AUTO_YES; then
                                 do_nv=true
                             elif [[ -t 0 ]]; then
                                 read -r -p "Install NVIDIA Wayland driver stack (${nv_full_pkgs[*]})? [y/N]: " ans
@@ -675,11 +678,24 @@ verify_runtime() {
     info "Verifying runtime binaries, DSP modules, and fonts..."
     local missing=0
 
-    # 1. Core compositor: Hyprland (0.57+ Lua)
+    # 1. Core compositor: Hyprland (>= 0.57 required for native Lua config)
     if command -v Hyprland >/dev/null 2>&1 || command -v hyprland >/dev/null 2>&1; then
-        local hypr_ver
-        hypr_ver="$(hyprctl version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
-        ok "Hyprland found${hypr_ver:+ (v$hypr_ver)}"
+        local hypr_raw hypr_ver
+        hypr_raw="$(Hyprland --version 2>/dev/null || hyprland --version 2>/dev/null || hyprctl version 2>/dev/null || true)"
+        hypr_ver="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$hypr_raw" | head -n1 || true)"
+        if [[ -n "$hypr_ver" ]]; then
+            local h_major h_minor
+            IFS='.' read -r h_major h_minor _ <<< "$hypr_ver"
+            if [[ "$h_major" =~ ^[0-9]+$ && "$h_minor" =~ ^[0-9]+$ ]] && (( h_major > 0 || h_minor >= 57 )); then
+                ok "Hyprland v$hypr_ver found (>= 0.57 Lua ready)"
+            else
+                err "Hyprland v$hypr_ver found, but Kova requires Hyprland 0.57+ for native Lua config (hyprland.lua)."
+                err "Upgrade Hyprland before logging in (e.g., Arch extra, Fedora lionheartp/Hyprland COPR, or NixOS unstable)."
+                missing=1
+            fi
+        else
+            ok "Hyprland found (version could not be parsed; ensure >= 0.57 for Lua support)"
+        fi
     else
         err "Hyprland is NOT installed (required: 0.57+ with Lua support)"
         missing=1
