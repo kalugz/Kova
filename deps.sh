@@ -357,6 +357,49 @@ install_nerd_font_fallback() {
     fi
 }
 
+install_cursor_fallback() {
+    local icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Vimix-cursors"
+    if [[ -d "/usr/share/icons/Vimix-cursors/cursors" || -d "$icon_dir/cursors" || -d "$HOME/.icons/Vimix-cursors/cursors" ]]; then
+        return 0
+    fi
+
+    info "Installing Vimix-cursors theme into $icon_dir..."
+    if $DRY_RUN; then
+        printf "  ${C_YELLOW}[dry-run]${C_RESET} Download vinceliuice/Vimix-cursors tarball -> %s\n" "$icon_dir"
+        return 0
+    fi
+
+    if ! command -v curl >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+        warn "curl or tar missing; install Vimix-cursors manually from https://github.com/vinceliuice/Vimix-cursors"
+        return 0
+    fi
+
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    if curl -fLsS "https://github.com/vinceliuice/Vimix-cursors/archive/refs/heads/master.tar.gz" \
+        | tar -xz -C "$tmp_dir"; then
+        local src_dist=""
+        if [[ -d "$tmp_dir/Vimix-cursors-master/dist/cursors" ]]; then
+            src_dist="$tmp_dir/Vimix-cursors-master/dist"
+        elif [[ -d "$tmp_dir/Vimix-cursors-master/dist/Vimix-cursors/cursors" ]]; then
+            src_dist="$tmp_dir/Vimix-cursors-master/dist/Vimix-cursors"
+        fi
+
+        if [[ -n "$src_dist" ]]; then
+            mkdir -p "$(dirname "$icon_dir")" "$HOME/.icons"
+            rm -rf "$icon_dir"
+            cp -a "$src_dist" "$icon_dir"
+            ln -sfn "$icon_dir" "$HOME/.icons/Vimix-cursors"
+            ok "Vimix-cursors theme installed."
+        else
+            warn "Unexpected Vimix-cursors archive layout; install manually if needed."
+        fi
+    else
+        warn "Could not download Vimix-cursors automatically."
+    fi
+    rm -rf "$tmp_dir"
+}
+
 install_deps() {
     local family="$1"
     local priv
@@ -428,6 +471,7 @@ install_deps() {
                     warn "Install remaining packages manually if needed: ${aur_fallback[*]}"
                 fi
             fi
+            install_cursor_fallback
             ;;
 
         debian)
@@ -448,6 +492,7 @@ install_deps() {
             run ${priv:+$priv} apt-get update
             run ${priv:+$priv} apt-get install -y "${deb_pkgs[@]}"
             install_nerd_font_fallback
+            install_cursor_fallback
 
             warn "Debian/Ubuntu/Devuan repos rarely ship Hyprland 0.57+ (Lua), Quickshell, Matugen v4, awww/swww, satty, cliphist, or starship."
             warn "Install or build the remaining tools manually:"
@@ -507,6 +552,7 @@ install_deps() {
             run ${priv:+$priv} dnf install -y --skip-unavailable "${fed_pkgs[@]}" || \
                 warn "Some optional Fedora packages were unavailable; check verify output below."
             install_nerd_font_fallback
+            install_cursor_fallback
             ;;
 
         opensuse)
@@ -558,6 +604,7 @@ install_deps() {
             run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys --ignore-unknown install --no-recommends "${suse_obs_pkgs[@]}" || \
                 warn "Some OBS packages (quickshell/matugen/satty) could not be resolved automatically; try 'opi quickshell' and 'opi matugen'."
             install_nerd_font_fallback
+            install_cursor_fallback
             ;;
 
         gentoo)
@@ -587,6 +634,7 @@ install_deps() {
             info "Installing base packages via xbps-install..."
             run ${priv:+$priv} xbps-install -Sy "${void_pkgs[@]}"
             install_nerd_font_fallback
+            install_cursor_fallback
 
             warn "Hyprland 0.57+, Quickshell, Matugen v4, awww/swww, satty, and cliphist require Void community templates or manual builds."
             ;;
@@ -732,7 +780,12 @@ verify_runtime() {
         done
     fi
 
-    # 8. Fonts check (Inter + JetBrainsMono Nerd Font; avoid SIGPIPE under pipefail!)
+    # 8. Fonts & cursor theme check (Inter + JetBrainsMono Nerd Font + Vimix-cursors)
+    if [[ -d "/usr/share/icons/Vimix-cursors/cursors" || -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/Vimix-cursors/cursors" || -d "$HOME/.icons/Vimix-cursors/cursors" ]]; then
+        ok "Cursor theme found: Vimix-cursors"
+    else
+        warn "Cursor theme Vimix-cursors not found (falling back to default cursor)"
+    fi
     if command -v fc-list >/dev/null 2>&1; then
         local font_families
         font_families="$(fc-list : family 2>/dev/null || true)"
