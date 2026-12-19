@@ -167,6 +167,17 @@ button[role="checkbox"],
     color: var(--spice-accent) !important;
 }
 
+/* Keep Spotify native Lyrics crisp & readable under replace_colors */
+.lyrics-lyrics-background,
+[data-testid="lyrics-page"],
+.lyrics-lyrics-container {
+    --lyrics-color-background: var(--spice-main) !important;
+    --lyrics-color-active: var(--spice-text) !important;
+    --lyrics-color-passed: rgba(var(--spice-rgb-text), 0.72) !important;
+    --lyrics-color-inactive: rgba(var(--spice-rgb-subtext), 0.58) !important;
+    --lyrics-color-messaging: var(--spice-subtext) !important;
+}
+
 /* Sleek thin scrollbars */
 .os-scrollbar-handle {
     background: rgba(var(--spice-rgb-accent), 0.35) !important;

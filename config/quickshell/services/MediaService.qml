@@ -77,6 +77,8 @@ QtObject {
         }
         if (u.startsWith("http://") || u.startsWith("https://")) {
             if (u === fetchedArtKey && cachedArtUrl.length > 0) return;
+            // Never kill an in-flight download that is already fetching this exact URL!
+            if (artFetchProc.running && artFetchProc.targetUrl === u) return;
             pendingArtUrl = u;
             if (artFetchProc.running) {
                 artFetchProc.running = false;
@@ -99,9 +101,10 @@ QtObject {
             "mkdir -p /tmp/kova-art; " +
             "h=$(printf '%s' \"$1\" | sha1sum | awk '{print $1}'); " +
             "f=\"/tmp/kova-art/$h.jpg\"; " +
+            "tmp=\"/tmp/kova-art/$h.$$.tmp\"; " +
             "if [ ! -s \"$f\" ]; then " +
-            "  curl -fsSL --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.0' -o \"$f.tmp\" \"$1\" && " +
-            "  [ -s \"$f.tmp\" ] && mv -f \"$f.tmp\" \"$f\" || rm -f \"$f.tmp\"; " +
+            "  curl -fsSL --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.0' -o \"$tmp\" \"$1\" && " +
+            "  [ -s \"$tmp\" ] && mv -f \"$tmp\" \"$f\" || rm -f \"$tmp\"; " +
             "fi; " +
             "[ -s \"$f\" ] && printf 'file://%s' \"$f\"",
             "--", u
@@ -119,7 +122,7 @@ QtObject {
     readonly property bool canSeek: activePlayer ? (activePlayer.canSeek ?? false) : false
 
     readonly property string trackKey: hasPlayer && title.length > 0
-        ? (artist + "|" + title + "|" + Math.round(length))
+        ? (artist + "|" + title)
         : ""
 
     readonly property int currentLyricIndex: {
@@ -250,12 +253,17 @@ QtObject {
     }
 
     property Timer lyricsDebounce: Timer {
-        interval: 220
+        interval: 300
         repeat: false
         onTriggered: {
             if (!root.hasPlayer || root.trackKey.length === 0) return;
+            if (lyricsProc.running) {
+                if (lyricsProc.targetKey === root.trackKey) return;
+                lyricsProc.running = false;
+                return;
+            }
             root.lastLyricsKey = root.trackKey;
-            lyricsProc.running = false;
+            lyricsProc.targetKey = root.trackKey;
             lyricsProc.command = [
                 Quickshell.env("HOME") + "/.local/bin/qs-lyrics",
                 root.artist,
@@ -269,9 +277,11 @@ QtObject {
 
     property Process lyricsProc: Process {
         id: lyricsProc
+        property string targetKey: ""
         stdout: SplitParser {
             splitMarker: ""
             onRead: data => {
+                if (lyricsProc.targetKey !== root.trackKey) return;
                 root.lyricsLoading = false;
                 try {
                     const obj = JSON.parse(data.trim());
@@ -286,7 +296,13 @@ QtObject {
             }
         }
         onRunningChanged: {
-            if (!running) root.lyricsLoading = false;
+            if (!running) {
+                if (root.hasPlayer && root.trackKey.length > 0 && root.trackKey !== lyricsProc.targetKey) {
+                    lyricsDebounce.restart();
+                } else {
+                    root.lyricsLoading = false;
+                }
+            }
         }
     }
 

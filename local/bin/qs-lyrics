@@ -132,11 +132,12 @@ def lookup(artist, title, album="", duration=0.0):
             "plain": plain,
         }
 
-    try:
-        with open(cache_path, "w") as f:
-            json.dump(out, f, ensure_ascii=False)
-    except Exception:
-        pass
+    if out.get("found"):
+        try:
+            with open(cache_path, "w") as f:
+                json.dump(out, f, ensure_ascii=False)
+        except Exception:
+            pass
     return out
 
 
