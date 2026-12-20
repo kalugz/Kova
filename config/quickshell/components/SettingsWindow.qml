@@ -2910,11 +2910,13 @@ PanelWindow {
                                                     Text { visible: wifiRow.modelData.secured; text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 11; color: wifiRow.modelData.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
                                                     Text { text: wifiRow.modelData.signal + "%"; font.family: Theme.fontMono; font.pixelSize: 10; color: wifiRow.modelData.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
                                                     Rectangle {
+                                                        readonly property bool isConnecting: NetworkService.busy && NetworkService.connectingSsid === wifiRow.modelData.ssid
                                                         implicitWidth: wifiActLbl.implicitWidth + 16; implicitHeight: 24; radius: Theme.rXs
                                                         color: wifiRow.modelData.active ? Theme.tonalHigh : Theme.primary
-                                                        Text { id: wifiActLbl; anchors.centerIn: parent; text: wifiRow.modelData.active ? I18n.t("netDisconnect") : I18n.t("netConnect"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: wifiRow.modelData.active ? Theme.fgSurface : Theme.fgPrimary }
+                                                        opacity: (NetworkService.busy && !isConnecting) ? 0.55 : 1.0
+                                                        Text { id: wifiActLbl; anchors.centerIn: parent; text: parent.isConnecting ? "..." : (wifiRow.modelData.active ? I18n.t("netDisconnect") : I18n.t("netConnect")); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: wifiRow.modelData.active ? Theme.fgSurface : Theme.fgPrimary }
                                                         MouseArea {
-                                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                            anchors.fill: parent; enabled: !NetworkService.busy; cursorShape: Qt.PointingHandCursor
                                                             onClicked: {
                                                                 const net = wifiRow.modelData;
                                                                 if (net.active) NetworkService.disconnectWifi(net.ssid);

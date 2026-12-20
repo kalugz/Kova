@@ -24,6 +24,8 @@ Singleton {
     property bool scanningWifi: false
     property bool scanningBt: false
     property bool busy: false
+    property string connectingSsid: ""
+    property double lastWifiScanMs: 0
 
     readonly property string wifiIcon: {
         if (ethernet) return "󰈀";
@@ -43,8 +45,12 @@ Singleton {
 
     function refreshWifi(rescan) {
         if (wifiListProc.running) return;
-        scanningWifi = !!rescan;
-        wifiListProc.command = rescan ? [helper, "wifi-list", "--rescan"] : [helper, "wifi-list"];
+        const now = Date.now();
+        // Auto-rescan if list is empty or cache is older than 30s so Connect works immediately
+        const needScan = !!rescan || (wifiEnabled && (wifiNetworks.length === 0 || (now - lastWifiScanMs) > 30000));
+        scanningWifi = needScan;
+        if (needScan) lastWifiScanMs = now;
+        wifiListProc.command = needScan ? [helper, "wifi-list", "--rescan"] : [helper, "wifi-list"];
         wifiListProc.running = true;
     }
 
@@ -73,6 +79,7 @@ Singleton {
     }
 
     function connectWifi(ssid, password) {
+        connectingSsid = ssid || "";
         const args = password && password.length > 0 ? ["wifi-connect", ssid, password] : ["wifi-connect", ssid];
         runAction(args, true, false);
     }
@@ -181,6 +188,7 @@ Singleton {
         onRunningChanged: {
             if (!running) {
                 root.busy = false;
+                root.connectingSsid = "";
                 root.refreshStatus();
                 if (afterWifi) root.refreshWifi(false);
                 if (afterBt) root.refreshBt();

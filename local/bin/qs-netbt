@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ENV_C = {**os.environ, "LC_ALL": "C"}
 
@@ -42,15 +43,23 @@ def split_nmcli_line(line):
     return parts
 
 
-def get_saved_ssids():
+def get_saved_wifi_map():
+    """Return {ssid: connection_name} for all saved 802-11-wireless profiles."""
     r = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"])
-    saved = set()
+    saved = {}
     if r.returncode == 0:
         for line in r.stdout.splitlines():
             p = split_nmcli_line(line)
             if len(p) >= 2 and "wireless" in p[1]:
-                saved.add(p[0])
+                con_name = p[0]
+                s = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", con_name], timeout=4)
+                ssid = s.stdout.strip() if s.returncode == 0 and s.stdout.strip() else con_name
+                saved.setdefault(ssid, con_name)
     return saved
+
+
+def get_saved_ssids():
+    return set(get_saved_wifi_map().keys())
 
 
 def get_bt_battery(mac):
@@ -171,13 +180,28 @@ def cmd_wifi_toggle():
 
 
 def cmd_wifi_connect(ssid, password=""):
-    saved = get_saved_ssids()
-    if ssid in saved and not password:
-        r = run(["nmcli", "connection", "up", ssid], timeout=20)
-    elif password:
-        r = run(["nmcli", "device", "wifi", "connect", ssid, "password", password], timeout=25)
-    else:
-        r = run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+    saved_map = get_saved_wifi_map()
+    con_name = saved_map.get(ssid)
+
+    def attempt():
+        if con_name and not password:
+            res = run(["nmcli", "connection", "up", con_name], timeout=20)
+            if res.returncode == 0:
+                return res
+            # Fallback to direct wifi connect if saved profile name failed
+            return run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+        elif password:
+            return run(["nmcli", "device", "wifi", "connect", ssid, "password", password], timeout=25)
+        else:
+            return run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+
+    r = attempt()
+    if r.returncode != 0:
+        # Stale scan cache (common before pressing Refresh or after driver hiccup):
+        # trigger a fresh scan once and automatically retry connecting.
+        run(["nmcli", "device", "wifi", "rescan"], timeout=10)
+        time.sleep(1.5)
+        r = attempt()
 
     if r.returncode == 0:
         notify("Wi-Fi", "Connected", ssid)
@@ -187,12 +211,14 @@ def cmd_wifi_connect(ssid, password=""):
 
 
 def cmd_wifi_disconnect(ssid):
-    run(["nmcli", "connection", "down", ssid], timeout=10)
+    con_name = get_saved_wifi_map().get(ssid, ssid)
+    run(["nmcli", "connection", "down", con_name], timeout=10)
     notify("Wi-Fi", "Disconnected", ssid)
 
 
 def cmd_wifi_forget(ssid):
-    run(["nmcli", "connection", "delete", ssid], timeout=10)
+    con_name = get_saved_wifi_map().get(ssid, ssid)
+    run(["nmcli", "connection", "delete", con_name], timeout=10)
     notify("Wi-Fi", "Removed saved network", ssid)
 
 
