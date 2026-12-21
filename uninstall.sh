@@ -35,6 +35,7 @@ TARGETS=(
     "$BIN_DIR/qs-display"
     "$BIN_DIR/qs-cliphist"
     "$BIN_DIR/qs-eq"
+    "$BIN_DIR/qs-hypr-sync"
     "$BIN_DIR/qs-lyrics"
     "$BIN_DIR/qs-netbt"
     "$BIN_DIR/qs-record"

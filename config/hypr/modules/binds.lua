@@ -31,6 +31,8 @@ hl.bind("ALT + Alt_L",                     hl.dsp.exec_cmd("qs ipc call shell al
 hl.bind(mainMod .. " + period",            hl.dsp.exec_cmd("qs ipc call shell toggleEmojiPicker"))
 hl.bind(mainMod .. " + O",                 hl.dsp.exec_cmd("qs ipc call shell openFocusPopup"))
 hl.bind(mainMod .. " + G",                 hl.dsp.exec_cmd("qs ipc call shell toggleNotes"))
+hl.bind(mainMod .. " + H",                 hl.dsp.exec_cmd("qs ipc call shell toggleDashboard"))
+hl.bind(mainMod .. " + SHIFT + Z",         hl.dsp.exec_cmd("qs ipc call shell toggleZenMode"))
 hl.bind(mainMod .. " + X",                 hl.dsp.exec_cmd("qs ipc call shell togglePrismWheel"))
 hl.bind(mainMod .. " + Z",                 hl.dsp.exec_cmd("qs ipc call shell toggleOpticalLoupe"))
 hl.bind(mainMod .. " + SHIFT + W",         hl.dsp.exec_cmd("qs ipc call shell openWelcome"))

@@ -1006,12 +1006,20 @@ PanelWindow {
     // =========================================================================
     // UNIFIED SINGLE-SURFACE DRAWERS (One Wayland surface + one live Kawase blur pass = 0.0px seam!)
     // =========================================================================
+    Component {
+        id: stdCcComp
+        ControlCenter { screen: vbar.screen }
+    }
+    Component {
+        id: sideCcComp
+        IslandControlCenter { screen: vbar.screen }
+    }
     Loader {
         id: ccDrawerLoader
         anchors.fill: parent
         z: 5
         active: vbar.isThisScreenActive && ShellState.controlCenterVisible
-        sourceComponent: ControlCenter { screen: vbar.screen }
+        sourceComponent: ShellState.useSideControlCenter ? sideCcComp : stdCcComp
     }
     Loader {
         id: mediaDrawerLoader

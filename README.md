@@ -33,20 +33,23 @@ Kova is a ground-up v4 redesign built around **Material 3 Expressive** tonal lay
 
 ## Features
 
-- **Seamless 4-edge docking** (`Top / Bottom / Left / Right`): in **Sculpted (`crown`)** and **Attached** modes, Control Center, Kova Hub, Audio/EQ and System Monitor live inside the bar's own `PanelWindow`. Hyprland runs a single Kawase blur pass over bar and drawer, with a `0.0px` seam.
-- **Frosted Blur or Solid Matte:** switch live with `SUPER + F2`. Six presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) plus live Radius, Passes (`1–5`), Opacity, Vibrancy, Contrast, Brightness and Grain.
-- **Kova Hub (`SUPER + A`):** a Dynamic Island–style hub with media controls, synced karaoke lyrics, `cava`, calendar, weather and Pomodoro.
-- **Kova Studio (`SUPER + ,`):** change almost everything without touching config files: bar layout, density, corner geometry, fonts, motion curves and colors.
-- **Color Studio:** Matugen v4 wallpaper palette, 9 built-in themes, custom accent HEX and Accent Vibrancy (`65–135%`).
-- **Asymmetric Control Center (`SUPER + Space`):** Wi-Fi/BT, shape-morphing quick toggles, per-app mixer, 10-band EQ and up to 6 customizable quick actions.
+- **5 Bar Styles including Sculpted `Island (Notch)`:** switch live between **Island**, **Sculpted (`crown`)**, **Attached**, **Floating**, and **Pills** across all 4 edges (`Top / Bottom / Left / Right`). The centered **Island** notch fuses into the bezel with C1 concave shoulders, live mini album art + 4-bar `cava` + synced karaoke lyrics, strict click-through on left/right edges, and `0.0px`-seam Dynamic Island expansion.
+- **All-in-One Side Control Center & Asymmetric Control Center (`SUPER + Space`):** tall floating right-side sheet auto-enabled in `Island` mode (or selectable for any bar) with Hero Clock, Quick Toggles (**Wi-Fi, Silent, Night, Awake/Caffeine**), inline Mini Media Player with Android 13 wavy scrubber, Notifications, Levels + Audio/Bluetooth switcher, Calendar, and System meters — alongside the classic 3-tab Control Center with 10-band PipeWire EQ.
+- **Kova Bento Dashboard (`SUPER + H`):** lazy-loaded (`0 MB` idle) home hub combining greeting & mode toggles, giant clock + live weather, Media Player with live lyrics & wavy progress bar, interactive calendar, Focus Todo list, and live CPU/RAM/DISK telemetry.
+- **Material You Kova Studio (`SUPER + ,`):** redesigned sidebar with user avatar, `Ctrl+F` search, vivid active pills, **Visual Profiles** (wallpaper-banner look snapshots with JSON import/export), **Motion & Animations Studio** (5 profiles: Instant/Snappy/Smooth/Bouncy M3/Minimal, window/workspace/layer styles & spring physics), **Windows & Per-App Rules** (`user_rules.lua`), **Graphical Keybind Editor** (`user_binds.lua`), **Notifications Studio**, and **Lockscreen Studio** (horizontal & Android 15 stacked giant clock).
+- **Color Studio & Per-App Theming:** Matugen v4 wallpaper palette, 9 built-in themes, custom accent HEX & vibrancy (`65–135%`), plus auto-detected per-app toggles for **Firefox, Spicetify (Spotify), Kitty, Neovim, GTK, Qt6, Hyprland, btop, and Cava**.
+- **Frosted Blur or Solid Matte (`SUPER + F2`):** 6 presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) plus live Kawase Radius, Passes (`1–5`), Opacity, Vibrancy, Contrast, Brightness, and Grain.
+- **Zen Mode (`SUPER + SHIFT + Z`), Workspace/Dock Hover Peek & Universal OSD:** hide all shell chrome in one keypress, peek & focus open windows by hovering workspaces or Dock icons, and get clean OSD feedback for Volume, Brightness, Zen, Game Mode, Awake, DND, Keyboard Layout, and Profiles.
+- **5-Language UI & Live XKB Keyboard Switcher:** built-in `EN / PL / FR / DE / ES` localization and instant persistent XKB keyboard layouts (with first-run Welcome Tutorial).
 - **Radial Wheel (`SUPER + X`) & Loupe (`SUPER + Z`):** an 8-slice radial menu, plus a `2×–12×` magnifier with `HEX / RGB / OKLCH` sampling and a pixel ruler.
 
 <details>
 <summary>More about Kova Studio</summary>
 
-- **Bar & workspaces:** `Left / Center / Right` slot ordering, **Morphing Bars / Roman / Numbers** workspace styles, **Sculpted Screen Frame Corners** toggle, **Attached vs Floating** popup style.
-- **Appearance & motion:** **Compact / Comfortable** density, **Sharp / Soft / Pill** corners, UI & Mono font pickers, **Instant (0ms) / Snappy / Smooth** curves synced across Quickshell and Hyprland.
-- **Control Center:** hero Wi-Fi/BT duo, 5 Circle↔Squircle toggles, adaptive Now-Playing / CPU-RAM strip, 12-action catalog.
+- **Visual Profiles (`~/.config/quickshell/profiles.json`):** save and restore full desktop snapshots (wallpaper, colors, blur, bar style, motion, geometry) with wide wallpaper preview cards and clipboard JSON export/import.
+- **Motion & Animations Studio:** **Instant (0ms) / Snappy / Smooth / Bouncy M3 / Minimal** curves, independent Window (`Pop-in / Slide / Gnomed / Fade`), Workspace (`Slide / Vertical / Slidefade / Fade`) & Layer styles, Duration Scale (`0.4×–1.8×`), Spring Stiffness/Damping, category toggles, and an interactive **Test Motion** preview.
+- **Windows, Keybinds, Notifications & Lockscreen Studios:** graphical editors generating clean Hyprland 0.57 Lua (`user_binds.lua`, `user_rules.lua`), toast placement (`4 corners/top-center`), compact & privacy modes, muted app filter, and lockscreen clock/blur/greeting customization.
+- **Bar & workspaces:** `Left / Center / Right` slot ordering, **Morphing Bars / Roman / Numbers** workspace styles, **Sculpted Screen Frame Corners**, **Attached vs Floating** popup style, and **Control Center Layout** (`Auto / Standard / Side Sheet`).
 
 </details>
 
@@ -81,12 +84,12 @@ Kova is a ground-up v4 redesign built around **Material 3 Expressive** tonal lay
 
 ## Modules
 
-- **4-Edge Bar (`Sculpted / Attached / Floating / Pills`):** horizontal and vertical rails with morphing workspace capsules, CPU/RAM micro-meters, two-tone mono clock, system tray and multi-distro update pill.
-- **Kova Hub (`SUPER + A`):** MPRIS controls, split-track scrubber, synced lyrics (LRCLIB), 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, Recording/Bluetooth quick strips.
-- **Control Center & 10-Band PipeWire EQ (`SUPER + Space`):** Wi-Fi/BT management (with Bluetooth battery %), per-app mixer, 10-band filter-chain EQ with per-device auto-profiles, unplug recovery and JSON import/export, plus Alerts & Clipboard tabs.
-- **Kova Studio (`SUPER + ,`):** live search across Appearance/Blur, Panel/Dock/Slots, Widgets (8 draggable desktop widgets), Audio/EQ, native Hyprland Display/Hz/Scale/VRR + `ddcutil` brightness, Wi-Fi/BT, Weather and System tools.
-- **Launcher, Overview & Lockscreen:** command palette (`SUPER + R`: `=` calc, `>` shell, `?` web, `~` `fd` files, `@` actions; dockable Left/Right/Bottom/Center), live Workspace Overview (`SUPER + Tab`) + MRU `Alt + Tab`, 3D Wallpaper Carousel + Wallhaven (`SUPER + W`), Capture & Color Studio (`Print`), Scratchpad (`SUPER + G`), and a native `WlSessionLock` + PAM lockscreen (`SUPER + L`).
-- **Synced Game Mode (`SUPER + F1`):** detects fullscreen/Gamescope, pauses blur, animations and `cava`, then restores your exact appearance settings on exit.
+- **5-Style 4-Edge Bar (`Island / Sculpted / Attached / Floating / Pills`):** horizontal and vertical rails with morphing workspace capsules, Workspace Hover Window Peek, live Island music art + 4-bar `cava` + synced lyrics, CPU/RAM micro-meters, system tray, and multi-distro update pill.
+- **Kova Hub (`SUPER + A`) & Bento Dashboard (`SUPER + H`):** MPRIS controls, Android 13 animated wavy scrubber (`WavyProgressBar`), synced lyrics (LRCLIB), 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, and full Bento overview hub.
+- **Control Center (`SUPER + Space`) & 10-Band PipeWire EQ:** choose between the tall All-in-One Side Sheet (`IslandControlCenter` with Wi-Fi/Silent/Night/Awake, Mini Media Player, Audio/BT switcher, Calendar & CPU/RAM/DISK) or the 3-tab Asymmetric Control Center with per-app mixer, 10-band filter-chain EQ (auto per-device profiles, unplug recovery, JSON import/export), Alerts & Clipboard.
+- **Kova Studio (`SUPER + ,`):** 15 live tabs across Appearance & Motion, Visual Profiles, Colors & Per-App Theming, Lockscreen, Panel/Dock/Slots, Windows & Rules, Notifications, Graphical Keybind Editor, Desktop Widgets (8 draggable widgets), Audio, EQ, native Hyprland Display/Hz/Scale/VRR + `ddcutil`, Wi-Fi/BT, Weather/Language/XKB, and System tools.
+- **Launcher v2, Dock Peek, Overview & Lockscreen:** command palette (`SUPER + R`: `=` math + unit converter + HEX inspector, `>` shell, `?` web, `~` `fd` files, `@` actions + `@profile` / `@island` / `@bouncy` / `@zen` / `@dashboard`), Smart Dock with running window hover peek, live Workspace Overview (`SUPER + Tab`) + MRU `Alt + Tab`, 3D Wallpaper Carousel + Wallhaven (`SUPER + W`), Capture & Color Studio (`Print`), Scratchpad (`SUPER + G`), and native `WlSessionLock` + PAM lockscreen (`SUPER + L`).
+- **Synced Game Mode (`SUPER + F1`) & Zen Mode (`SUPER + SHIFT + Z`):** auto-detects fullscreen/Gamescope to pause blur, animations and `cava`, or hides all shell chrome on demand with Universal OSD feedback.
 
 ---
 
@@ -151,9 +154,11 @@ Then deploy configs with `./install.sh --skip-deps`.
 
 | Shortcut | Action |
 | :--- | :--- |
-| `SUPER + R` / `D` | Command Palette (`=` calc, `>` shell, `?` web, `~` files, `@` actions) |
-| `SUPER + Space` | Control Center |
+| `SUPER + R` / `D` | Command Palette (`=` calc/units/HEX, `>` shell, `?` web, `~` files, `@` actions/profiles) |
+| `SUPER + Space` | Control Center (Side Sheet in Island mode or Asymmetric Panel) |
 | `SUPER + A` | Kova Hub (Media + Lyrics / Calendar + Weather / Focus) |
+| `SUPER + H` | Kova Bento Dashboard (Home Hub) |
+| `SUPER + Shift + Z` | Zen Mode (Hide Bar, Dock & Desktop Widgets) |
 | `SUPER + X` | Radial Wheel |
 | `SUPER + Z` | Loupe (`2×–12×`, HEX/RGB/OKLCH, pixel ruler) |
 | `SUPER + Tab` | Workspace Overview & Live Window Switcher |
@@ -181,7 +186,7 @@ Then deploy configs with `./install.sh --skip-deps`.
 | `SUPER + Shift + R` / `Alt + R` | Record Screen / Region |
 | `SUPER + Shift + C` | Color Picker (`hyprpicker`) |
 | `SUPER + L` | Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
-| `SUPER + Q` / `B` / `N` | Kitty / Firefox / Neovim |
+| `SUPER + Q` / `B` / `E` / `N` | Kitty / Firefox / Nemo Files / Neovim |
 
 </details>
 
@@ -191,9 +196,9 @@ Then deploy configs with `./install.sh --skip-deps`.
 
 - **`kova-ctl`**:
   - `kova-ctl surface <frosted|solid|toggle>`: toggle Frosted Blur ↔ Solid Matte
-  - `kova-ctl bar <crown|attached|floating|pills>` and `kova-ctl pos <top|bottom|left|right>`: live bar geometry
-  - `kova-ctl theme <preset|list>`, `kova-ctl mode <dark|light|toggle>`, `kova-ctl gamemode`, `kova-ctl restart`
-- **Safe updates:** run `kova-update` to pull updates while preserving `state.json`, `todos.json`, `notes.txt`, active colors and `monitors.lua`.
+  - `kova-ctl bar <crown|attached|floating|pills|island>` and `kova-ctl pos <top|bottom|left|right>`: live bar geometry
+  - `kova-ctl theme <preset|list>`, `kova-ctl mode <dark|light|toggle>`, `kova-ctl gamemode`, `kova-ctl zen`, `kova-ctl dashboard`, `kova-ctl restart`
+- **Safe updates:** run `kova-update` to pull updates while preserving `state.json` (deep-merged), `profiles.json`, `user_keybinds.json`, `user_rules.json`, `todos.json`, `notes.txt`, active colors, and `monitors.lua`.
 
 ---
 

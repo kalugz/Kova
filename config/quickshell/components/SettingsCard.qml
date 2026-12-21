@@ -10,9 +10,10 @@ Rectangle {
     property string subtitle: ""
     property string icon: ""
     property color accentColor: Theme.primary
-    property real contentSpacing: Theme.gapSm
-    property int cardPadding: Theme.padMd
+    property real contentSpacing: Theme.gapSm + 2
+    property int cardPadding: Theme.padLg
     property int cardRadius: Theme.rLg
+    property bool accentBorder: false
 
     default property alias content: bodyCol.data
     property alias headerExtra: extraSlot.data
@@ -21,7 +22,8 @@ Rectangle {
     implicitHeight: outerCol.implicitHeight + cardPadding * 2
     radius: cardRadius
     color: Theme.tonalLow
-    border.width: 0
+    border.width: accentBorder ? 1.5 : 0
+    border.color: accentBorder ? Theme.primary : "transparent"
 
     Behavior on radius { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
 

@@ -10,6 +10,8 @@ Item {
     id: root
 
     property int count: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
+    signal workspaceHovered(int wsId, real localCenterX)
+    signal workspaceExited()
     readonly property string style: ShellState.workspaceStyle || "bars"
     readonly property bool isBars: style === "bars"
     readonly property bool isRoman: style === "roman"
@@ -89,7 +91,12 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + barSlot.wsId + " })")
+                    onEntered: if (barSlot.isOccupied) root.workspaceHovered(barSlot.wsId, barSlot.x + barSlot.width * 0.5)
+                    onExited: root.workspaceExited()
+                    onClicked: {
+                        root.workspaceExited();
+                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + barSlot.wsId + " })");
+                    }
                 }
             }
         }

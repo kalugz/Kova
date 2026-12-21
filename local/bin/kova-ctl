@@ -3,11 +3,13 @@
 Usage:
   kova-ctl --doctor [--copy]                Generate GitHub Issue diagnostic report
   kova-ctl surface <frosted|solid|toggle>   Switch Frosted Kawase Blur <-> Solid Matte
-  kova-ctl bar <crown|attached|floating|pills>
+  kova-ctl bar <crown|attached|floating|pills|island>
   kova-ctl pos <top|bottom|left|right>      Move bar edge live
   kova-ctl theme <preset|list>              Switch Matugen or built-in color theme
   kova-ctl mode <dark|light|toggle>         Switch Dark/Light mode
   kova-ctl gamemode [toggle]                Toggle synced Hyprland + Quickshell Game Mode
+  kova-ctl zen                              Toggle Zen Mode (hide bar, dock & widgets)
+  kova-ctl dashboard                        Toggle Kova Bento Dashboard (SUPER + H)
   kova-ctl monitor <list|save|...>          Manage Hyprland monitors & Hz (qs-display)
   kova-ctl eq <status|on|off|export|target> Manage 10-band PipeWire Equalizer
   kova-ctl restart                          Cleanly restart Quickshell with low-RAM tuning
@@ -242,10 +244,10 @@ def main():
             sys.exit(1)
     elif cmd == "bar":
         sub = args[1] if len(args) >= 2 else ""
-        if sub in ("crown", "attached", "floating", "pills"):
+        if sub in ("crown", "attached", "floating", "pills", "island"):
             qs_ipc("setBarStyle", sub)
         else:
-            print("Use: kova-ctl bar <crown|attached|floating|pills>", file=sys.stderr)
+            print("Use: kova-ctl bar <crown|attached|floating|pills|island>", file=sys.stderr)
             sys.exit(1)
     elif cmd == "pos":
         sub = args[1] if len(args) >= 2 else ""
@@ -274,6 +276,10 @@ def main():
             sys.exit(1)
     elif cmd == "gamemode":
         qs_ipc("toggleGameMode")
+    elif cmd == "zen":
+        qs_ipc("toggleZenMode")
+    elif cmd in ("dashboard", "home"):
+        qs_ipc("toggleDashboard")
     elif cmd == "monitor":
         os.execv(os.path.join(BIN_DIR, "qs-display"), ["qs-display", *args[1:]])
     elif cmd == "eq":

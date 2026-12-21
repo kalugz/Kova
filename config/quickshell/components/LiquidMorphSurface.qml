@@ -15,6 +15,7 @@ Rectangle {
     property real startRadius: Theme.rLg
     property real targetRadius: Theme.rXl
     property bool crownMode: false
+    property bool forceCrown: false
     property string crownEdge: "top"  // "top" | "bottom" | "left" | "right"
     property bool crownFlipY: false
     property real crownWingR: 18
@@ -32,7 +33,7 @@ Rectangle {
     property real screenY: 0
 
     readonly property bool isSolid: Theme.isSolid
-    readonly property bool effectiveCrown: crownMode && ShellState.popupStyle !== "floating"
+    readonly property bool effectiveCrown: crownMode && (forceCrown || ShellState.popupStyle !== "floating")
     readonly property point resolvedScreenPos: Qt.point(screenX, screenY)
 
     // 0..1 progress value for crisp content reveal

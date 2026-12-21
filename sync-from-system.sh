@@ -17,8 +17,8 @@ for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4
     cp -a "$HOME/.config/$dir" "$REPO_DIR/config/$dir"
 done
 
-# Clean up machine-specific backups, personal monitors/notes/todos, and generated caches
-rm -f "$REPO_DIR/config/hypr/hyprland.lua.bak" "$REPO_DIR/config/hypr/monitors.conf" "$REPO_DIR/config/hypr/monitors.lua" "$REPO_DIR/config/quickshell/notes.txt" "$REPO_DIR/config/quickshell/todos.json"
+# Clean up machine-specific backups, personal monitors/notes/todos/profiles/user rules, and generated caches
+rm -f "$REPO_DIR/config/hypr/hyprland.lua.bak" "$REPO_DIR/config/hypr/monitors.conf" "$REPO_DIR/config/hypr/monitors.lua" "$REPO_DIR/config/hypr/modules/user_binds.lua" "$REPO_DIR/config/hypr/modules/user_rules.lua" "$REPO_DIR/config/quickshell/notes.txt" "$REPO_DIR/config/quickshell/todos.json" "$REPO_DIR/config/quickshell/profiles.json" "$REPO_DIR/config/quickshell/user_keybinds.json" "$REPO_DIR/config/quickshell/user_rules.json"
 rm -rf "$REPO_DIR/config/matugen/generated"
 
 # Sanitize machine-specific fields in repo state.json so fresh installs stay portable
@@ -54,6 +54,7 @@ cp -a \
     "$HOME/.local/bin/qs-record" \
     "$HOME/.local/bin/qs-netbt" \
     "$HOME/.local/bin/qs-eq" \
+    "$HOME/.local/bin/qs-hypr-sync" \
     "$HOME/.local/bin/qs-wallhaven" \
     "$HOME/.local/bin/qs-lyrics" \
     "$HOME/.local/bin/qs-theme" \

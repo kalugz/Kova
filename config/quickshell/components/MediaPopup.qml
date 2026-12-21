@@ -16,18 +16,21 @@ Item {
     readonly property bool   barRight:      ShellState.barPosition === "right"
     readonly property bool   barVertical:   barLeft || barRight
     readonly property int    barH:          Math.max(34, Math.min(48, ShellState.barHeight || 42))
-    readonly property int    edgeBarH:      ShellState.barStyle === "crown" ? Math.max(32, barH - 4) : barH
+    readonly property bool   isIslandBar:   ShellState.barStyle === "island"
+    readonly property int    edgeBarH:      isIslandBar ? Math.max(32, Math.min(40, barH - 4)) : (ShellState.barStyle === "crown" ? Math.max(32, barH - 4) : barH)
     readonly property int    edgeBarW:      Math.max(44, Math.min(54, barH + 4))
-    readonly property bool   isEdgeBar:     ShellState.barStyle === "crown" || ShellState.barStyle === "attached"
-    readonly property bool   isAttachedPop: isEdgeBar && ShellState.popupStyle !== "floating"
+    readonly property bool   isEdgeBar:     ShellState.barStyle === "crown" || ShellState.barStyle === "attached" || isIslandBar
+    readonly property bool   isAttachedPop: isEdgeBar && (isIslandBar || ShellState.popupStyle !== "floating")
     readonly property bool   isHorizAttach: isAttachedPop && !barVertical
     readonly property bool   isVertAttach:  isAttachedPop && barVertical
     readonly property string attachEdgeStr: barTop ? "top" : (barBottom ? "bottom" : (barLeft ? "left" : "right"))
-    readonly property int    horizGap:      isHorizAttach
-        ? edgeBarH
-        : ((ShellState.barStyle === "pills" && ShellState.barCenterMode === "island")
-            ? 10
-            : (barH + (ShellState.barStyle === "attached" ? 8 : 16)))
+    readonly property int    horizGap:      isIslandBar
+        ? 0
+        : (isHorizAttach
+            ? edgeBarH
+            : ((ShellState.barStyle === "pills" && ShellState.barCenterMode === "island")
+                ? 10
+                : (barH + (ShellState.barStyle === "attached" ? 8 : 16))))
     readonly property int    vertGap:       isVertAttach ? edgeBarW : (edgeBarW + (isEdgeBar ? 8 : 18))
 
     property int activeTab: ShellState.mediaTab >= 0 ? ShellState.mediaTab : (MediaService.hasPlayer ? 0 : 1)
@@ -128,6 +131,7 @@ Item {
             y: popup.barTop ? popup.horizGap : (popup.barBottom ? (parent.height - popup.horizGap - height) : Math.round((parent.height - height) / 2))
             expanded: popup.isExpanded
             crownMode: popup.isAttachedPop
+            forceCrown: popup.isIslandBar
             crownEdge: popup.attachEdgeStr
             crownWingR: 18
             crownAttachStart: false
@@ -148,9 +152,11 @@ Item {
                 anchors.bottomMargin: popup.isVertAttach ? 18 : 0
                 clip: true
 
-                // Subtle album art ambient wash (Media tab only)
+                // Subtle album art ambient wash (Media tab only — flush with attached bezel edge)
                 RoundedImage {
                     anchors.fill: parent
+                    anchors.topMargin: (popup.isHorizAttach && popup.barTop) ? -island.radius : 0
+                    anchors.bottomMargin: (popup.isHorizAttach && popup.barBottom) ? -island.radius : 0
                     radius: island.radius
                     source: MediaService.artUrl
                     imageOpacity: (popup.activeTab === 0 && MediaService.artUrl.length > 0)

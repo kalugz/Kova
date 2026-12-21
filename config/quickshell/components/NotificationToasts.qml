@@ -13,17 +13,28 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
+    readonly property string posMode: ShellState.notifPosition || "top-right"
+    readonly property bool isBottomPos: posMode === "bottom-right" || posMode === "bottom-left"
+    readonly property bool isLeftPos:   posMode === "bottom-left"
+    readonly property bool isCenterPos: posMode === "top-center"
+
     anchors {
-        top: true
-        right: true
+        top: !isBottomPos
+        bottom: isBottomPos
+        left: isLeftPos
+        right: !isLeftPos && !isCenterPos
     }
 
     readonly property int vertW: Math.max(44, Math.min(54, (ShellState.barHeight || 42) + 4))
-    readonly property int toastMarginTop: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" ? 12 : 20)) : 14
+    readonly property int toastMarginTop: ShellState.barPosition === "top" ? (ShellState.barHeight + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" || ShellState.barStyle === "island" ? 12 : 20)) : 14
+    readonly property int toastMarginBottom: ShellState.barPosition === "bottom" ? (ShellState.barHeight + 16) : 14
     readonly property int toastMarginRight: ShellState.barPosition === "right" ? (vertW + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" ? 10 : 20)) : 14
+    readonly property int toastMarginLeft: ShellState.barPosition === "left" ? (vertW + (ShellState.barStyle === "attached" || ShellState.barStyle === "crown" ? 10 : 20)) : 14
     margins {
-        top: toastMarginTop
-        right: toastMarginRight
+        top: isBottomPos ? 0 : toastMarginTop
+        bottom: isBottomPos ? toastMarginBottom : 0
+        right: (!isLeftPos && !isCenterPos) ? toastMarginRight : 0
+        left: isLeftPos ? toastMarginLeft : 0
     }
 
     implicitWidth: 376
@@ -32,10 +43,11 @@ PanelWindow {
 
     ColumnLayout {
         id: toastCol
-        anchors.top: parent.top
-        anchors.right: parent.right
+        anchors.top: toastWin.isBottomPos ? undefined : parent.top
+        anchors.bottom: toastWin.isBottomPos ? parent.bottom : undefined
+        anchors.horizontalCenter: parent.horizontalCenter
         width: 364
-        spacing: 8
+        spacing: ShellState.notifCompact ? 6 : 8
 
         Repeater {
             model: NotificationService.popups
@@ -45,7 +57,7 @@ PanelWindow {
                 required property var modelData
 
                 Layout.fillWidth: true
-                implicitHeight: cardCol.implicitHeight + 28
+                implicitHeight: cardCol.implicitHeight + (ShellState.notifCompact ? 18 : 28)
 
                 property bool entered: false
                 property bool hovered: cardHover.hovered
@@ -200,22 +212,23 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     text: toastItem.modelData.summary
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 13
+                                    font.pixelSize: ShellState.notifCompact ? 12 : 13
                                     font.weight: Font.Bold
                                     color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurface
                                     wrapMode: Text.WordWrap
-                                    maximumLineCount: 2
+                                    maximumLineCount: ShellState.notifCompact ? 1 : 2
                                     elide: Text.ElideRight
                                 }
 
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: toastItem.modelData.body.length > 0
-                                    text: toastItem.modelData.body
+                                    visible: !ShellState.notifCompact && toastItem.modelData.body.length > 0
+                                    text: ShellState.notifPrivacy ? I18n.t("notifHiddenBody") : toastItem.modelData.body
                                     font.family: Theme.fontUi
                                     font.pixelSize: 12
+                                    font.italic: ShellState.notifPrivacy
                                     color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.fgSurfaceVariant
-                                    opacity: toastItem.modelData.isCritical ? 0.88 : 1.0
+                                    opacity: ShellState.notifPrivacy ? 0.65 : (toastItem.modelData.isCritical ? 0.88 : 1.0)
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 3
                                     elide: Text.ElideRight

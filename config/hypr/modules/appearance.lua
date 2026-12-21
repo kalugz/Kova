@@ -24,6 +24,13 @@ local function get_str(key, default)
     return val or default
 end
 
+local function get_bool(key, default)
+    local val = state:match('"' .. key .. '"%s*:%s*(%a+)')
+    if val == "true" then return true end
+    if val == "false" then return false end
+    return default
+end
+
 local glass_mode      = get_str("glassMode", "frosted")
 local is_solid        = (glass_mode == "solid")
 local blur_size       = get_num("blurSize", 6)
@@ -35,32 +42,56 @@ local blur_noise      = math.max(0.0, math.min(0.06, get_num("blurNoise", 0.012)
 local rounding        = get_num("rounding", 16)
 local gaps_in        = get_num("gapsIn", 6)
 local gaps_out       = get_num("gapsOut", 12)
+local border_size    = math.max(0, math.min(6, math.floor(get_num("borderSize", 2) + 0.5)))
+local border_angle   = math.max(0, math.min(360, math.floor(get_num("borderAngle", 45) + 0.5)))
+local shadow_enabled = get_bool("shadowEnabled", true)
+local shadow_range   = math.max(0, math.min(40, math.floor(get_num("shadowRange", 18) + 0.5)))
+local win_layout     = get_str("windowLayout", "dwindle")
+if win_layout ~= "master" then win_layout = "dwindle" end
 local active_opacity = get_num("activeOpacity", 0.94)
 local inactive_op    = math.max(0.65, active_opacity - 0.06)
 
--- Kova snappy motion profiles: "instant" | "snappy" (default) | "smooth"
+-- Kova Motion & Animations Studio: "instant" | "snappy" | "smooth" | "bouncy" | "minimal"
 local anim_speed     = get_str("animSpeed", "snappy")
 local anim_enabled   = (anim_speed ~= "instant")
+local anim_scale     = math.max(0.40, math.min(1.80, get_num("animDurationScale", 1.0)))
 local is_smooth      = (anim_speed == "smooth" or anim_speed == "relaxed")
-local anim_mult      = is_smooth and 0.92 or 0.62
-local spring_stiff   = is_smooth and 300  or 420
-local spring_damp    = is_smooth and 26   or 31
-local function aspd(v) return math.max(0.8, math.floor(v * anim_mult * 10 + 0.5) / 10) end
+local is_bouncy      = (anim_speed == "bouncy")
+local is_minimal     = (anim_speed == "minimal")
+local base_mult      = is_smooth and 0.92 or (is_bouncy and 0.86 or (is_minimal and 0.72 or 0.62))
+local anim_mult      = base_mult * anim_scale
+local def_stiff      = is_smooth and 300 or (is_bouncy and 390 or (is_minimal and 360 or 420))
+local def_damp       = is_smooth and 26  or (is_bouncy and 20  or (is_minimal and 36  or 31))
+local spring_stiff   = math.max(200, math.min(550, math.floor(get_num("springStiffness", def_stiff) + 0.5)))
+local spring_damp    = math.max(16,  math.min(42,  math.floor(get_num("springDamping",   def_damp)  + 0.5)))
+local win_style_key  = get_str("animWindowStyle",    is_minimal and "fade" or "popin")
+local ws_style_key   = get_str("animWorkspaceStyle", "slide")
+local lyr_style_key  = get_str("animLayerStyle",     is_minimal and "fade" or "popin")
+local anim_win_on    = anim_enabled and get_bool("animWindowsEnabled",    true)
+local anim_ws_on     = anim_enabled and get_bool("animWorkspacesEnabled", true)
+local anim_lyr_on    = anim_enabled and get_bool("animLayersEnabled",     true)
+local anim_brd_on    = anim_enabled and get_bool("animBorderEnabled",     true)
+local function aspd(v) return math.max(0.6, math.floor(v * anim_mult * 10 + 0.5) / 10) end
+
+local win_in_style  = (win_style_key == "slide" and "slide") or (win_style_key == "gnomed" and "gnomed") or (win_style_key == "fade" and "popin 98%") or "popin 88%"
+local win_out_style = (win_style_key == "slide" and "slide") or (win_style_key == "gnomed" and "gnomed") or (win_style_key == "fade" and "popin 98%") or "popin 90%"
+local ws_style      = (ws_style_key == "slidevert" and "slidevert") or (ws_style_key == "slidefade" and "slidefade 18%") or (ws_style_key == "fade" and "fade") or "slide"
+local lyr_in_style  = (lyr_style_key == "slide" and "slide") or (lyr_style_key == "fade" and "fade") or "popin 94%"
 
 hl.config({
     general = {
         gaps_in     = gaps_in,
         gaps_out    = gaps_out,
-        border_size = 2,
+        border_size = border_size,
 
         col = {
-            active_border   = { colors = { colors.primary, colors.tertiary }, angle = 45 },
+            active_border   = { colors = { colors.primary, colors.tertiary }, angle = border_angle },
             inactive_border = colors.outline_variant,
         },
 
         resize_on_border = true,
         allow_tearing    = false,
-        layout           = "dwindle",
+        layout           = win_layout,
     },
 
     decoration = {
@@ -71,8 +102,8 @@ hl.config({
         inactive_opacity = is_solid and 1.0 or inactive_op,
 
         shadow = {
-            enabled      = true,
-            range        = 18,
+            enabled      = shadow_enabled,
+            range        = shadow_range,
             render_power = 3,
             color        = colors.shadow,
         },
@@ -124,26 +155,27 @@ hl.config({
     },
 })
 
--- Snappy Kova curves & springs
+-- Kova Motion curves & physics springs
 hl.curve("easeOutQuint",   { type = "bezier", points = { { 0.22, 1 },    { 0.36, 1 }    } })
 hl.curve("easeOutExpo",    { type = "bezier", points = { { 0.16, 1 },    { 0.30, 1 }    } })
+hl.curve("m3Expressive",   { type = "bezier", points = { { 0.34, 1.32 }, { 0.64, 1.0 }  } })
 hl.curve("almostLinear",   { type = "bezier", points = { { 0.5, 0.5 },   { 0.75, 1 }    } })
 hl.curve("quick",          { type = "bezier", points = { { 0.15, 0 },    { 0.1, 1 }     } })
 hl.curve("fluidSpring",    { type = "spring", mass = 1, stiffness = spring_stiff,      damping = spring_damp })
-hl.curve("snappySpring",   { type = "spring", mass = 1, stiffness = spring_stiff + 60, damping = spring_damp + 2 })
+hl.curve("snappySpring",   { type = "spring", mass = 1, stiffness = spring_stiff + 50, damping = math.max(14, spring_damp + (is_bouncy and -2 or 2)) })
 
-hl.animation({ leaf = "global",           enabled = anim_enabled, speed = aspd(9.0), bezier = "easeOutQuint" })
-hl.animation({ leaf = "border",           enabled = anim_enabled, speed = aspd(4.2), bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",          enabled = anim_enabled, speed = aspd(4.0), spring = "fluidSpring" })
-hl.animation({ leaf = "windowsIn",        enabled = anim_enabled, speed = aspd(3.4), spring = "snappySpring", style = "popin 92%" })
-hl.animation({ leaf = "windowsOut",       enabled = anim_enabled, speed = aspd(1.8), bezier = "easeOutExpo",  style = "popin 92%" })
-hl.animation({ leaf = "windowsMove",      enabled = anim_enabled, speed = aspd(3.6), spring = "fluidSpring" })
+hl.animation({ leaf = "global",           enabled = anim_enabled, speed = aspd(9.0), bezier = is_bouncy and "m3Expressive" or "easeOutQuint" })
+hl.animation({ leaf = "border",           enabled = anim_brd_on,  speed = aspd(4.2), bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows",          enabled = anim_win_on,  speed = aspd(4.0), spring = is_minimal and nil or "fluidSpring",  bezier = is_minimal and "easeOutQuint" or nil })
+hl.animation({ leaf = "windowsIn",        enabled = anim_win_on,  speed = aspd(3.4), spring = is_minimal and nil or "snappySpring", bezier = is_minimal and "easeOutExpo" or nil, style = win_in_style })
+hl.animation({ leaf = "windowsOut",       enabled = anim_win_on,  speed = aspd(1.9), bezier = "easeOutExpo",  style = win_out_style })
+hl.animation({ leaf = "windowsMove",      enabled = anim_win_on,  speed = aspd(3.6), spring = is_minimal and nil or "fluidSpring",  bezier = is_minimal and "easeOutQuint" or nil })
 hl.animation({ leaf = "fadeIn",           enabled = anim_enabled, speed = aspd(1.6), bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut",          enabled = anim_enabled, speed = aspd(1.4), bezier = "almostLinear" })
 hl.animation({ leaf = "fade",             enabled = anim_enabled, speed = aspd(2.4), bezier = "quick" })
-hl.animation({ leaf = "layers",           enabled = anim_enabled, speed = aspd(2.8), bezier = "easeOutExpo" })
-hl.animation({ leaf = "layersIn",         enabled = anim_enabled, speed = aspd(2.6), spring = "snappySpring", style = "popin 94%" })
-hl.animation({ leaf = "layersOut",        enabled = anim_enabled, speed = aspd(1.6), bezier = "easeOutExpo",  style = "fade" })
-hl.animation({ leaf = "workspaces",       enabled = anim_enabled, speed = aspd(2.6), spring = "snappySpring", style = "slide" })
-hl.animation({ leaf = "specialWorkspace", enabled = anim_enabled, speed = aspd(2.8), spring = "fluidSpring",  style = "slidevert" })
+hl.animation({ leaf = "layers",           enabled = anim_lyr_on,  speed = aspd(2.8), bezier = "easeOutExpo" })
+hl.animation({ leaf = "layersIn",         enabled = anim_lyr_on,  speed = aspd(2.6), spring = is_minimal and nil or "snappySpring", bezier = is_minimal and "easeOutExpo" or nil, style = lyr_in_style })
+hl.animation({ leaf = "layersOut",        enabled = anim_lyr_on,  speed = aspd(1.6), bezier = "easeOutExpo",  style = "fade" })
+hl.animation({ leaf = "workspaces",       enabled = anim_ws_on,   speed = aspd(2.6), spring = is_minimal and nil or "snappySpring", bezier = is_minimal and "easeOutQuint" or nil, style = ws_style })
+hl.animation({ leaf = "specialWorkspace", enabled = anim_ws_on,   speed = aspd(2.8), spring = "fluidSpring",  style = "slidevert" })
 hl.animation({ leaf = "zoomFactor",       enabled = anim_enabled, speed = aspd(5.0), bezier = "quick" })

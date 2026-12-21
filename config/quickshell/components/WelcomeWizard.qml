@@ -662,18 +662,19 @@ PanelWindow {
                                 color: Theme.tonalLow
                                 clip: true
 
-                                readonly property bool pVert:  ShellState.barPosition === "left" || ShellState.barPosition === "right"
-                                readonly property bool pCrown: ShellState.barStyle === "crown"
-                                readonly property bool pAtt:   ShellState.barStyle === "attached" || pCrown
-                                readonly property bool pPill:  ShellState.barStyle === "pills"
+                                readonly property bool pVert:   ShellState.barPosition === "left" || ShellState.barPosition === "right"
+                                readonly property bool pCrown:  ShellState.barStyle === "crown"
+                                readonly property bool pIsland: ShellState.barStyle === "island"
+                                readonly property bool pAtt:    ShellState.barStyle === "attached" || pCrown || pIsland
+                                readonly property bool pPill:   ShellState.barStyle === "pills"
 
                                 Rectangle {
-                                    x: ShellState.barPosition === "right" ? (parent.width - width - (parent.pAtt ? 0 : 6)) : (parent.pAtt ? 0 : 6)
+                                    x: parent.pIsland ? Math.round((parent.width - width) * 0.5) : (ShellState.barPosition === "right" ? (parent.width - width - (parent.pAtt ? 0 : 6)) : (parent.pAtt ? 0 : 6))
                                     y: ShellState.barPosition === "bottom" ? (parent.height - height - (parent.pAtt ? 0 : 6)) : (parent.pAtt ? 0 : 6)
-                                    width: parent.pVert ? 14 : (parent.width - (parent.pAtt ? 0 : 12))
+                                    width: parent.pIsland ? 114 : (parent.pVert ? 14 : (parent.width - (parent.pAtt ? 0 : 12)))
                                     height: parent.pVert ? (parent.height - (parent.pAtt ? 0 : 12)) : 13
-                                    radius: parent.pAtt ? 0 : 7
-                                    color: parent.pPill ? "transparent" : Theme.primaryContainer
+                                    radius: parent.pIsland ? 6 : (parent.pAtt ? 0 : 7)
+                                    color: parent.pPill ? "transparent" : (parent.pIsland ? Theme.primary : Theme.primaryContainer)
 
                                     Rectangle {
                                         visible: parent.parent.pCrown && !parent.parent.pVert
@@ -732,10 +733,16 @@ PanelWindow {
                                         { id: "crown",    icon: "󰆤", label: I18n.t("barStyleCrown") },
                                         { id: "attached", icon: "󰜷", label: I18n.t("barStyleAttached") },
                                         { id: "floating", icon: "󰘔", label: I18n.t("barStyleFloating") },
-                                        { id: "pills",    icon: "󱂬", label: I18n.t("barStylePills") }
+                                        { id: "pills",    icon: "󱂬", label: I18n.t("barStylePills") },
+                                        { id: "island",   icon: "󰘖", label: I18n.t("barStyleIsland") }
                                     ]
                                     currentValue: ShellState.barStyle
-                                    onSelected: st => ShellState.setSetting("barStyle", st)
+                                    onSelected: st => {
+                                        ShellState.setSetting("barStyle", st);
+                                        if (st === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
+                                            ShellState.setSetting("barPosition", "top");
+                                        }
+                                    }
                                 }
 
                                 Text { text: I18n.t("setBarPos"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgSurfaceVariant }

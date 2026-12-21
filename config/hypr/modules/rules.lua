@@ -56,13 +56,13 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|capture-preview|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe)$" },
+    match   = { namespace = "^quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|desktop|overview|capture|capture-preview|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe|dashboard)$" },
     no_anim = true,
 })
 
 -- Subtle background dimming behind modal Kova overlays
 hl.layer_rule({
     name       = "quickshell-power-dim",
-    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|overview|notes|welcome)$" },
+    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|overview|notes|welcome|dashboard)$" },
     dim_around = true,
 })

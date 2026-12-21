@@ -129,12 +129,17 @@ fi
 TMP_PRESERVE="$(mktemp -d)"
 trap 'rm -rf "$TMP_PRESERVE"' EXIT
 
-[[ -f "$HOME/.config/quickshell/state.json" ]]  && cp -aL "$HOME/.config/quickshell/state.json"  "$TMP_PRESERVE/state.json"
-[[ -f "$HOME/.config/quickshell/todos.json" ]]  && cp -aL "$HOME/.config/quickshell/todos.json"  "$TMP_PRESERVE/todos.json"
-[[ -f "$HOME/.config/quickshell/notes.txt" ]]   && cp -aL "$HOME/.config/quickshell/notes.txt"   "$TMP_PRESERVE/notes.txt"
-[[ -f "$HOME/.config/quickshell/colors.json" ]] && cp -aL "$HOME/.config/quickshell/colors.json" "$TMP_PRESERVE/colors.json"
-[[ -f "$HOME/.config/hypr/monitors.lua" ]]      && cp -aL "$HOME/.config/hypr/monitors.lua"      "$TMP_PRESERVE/monitors.lua"
-[[ -f "$HOME/.config/hypr/colors.lua" ]]        && cp -aL "$HOME/.config/hypr/colors.lua"        "$TMP_PRESERVE/colors.lua"
+[[ -f "$HOME/.config/quickshell/state.json" ]]         && cp -aL "$HOME/.config/quickshell/state.json"         "$TMP_PRESERVE/state.json"
+[[ -f "$HOME/.config/quickshell/todos.json" ]]         && cp -aL "$HOME/.config/quickshell/todos.json"         "$TMP_PRESERVE/todos.json"
+[[ -f "$HOME/.config/quickshell/notes.txt" ]]          && cp -aL "$HOME/.config/quickshell/notes.txt"          "$TMP_PRESERVE/notes.txt"
+[[ -f "$HOME/.config/quickshell/colors.json" ]]        && cp -aL "$HOME/.config/quickshell/colors.json"        "$TMP_PRESERVE/colors.json"
+[[ -f "$HOME/.config/quickshell/profiles.json" ]]      && cp -aL "$HOME/.config/quickshell/profiles.json"      "$TMP_PRESERVE/profiles.json"
+[[ -f "$HOME/.config/quickshell/user_keybinds.json" ]] && cp -aL "$HOME/.config/quickshell/user_keybinds.json" "$TMP_PRESERVE/user_keybinds.json"
+[[ -f "$HOME/.config/quickshell/user_rules.json" ]]    && cp -aL "$HOME/.config/quickshell/user_rules.json"    "$TMP_PRESERVE/user_rules.json"
+[[ -f "$HOME/.config/hypr/monitors.lua" ]]             && cp -aL "$HOME/.config/hypr/monitors.lua"             "$TMP_PRESERVE/monitors.lua"
+[[ -f "$HOME/.config/hypr/colors.lua" ]]               && cp -aL "$HOME/.config/hypr/colors.lua"               "$TMP_PRESERVE/colors.lua"
+[[ -f "$HOME/.config/hypr/modules/user_binds.lua" ]]   && cp -aL "$HOME/.config/hypr/modules/user_binds.lua"   "$TMP_PRESERVE/user_binds.lua"
+[[ -f "$HOME/.config/hypr/modules/user_rules.lua" ]]   && cp -aL "$HOME/.config/hypr/modules/user_rules.lua"   "$TMP_PRESERVE/user_rules.lua"
 
 BACKUP_DIR="$BACKUP_ROOT/$STAMP"
 mkdir -p "$BACKUP_DIR" "$HOME/.config" "$HOME/.local/bin"
@@ -161,11 +166,16 @@ with open(repo_path, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
     fi
-    [[ -f "$TMP_PRESERVE/todos.json" ]]  && cp -a "$TMP_PRESERVE/todos.json"  "$HOME/.config/quickshell/todos.json"
-    [[ -f "$TMP_PRESERVE/notes.txt" ]]   && cp -a "$TMP_PRESERVE/notes.txt"   "$HOME/.config/quickshell/notes.txt"
-    [[ -f "$TMP_PRESERVE/colors.json" ]] && cp -a "$TMP_PRESERVE/colors.json" "$HOME/.config/quickshell/colors.json"
-    [[ -f "$TMP_PRESERVE/monitors.lua" ]] && cp -a "$TMP_PRESERVE/monitors.lua" "$HOME/.config/hypr/monitors.lua"
-    [[ -f "$TMP_PRESERVE/colors.lua" ]]   && cp -a "$TMP_PRESERVE/colors.lua"   "$HOME/.config/hypr/colors.lua"
+    [[ -f "$TMP_PRESERVE/todos.json" ]]         && cp -a "$TMP_PRESERVE/todos.json"         "$HOME/.config/quickshell/todos.json"
+    [[ -f "$TMP_PRESERVE/notes.txt" ]]          && cp -a "$TMP_PRESERVE/notes.txt"          "$HOME/.config/quickshell/notes.txt"
+    [[ -f "$TMP_PRESERVE/colors.json" ]]        && cp -a "$TMP_PRESERVE/colors.json"        "$HOME/.config/quickshell/colors.json"
+    [[ -f "$TMP_PRESERVE/profiles.json" ]]      && cp -a "$TMP_PRESERVE/profiles.json"      "$HOME/.config/quickshell/profiles.json"
+    [[ -f "$TMP_PRESERVE/user_keybinds.json" ]] && cp -a "$TMP_PRESERVE/user_keybinds.json" "$HOME/.config/quickshell/user_keybinds.json"
+    [[ -f "$TMP_PRESERVE/user_rules.json" ]]    && cp -a "$TMP_PRESERVE/user_rules.json"    "$HOME/.config/quickshell/user_rules.json"
+    [[ -f "$TMP_PRESERVE/monitors.lua" ]]       && cp -a "$TMP_PRESERVE/monitors.lua"       "$HOME/.config/hypr/monitors.lua"
+    [[ -f "$TMP_PRESERVE/colors.lua" ]]         && cp -a "$TMP_PRESERVE/colors.lua"         "$HOME/.config/hypr/colors.lua"
+    [[ -f "$TMP_PRESERVE/user_binds.lua" ]]     && cp -a "$TMP_PRESERVE/user_binds.lua"     "$HOME/.config/hypr/modules/user_binds.lua"
+    [[ -f "$TMP_PRESERVE/user_rules.lua" ]]     && cp -a "$TMP_PRESERVE/user_rules.lua"     "$HOME/.config/hypr/modules/user_rules.lua"
 }
 
 # 4. Pull upstream cleanly (auto-stash if working tree is dirty)

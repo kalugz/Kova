@@ -91,6 +91,14 @@ ShellRoot {
             ShellState.toggleNotes();
         }
 
+        function toggleDashboard(): void {
+            ShellState.toggleDashboard();
+        }
+
+        function toggleZenMode(): void {
+            ShellState.toggleZenMode();
+        }
+
         function togglePrismWheel(): void {
             ShellState.togglePrismWheel();
         }
@@ -148,8 +156,11 @@ ShellRoot {
         }
 
         function setBarStyle(style: string): void {
-            if (style === "pills" || style === "crown" || style === "floating" || style === "attached") {
+            if (style === "pills" || style === "crown" || style === "floating" || style === "attached" || style === "island") {
                 ShellState.setSetting("barStyle", style);
+                if (style === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
+                    ShellState.setSetting("barPosition", "top");
+                }
             }
         }
 
@@ -188,7 +199,7 @@ ShellRoot {
             required property var modelData
             readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch
             readonly property bool onThisScreen: ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
-            active: ShellState.showDesktopWidgets && anyWidgetEnabled && onThisScreen
+            active: !ShellState.zenMode && ShellState.showDesktopWidgets && anyWidgetEnabled && onThisScreen
             sourceComponent: DesktopWidgets {
                 screen: modelData
             }
@@ -201,7 +212,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.barPosition !== "left" && ShellState.barPosition !== "right"
+            active: !ShellState.zenMode && ShellState.barPosition !== "left" && ShellState.barPosition !== "right"
             sourceComponent: Bar {
                 screen: modelData
             }
@@ -214,7 +225,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.barPosition === "left" || ShellState.barPosition === "right"
+            active: !ShellState.zenMode && (ShellState.barPosition === "left" || ShellState.barPosition === "right")
             sourceComponent: VerticalBar {
                 screen: modelData
             }
@@ -227,7 +238,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.dockAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
+            active: !ShellState.zenMode && (ShellState.dockAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
             sourceComponent: Dock {
                 screen: modelData
             }
@@ -341,15 +352,30 @@ ShellRoot {
         }
     }
 
-    // Floating OSD capsule (volume / microphone / laptop brightness)
+    // Floating Universal OSD capsule (volume / mic / brightness / zen / game / awake / layout / profile)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            readonly property string osdTargetScreen: PowerService.osdVisible ? PowerService.osdScreen : AudioService.osdScreen
-            active: (AudioService.osdVisible || PowerService.osdVisible) && (osdTargetScreen === "" || osdTargetScreen === modelData.name)
+            readonly property string osdTargetScreen: ShellState.statusOsdVisible
+                ? ShellState.statusOsdScreen
+                : (PowerService.osdVisible ? PowerService.osdScreen : AudioService.osdScreen)
+            active: (AudioService.osdVisible || PowerService.osdVisible || ShellState.statusOsdVisible) && (osdTargetScreen === "" || osdTargetScreen === modelData.name)
             sourceComponent: OsdPopup {
+                screen: modelData
+            }
+        }
+    }
+
+    // Kova Bento Dashboard (SUPER + H — lazy-loaded = 0 MB idle)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.dashboardOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            sourceComponent: BentoDashboard {
                 screen: modelData
             }
         }

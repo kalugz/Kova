@@ -52,6 +52,45 @@ PanelWindow {
         if (!isCalcMode) return "";
         const expr = query.trim().slice(1).trim();
         if (expr.length === 0) return "";
+
+        // 1. Live HEX color inspector (= #aac7ff -> rgb + hsl)
+        const hexM = expr.match(/^#?([0-9a-fA-F]{6})$/);
+        if (hexM && expr.startsWith("#")) {
+            const h = hexM[1];
+            const r = parseInt(h.slice(0, 2), 16);
+            const g = parseInt(h.slice(2, 4), 16);
+            const b = parseInt(h.slice(4, 6), 16);
+            const hsl = Theme.rgbToHsl(r / 255.0, g / 255.0, b / 255.0);
+            return "rgb(" + r + ", " + g + ", " + b + ")  ·  hsl("
+                + Math.round(hsl[0] * 360) + "°, "
+                + Math.round(hsl[1] * 100) + "%, "
+                + Math.round(hsl[2] * 100) + "%)";
+        }
+
+        // 2. Unit converter (= 100 km to mi, = 72 f to c, = 25 cm in, = 2 gb to mb)
+        const uM = expr.match(/^(-?\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)\s+(?:to|in|->)\s+([a-zA-Z]+)$/i);
+        if (uM) {
+            const v = parseFloat(uM[1].replace(",", "."));
+            const f = uM[2].toLowerCase();
+            const t = uM[3].toLowerCase();
+            const fmt = (n, unit) => (Math.round(n * 1000) / 1000) + " " + unit;
+            // Temperature
+            if (f === "c" && t === "f") return fmt(v * 9 / 5 + 32, "°F");
+            if (f === "f" && t === "c") return fmt((v - 32) * 5 / 9, "°C");
+            if (f === "c" && t === "k") return fmt(v + 273.15, "K");
+            if (f === "k" && t === "c") return fmt(v - 273.15, "°C");
+            // Length (meters base)
+            const lenMap = { mm: 0.001, cm: 0.01, m: 1.0, km: 1000.0, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344 };
+            if (lenMap[f] && lenMap[t]) return fmt(v * lenMap[f] / lenMap[t], t);
+            // Weight (grams base)
+            const wtMap = { mg: 0.001, g: 1.0, kg: 1000.0, oz: 28.349523, lb: 453.59237, lbs: 453.59237 };
+            if (wtMap[f] && wtMap[t]) return fmt(v * wtMap[f] / wtMap[t], t);
+            // Digital storage (MB base)
+            const datMap = { kb: 0.001, mb: 1.0, gb: 1000.0, tb: 1000000.0, kib: 1.0 / 1024.0, mib: 1.048576, gib: 1073.741824 };
+            if (datMap[f] && datMap[t]) return fmt(v * datMap[f] / datMap[t], t.toUpperCase());
+        }
+
+        // 3. Standard math expression
         if (!/^[0-9+\-*/().,%\s^]+$/.test(expr)) return "";
         try {
             const safeExpr = expr.replace(/,/g, ".").replace(/\^/g, "**");
@@ -102,14 +141,38 @@ PanelWindow {
         { id: "update",    icon: "󰚰", title: "Update Kova Shell",                 desc: "Pull latest Kova safely from GitHub",  k: "update upgrade git pull kova" },
         { id: "restart",   icon: "󰜉", title: "Restart Quickshell (Free RAM)",     desc: "Clean restart with low-RAM tuning",    k: "restart ram memory reload shell" },
         { id: "doctor",    icon: "󰓙", title: "Copy Diagnostics Report (Doctor)",  desc: "Copy system diagnostics to clipboard", k: "doctor diagnostics debug report copy" },
-        { id: "lock",      icon: "󰌾", title: "Lock Screen",                       desc: "Launch lockscreen",                    k: "lock hyprlock session" }
+        { id: "lock",      icon: "󰌾", title: "Lock Screen",                       desc: "Launch lockscreen",                    k: "lock hyprlock session" },
+        { id: "awake",     icon: "󰅶", title: "Toggle Awake / Caffeine Mode",      desc: "Pause or resume hypridle screen sleep",k: "awake caffeine hypridle sleep keep" },
+        { id: "zen",       icon: "󰈉", title: "Toggle Zen Mode (Hide All Chrome)", desc: "Hide panel, dock & desktop widgets",   k: "zen mode focus clean hide bar dock" },
+        { id: "dashboard", icon: "󰕮", title: "Open Kova Bento Dashboard",         desc: "Home hub: weather, media, todo, stats",k: "dashboard home bento hub overview" },
+        { id: "bar-island",icon: "󰘖", title: "Bar Style: Island (Notch)",         desc: "Compact centered sculpted notch bar",  k: "bar island notch compact top" },
+        { id: "bar-crown", icon: "󰆤", title: "Bar Style: Sculpted Crown",         desc: "Full-width sculpted edge bar",         k: "bar crown sculpted" },
+        { id: "bar-pills", icon: "󱂬", title: "Bar Style: Pills",                  desc: "Floating segmented pill clusters",     k: "bar pills floating" },
+        { id: "bar-float", icon: "󰘔", title: "Bar Style: Floating Bar",           desc: "Unified floating rounded bar",         k: "bar floating" },
+        { id: "bar-att",   icon: "󰜷", title: "Bar Style: Attached Edge",          desc: "Edge-to-edge flush bar",               k: "bar attached" },
+        { id: "anim-bouncy",  icon: "󰔡", title: "Motion: Bouncy M3 Expressive",   desc: "Lively spring overshoot physics",      k: "motion anim bouncy spring" },
+        { id: "anim-snappy",  icon: "󱐋", title: "Motion: Snappy (Default)",       desc: "Crisp fast Material 3 curves",         k: "motion anim snappy fast" },
+        { id: "anim-smooth",  icon: "󰓅", title: "Motion: Smooth Fluid",           desc: "Relaxed fluid springs",                k: "motion anim smooth fluid" },
+        { id: "anim-minimal", icon: "󰘖", title: "Motion: Minimal Fade",           desc: "Subtle fade-only transitions",         k: "motion anim minimal fade" },
+        { id: "anim-instant", icon: "󰅙", title: "Motion: Instant (0ms)",          desc: "Disable all animations",               k: "motion anim instant off zero" }
     ]
+
+    readonly property var dynamicActions: {
+        const profs = (ShellState.profilesList || []).map(p => ({
+            id: "profile:" + p.id,
+            icon: "󰆓",
+            title: "Profile: " + (p.name || "Saved Look"),
+            desc: "Apply saved look (" + (p.mode || "dark") + " · " + (p.barStyle || "pills") + " · " + (p.glassMode || "frosted") + ")",
+            k: "profile look preset " + String(p.name || "").toLowerCase()
+        }));
+        return profs.concat(allActions);
+    }
 
     readonly property var filteredActions: {
         if (!isActionMode) return [];
         const q = query.trim().slice(1).trim().toLowerCase();
-        if (q.length === 0) return allActions;
-        return allActions.filter(a => a.title.toLowerCase().includes(q) || a.k.includes(q) || a.id.includes(q));
+        if (q.length === 0) return dynamicActions;
+        return dynamicActions.filter(a => a.title.toLowerCase().includes(q) || a.k.includes(q) || a.id.includes(q));
     }
 
     readonly property var filteredApps: {
@@ -204,11 +267,31 @@ PanelWindow {
 
     function runActionId(aid) {
         ShellState.closeAll();
+        if (String(aid || "").startsWith("profile:")) {
+            ShellState.applyProfile(String(aid).slice("profile:".length));
+            return;
+        }
         switch (aid) {
             case "glass":     ShellState.toggleSurfaceMode(); break;
             case "theme":     ShellState.toggleMode(); break;
             case "night":     ShellState.toggleNightLight(); break;
             case "game":      ShellState.toggleGameMode(); break;
+            case "awake":     ShellState.toggleAwake(); break;
+            case "zen":       ShellState.toggleZenMode(); break;
+            case "dashboard": ShellState.toggleDashboard(); break;
+            case "bar-island":
+                ShellState.setSetting("barStyle", "island");
+                if (ShellState.barPosition === "left" || ShellState.barPosition === "right") ShellState.setSetting("barPosition", "top");
+                break;
+            case "bar-crown": ShellState.setSetting("barStyle", "crown"); break;
+            case "bar-pills": ShellState.setSetting("barStyle", "pills"); break;
+            case "bar-float": ShellState.setSetting("barStyle", "floating"); break;
+            case "bar-att":   ShellState.setSetting("barStyle", "attached"); break;
+            case "anim-bouncy":  ShellState.setAnimSpeed("bouncy"); break;
+            case "anim-snappy":  ShellState.setAnimSpeed("snappy"); break;
+            case "anim-smooth":  ShellState.setAnimSpeed("smooth"); break;
+            case "anim-minimal": ShellState.setAnimSpeed("minimal"); break;
+            case "anim-instant": ShellState.setAnimSpeed("instant"); break;
             case "eq":        ShellState.toggleEq(); break;
             case "eq-bass":   ShellState.applyEqPreset("Bass", [6, 5, 3.5, 1.5, 0, 0, 0.5, 1, 1.5, 1]); break;
             case "eq-gaming": ShellState.applyEqPreset("Gaming", [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1]); break;

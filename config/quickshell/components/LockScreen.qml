@@ -108,18 +108,19 @@ Scope {
             MultiEffect {
                 anchors.fill: parent
                 source: bgWall
-                blurEnabled: true
-                blur: 0.72
+                blurEnabled: ShellState.lockBlurStrength > 0.02
+                blur: Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength))
                 blurMax: 48
                 visible: bgWall.status === Image.Ready
             }
 
-            // Soft tinted scrim for guaranteed legibility
+            // Soft tinted scrim for guaranteed legibility (customizable dim intensity)
             Rectangle {
                 anchors.fill: parent
+                readonly property real baseDim: Math.max(0.10, Math.min(0.78, ShellState.lockDimAmount))
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.34 : 0.18) }
-                    GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Theme.isDark ? 0.56 : 0.32) }
+                    GradientStop { position: 0.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.max(0.08, parent.baseDim - 0.10)) }
+                    GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.min(0.86, parent.baseDim + 0.14)) }
                 }
             }
 
@@ -161,9 +162,10 @@ Scope {
                             color: Theme.fgSurface
                         }
 
-                        Rectangle { width: 4; height: 4; radius: 2; color: Theme.primary }
+                        Rectangle { visible: ShellState.lockShowWeather; width: 4; height: 4; radius: 2; color: Theme.primary }
 
                         RowLayout {
+                            visible: ShellState.lockShowWeather
                             spacing: 4
                             Text {
                                 text: WeatherService.icon
@@ -182,8 +184,9 @@ Scope {
                     }
                 }
 
-                // Huge Hero Clock
+                // Huge Hero Clock (Horizontal OR Android 15 Stacked Giant)
                 RowLayout {
+                    visible: ShellState.lockClockStyle !== "stacked"
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 4
 
@@ -213,9 +216,45 @@ Scope {
                     }
                 }
 
+                ColumnLayout {
+                    visible: ShellState.lockClockStyle === "stacked"
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: -20
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 108
+                        font.weight: Font.Black
+                        color: Theme.fgSurface
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Qt.formatDateTime(lockClock.date, "mm")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 108
+                        font.weight: Font.Black
+                        color: Theme.primary
+                    }
+                }
+
+                // Optional custom greeting message
+                Text {
+                    visible: String(ShellState.lockGreeting || "").trim().length > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    text: ShellState.lockGreeting
+                    font.family: Theme.fontUi
+                    font.pixelSize: 14
+                    font.weight: Font.Medium
+                    color: Theme.fgSurfaceVariant
+                    opacity: 0.90
+                }
+
                 // Now Playing Media Card (controls music directly on the lockscreen!)
                 GlassPill {
-                    visible: MediaService.hasPlayer
+                    visible: ShellState.lockShowMedia && MediaService.hasPlayer
                     Layout.fillWidth: true
                     implicitHeight: 84
                     cornerRadius: 24

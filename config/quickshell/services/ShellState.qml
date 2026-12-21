@@ -25,6 +25,15 @@ QtObject {
     property bool captureHubOpen: false
     property bool notesOpen: false
     property bool welcomeOpen: false
+    property bool dashboardOpen: false
+    property bool zenMode: false
+    property bool statusOsdVisible: false
+    property bool statusOsdOpen: false
+    property string statusOsdScreen: ""
+    property string statusOsdIcon: ""
+    property string statusOsdTitle: ""
+    property string statusOsdSub: ""
+    property bool statusOsdAccent: true
     property bool altTabOpen: false
     property int altTabSelected: 0
     property int altTabTick: 0
@@ -112,7 +121,9 @@ QtObject {
     property var wallpapers: []
     property var clipboardItems: []
 
-    // Auto-detected Linux distribution from /etc/os-release (Arch, CachyOS, EndeavourOS, Fedora, NixOS, etc.)
+    // Auto-detected Linux distribution & user identity
+    readonly property string userName: Quickshell.env("USER") || "user"
+    property string hostName: "linux"
     property string distroId: "arch"
     property string distroIdLike: ""
     property string distroName: "Arch Linux"
@@ -317,7 +328,99 @@ QtObject {
     property alias gapsOut: stateAdapter.gapsOut
     property alias gapsIn: stateAdapter.gapsIn
     property alias activeOpacity: stateAdapter.activeOpacity
-    property alias animSpeed: stateAdapter.animSpeed // "instant" | "snappy" | "smooth"
+    property alias animSpeed: stateAdapter.animSpeed // "instant" | "snappy" | "smooth" | "bouncy" | "minimal"
+    property alias animDurationScale: stateAdapter.animDurationScale
+    property alias animWindowStyle: stateAdapter.animWindowStyle
+    property alias animWorkspaceStyle: stateAdapter.animWorkspaceStyle
+    property alias animLayerStyle: stateAdapter.animLayerStyle
+    property alias springStiffness: stateAdapter.springStiffness
+    property alias springDamping: stateAdapter.springDamping
+    property alias animWindowsEnabled: stateAdapter.animWindowsEnabled
+    property alias animWorkspacesEnabled: stateAdapter.animWorkspacesEnabled
+    property alias animLayersEnabled: stateAdapter.animLayersEnabled
+    property alias animBorderEnabled: stateAdapter.animBorderEnabled
+    property alias borderSize: stateAdapter.borderSize
+    property alias borderAngle: stateAdapter.borderAngle
+    property alias shadowEnabled: stateAdapter.shadowEnabled
+    property alias shadowRange: stateAdapter.shadowRange
+    property alias windowLayout: stateAdapter.windowLayout
+    property alias focusFollowsMouse: stateAdapter.focusFollowsMouse
+    property alias mouseSensitivity: stateAdapter.mouseSensitivity
+    property alias touchpadNaturalScroll: stateAdapter.touchpadNaturalScroll
+    property alias notifPosition: stateAdapter.notifPosition
+    property alias notifTimeoutSec: stateAdapter.notifTimeoutSec
+    property alias notifCompact: stateAdapter.notifCompact
+    property alias notifPrivacy: stateAdapter.notifPrivacy
+    property alias notifSound: stateAdapter.notifSound
+    property alias notifMutedAppsCsv: stateAdapter.notifMutedAppsCsv
+    property alias lockClockStyle: stateAdapter.lockClockStyle
+    property alias lockShowMedia: stateAdapter.lockShowMedia
+    property alias lockShowWeather: stateAdapter.lockShowWeather
+    property alias lockGreeting: stateAdapter.lockGreeting
+    property alias lockBlurStrength: stateAdapter.lockBlurStrength
+    property alias lockDimAmount: stateAdapter.lockDimAmount
+    property alias activeProfileId: stateAdapter.activeProfileId
+    property string profileStatusMsg: ""
+
+    readonly property var userKeybinds: {
+        try {
+            const arr = JSON.parse(userKeybindsAdapter.itemsJson || "[]");
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+
+    readonly property var userWindowRules: {
+        try {
+            const arr = JSON.parse(userRulesAdapter.itemsJson || "[]");
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+
+    readonly property var notifMutedApps: {
+        return String(notifMutedAppsCsv || "")
+            .split(",")
+            .map(s => s.trim())
+            .filter(s => s.length > 0);
+    }
+
+    function isNotifAppMuted(appName) {
+        const needle = String(appName || "").trim().toLowerCase();
+        if (!needle) return false;
+        const list = notifMutedApps;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].toLowerCase() === needle) return true;
+        }
+        return false;
+    }
+
+    function toggleNotifMutedApp(appName) {
+        const clean = String(appName || "").trim().replace(/,/g, "");
+        if (!clean) return;
+        const lower = clean.toLowerCase();
+        const list = notifMutedApps.slice();
+        const idx = list.findIndex(x => x.toLowerCase() === lower);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(clean);
+        notifMutedAppsCsv = list.join(",");
+        stateFile.writeAdapter();
+    }
+
+    function sendTestNotification() {
+        Quickshell.execDetached([
+            "notify-send", "-a", "Kova Studio",
+            I18n.t("notifTestTitle"),
+            I18n.t("notifTestBody")
+        ]);
+    }
+
+    readonly property var profilesList: {
+        try {
+            const arr = JSON.parse(profilesAdapter.itemsJson || "[]");
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            return [];
+        }
+    }
     property alias deviceType: stateAdapter.deviceType // "auto" | "desktop" | "laptop"
     property alias firstRunDone: stateAdapter.firstRunDone
     property alias barShowUpdates: stateAdapter.barShowUpdates
@@ -382,9 +485,16 @@ QtObject {
 
     readonly property real animScale: {
         if (animSpeed === "instant") return 0.0;
-        if (animSpeed === "smooth" || animSpeed === "relaxed") return 0.95;
-        return 0.58; // "snappy" default (also covers legacy "fast" / "normal")
+        let base = 0.58; // snappy
+        if (animSpeed === "smooth" || animSpeed === "relaxed") base = 0.95;
+        else if (animSpeed === "bouncy") base = 0.86;
+        else if (animSpeed === "minimal") base = 0.72;
+        const mult = Math.max(0.4, Math.min(1.8, Number(animDurationScale || 1.0)));
+        return Math.max(0.22, Math.min(2.0, base * mult));
     }
+    readonly property int animEase: animSpeed === "bouncy"
+        ? Easing.OutBack
+        : (animSpeed === "minimal" ? Easing.OutQuad : Easing.OutExpo)
     function animMs(base) {
         if (animScale <= 0.001) return 0;
         return Math.max(30, Math.round(base * animScale));
@@ -538,8 +648,11 @@ QtObject {
     property alias ccShowFooter: stateAdapter.ccShowFooter
     property alias ccShowAlertsTab: stateAdapter.ccShowAlertsTab
     property alias ccShowClipTab: stateAdapter.ccShowClipTab
-    property alias barStyle: stateAdapter.barStyle             // "pills" | "crown" | "floating" | "attached"
-    property alias barPosition: stateAdapter.barPosition       // "top" | "bottom"
+    property alias barStyle: stateAdapter.barStyle             // "pills" | "crown" | "floating" | "attached" | "island"
+    property alias ccStyle: stateAdapter.ccStyle               // "auto" | "standard" | "side"
+    readonly property bool useSideControlCenter: ccStyle === "side" || (ccStyle === "auto" && barStyle === "island")
+    property bool awakeMode: false
+    property alias barPosition: stateAdapter.barPosition       // "top" | "bottom" | "left" | "right"
     property alias barHeight: stateAdapter.barHeight           // 34 .. 48
     property alias barCenterMode: stateAdapter.barCenterMode   // "island" | "workspaces"
     property alias barWorkspaceCount: stateAdapter.barWorkspaceCount
@@ -818,6 +931,7 @@ QtObject {
         captureHubOpen = false;
         notesOpen = false;
         welcomeOpen = false;
+        dashboardOpen = false;
         altTabOpen = false;
         desktopMenuOpen = false;
         prismWheelOpen = false;
@@ -1049,6 +1163,57 @@ QtObject {
         const next = !notesOpen;
         closeModals();
         notesOpen = next;
+    }
+
+    function toggleDashboard() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        const next = !dashboardOpen;
+        closeModals();
+        dashboardOpen = next;
+    }
+
+    function showStatusOsd(iconStr, titleStr, subStr, accentOn) {
+        statusOsdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        statusOsdIcon = String(iconStr || "󰒓");
+        statusOsdTitle = String(titleStr || "");
+        statusOsdSub = String(subStr || "");
+        statusOsdAccent = (accentOn !== undefined) ? !!accentOn : true;
+        statusOsdCloseTimer.stop();
+        statusOsdVisible = true;
+        statusOsdOpen = true;
+        statusOsdHideTimer.restart();
+    }
+
+    property Timer statusOsdHideTimer: Timer {
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            root.statusOsdOpen = false;
+            statusOsdCloseTimer.restart();
+        }
+    }
+
+    property Timer statusOsdCloseTimer: Timer {
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (!root.statusOsdOpen) root.statusOsdVisible = false;
+        }
+    }
+
+    function toggleZenMode() {
+        zenMode = !zenMode;
+        if (zenMode) closeAll();
+        showStatusOsd(
+            zenMode ? "󰈉" : "󰈈",
+            zenMode ? "Zen Mode ON" : "Zen Mode OFF",
+            zenMode ? "Panel, Dock & Widgets hidden" : "Desktop chrome restored",
+            zenMode
+        );
     }
 
     function togglePrismWheel() {
@@ -1360,6 +1525,12 @@ QtObject {
 
     function toggleSurfaceMode() {
         setGlassMode(glassMode === "solid" ? "frosted" : "solid");
+        showStatusOsd(
+            glassMode === "solid" ? "󰆢" : "󰂵",
+            glassMode === "solid" ? "Solid Matte" : "Frosted Blur",
+            glassMode === "solid" ? "0% blur GPU" : "Native Kawase",
+            glassMode !== "solid"
+        );
     }
 
     function toggleLiquidGlass() {
@@ -1376,20 +1547,12 @@ QtObject {
         if (gameMode) {
             const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0,active_opacity=1.0,inactive_opacity=1.0},general={gaps_in=0,gaps_out=0}})";
             Quickshell.execDetached(["hyprctl", "eval", lua]);
-            Quickshell.execDetached([
-                "notify-send", "-a", "Kova", "-t", "2400",
-                gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON",
-                (triggerName ? (triggerName + " • ") : "") + "Blur, animations & Cava paused"
-            ]);
+            showStatusOsd("󰊴", gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON", (triggerName ? (triggerName + " · ") : "") + "Blur & anims paused", true);
         } else {
             const animOn = (animSpeed !== "instant") ? "true" : "false";
-            Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=true}}})"]);
+            Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=" + (shadowEnabled ? "true" : "false") + "}}})"]);
             applyHyprAppearance();
-            Quickshell.execDetached([
-                "notify-send", "-a", "Kova", "-t", "2000",
-                "Game Mode OFF",
-                "Appearance & animations restored"
-            ]);
+            showStatusOsd("󰊴", "Game Mode OFF", "Appearance restored", false);
         }
     }
 
@@ -1699,13 +1862,338 @@ QtObject {
             + " ; keyword input:kb_variant " + cleanVariant
             + " ; keyword input:kb_options " + cleanOptions;
         Quickshell.execDetached(["hyprctl", "--batch", batch]);
+        showStatusOsd("󰌌", "Keyboard: " + cleanLayout.toUpperCase(), cleanVariant || "XKB Live", true);
+    }
+
+    property Timer hyprAnimReloadTimer: Timer {
+        interval: 200
+        repeat: false
+        onTriggered: Quickshell.execDetached(["hyprctl", "reload"])
     }
 
     function setAnimSpeed(speed) {
+        const prev = animSpeed;
         const s = String(speed || "snappy").toLowerCase();
-        animSpeed = (s === "instant" || s === "smooth") ? s : "snappy";
+        const valid = ["instant", "snappy", "smooth", "bouncy", "minimal"];
+        animSpeed = valid.indexOf(s) >= 0 ? s : "snappy";
+        if (animSpeed === "snappy") {
+            springStiffness = 420; springDamping = 31; animDurationScale = 1.0;
+            if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
+        } else if (animSpeed === "smooth") {
+            springStiffness = 300; springDamping = 26; animDurationScale = 1.0;
+            if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
+        } else if (animSpeed === "bouncy") {
+            springStiffness = 390; springDamping = 20; animDurationScale = 1.05;
+            if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
+        } else if (animSpeed === "minimal") {
+            springStiffness = 360; springDamping = 36; animDurationScale = 0.85;
+            animWindowStyle = "fade"; animLayerStyle = "fade";
+        }
         stateFile.writeAdapter();
-        Quickshell.execDetached(["hyprctl", "reload"]);
+        hyprAnimReloadTimer.restart();
+    }
+
+    function setAnimOption(key, value) {
+        stateAdapter[key] = value;
+        stateFile.writeAdapter();
+        hyprAnimReloadTimer.restart();
+    }
+
+    function setHyprWindowOption(key, value) {
+        stateAdapter[key] = value;
+        stateFile.writeAdapter();
+        hyprAnimReloadTimer.restart();
+    }
+
+    // --- Kova Studio Graphical Keybind Editor (synced to ~/.config/hypr/modules/user_binds.lua) ---
+    function syncUserHypr(target) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", target || "all"]);
+    }
+
+    function addUserKeybind(modsStr, keyStr, actionType, commandStr, descStr) {
+        const cleanKey = String(keyStr || "").trim().replace(/[^a-zA-Z0-9_]/g, "");
+        const cleanCmd = String(commandStr || "").trim();
+        if (!cleanKey || !cleanCmd) return false;
+        const list = userKeybinds.slice();
+        list.unshift({
+            id: "kb_" + Date.now(),
+            mods: String(modsStr || "SUPER").trim(),
+            key: cleanKey,
+            actionType: (actionType === "dispatch") ? "dispatch" : "exec",
+            command: cleanCmd,
+            desc: String(descStr || "").trim() || cleanCmd,
+            enabled: true
+        });
+        userKeybindsAdapter.itemsJson = JSON.stringify(list);
+        userKeybindsFile.writeAdapter();
+        syncUserHypr("binds");
+        return true;
+    }
+
+    function toggleUserKeybind(id) {
+        const list = userKeybinds.map(b => b && b.id === id ? Object.assign({}, b, { enabled: !b.enabled }) : b);
+        userKeybindsAdapter.itemsJson = JSON.stringify(list);
+        userKeybindsFile.writeAdapter();
+        syncUserHypr("binds");
+    }
+
+    function deleteUserKeybind(id) {
+        const list = userKeybinds.filter(b => b && b.id !== id);
+        userKeybindsAdapter.itemsJson = JSON.stringify(list);
+        userKeybindsFile.writeAdapter();
+        syncUserHypr("binds");
+    }
+
+    // --- Kova Studio Window Rules Editor (synced to ~/.config/hypr/modules/user_rules.lua) ---
+    function addWindowRule(matchClass, floating, center, opacityVal, workspaceNum) {
+        const cleanCls = String(matchClass || "").trim();
+        if (!cleanCls) return false;
+        const list = userWindowRules.slice();
+        list.unshift({
+            id: "wr_" + Date.now(),
+            matchClass: cleanCls,
+            floating: !!floating,
+            center: !!center,
+            pin: false,
+            opacity: Number(opacityVal || 0),
+            workspace: parseInt(workspaceNum || 0, 10) || 0,
+            enabled: true
+        });
+        userRulesAdapter.itemsJson = JSON.stringify(list);
+        userRulesFile.writeAdapter();
+        syncUserHypr("rules");
+        return true;
+    }
+
+    function toggleWindowRule(id) {
+        const list = userWindowRules.map(r => r && r.id === id ? Object.assign({}, r, { enabled: !r.enabled }) : r);
+        userRulesAdapter.itemsJson = JSON.stringify(list);
+        userRulesFile.writeAdapter();
+        syncUserHypr("rules");
+    }
+
+    function deleteWindowRule(id) {
+        const list = userWindowRules.filter(r => r && r.id !== id);
+        userRulesAdapter.itemsJson = JSON.stringify(list);
+        userRulesFile.writeAdapter();
+        syncUserHypr("rules");
+    }
+
+    function toggleAwake() {
+        awakeMode = !awakeMode;
+        if (awakeMode) {
+            Quickshell.execDetached(["bash", "-lc", "pkill -x hypridle 2>/dev/null || true"]);
+            showStatusOsd("󰅶", "Awake Mode ON", "Screen sleep paused", true);
+        } else {
+            Quickshell.execDetached(["bash", "-lc", "pgrep -x hypridle >/dev/null 2>&1 || (nohup hypridle >/dev/null 2>&1 &)"]);
+            showStatusOsd("󰅶", "Awake Mode OFF", "Idle timer resumed", false);
+        }
+    }
+
+    // --- Kova Visual Profiles (Saved to ~/.config/quickshell/profiles.json) ---
+    function showProfileStatus(msg) {
+        profileStatusMsg = String(msg || "");
+        profileStatusTimer.restart();
+    }
+
+    property Timer profileStatusTimer: Timer {
+        interval: 2600
+        repeat: false
+        onTriggered: root.profileStatusMsg = ""
+    }
+
+    function saveProfile(rawName) {
+        const clean = String(rawName || "").trim();
+        const fallback = "Look " + (profilesList.length + 1);
+        const name = clean.length > 0 ? clean.slice(0, 42) : fallback;
+        const list = profilesList.slice();
+        const existingIdx = list.findIndex(p => p && String(p.name || "").toLowerCase() === name.toLowerCase());
+        const id = existingIdx >= 0 ? String(list[existingIdx].id || ("p_" + Date.now())) : ("p_" + Date.now());
+        const snap = {
+            id: id,
+            name: name,
+            createdAt: Date.now(),
+            wallpaper: currentWallpaper,
+            colorPreset: colorPreset,
+            mode: mode,
+            scheme: scheme,
+            customAccent: customAccent,
+            accentVibrancy: accentVibrancy,
+            glassMode: glassMode,
+            blurPreset: blurPreset,
+            frostedOpacity: frostedOpacity,
+            blurSize: blurSize,
+            blurPasses: blurPasses,
+            blurVibrancy: blurVibrancy,
+            blurContrast: blurContrast,
+            blurBrightness: blurBrightness,
+            blurNoise: blurNoise,
+            activeOpacity: activeOpacity,
+            uiDensity: uiDensity,
+            cornerProfile: cornerProfile,
+            popupStyle: popupStyle,
+            fontUiFamily: fontUiFamily,
+            fontMonoFamily: fontMonoFamily,
+            barStyle: barStyle,
+            barPosition: barPosition,
+            barHeight: barHeight,
+            rounding: rounding,
+            gapsIn: gapsIn,
+            gapsOut: gapsOut,
+            animSpeed: animSpeed,
+            animDurationScale: animDurationScale,
+            animWindowStyle: animWindowStyle,
+            animWorkspaceStyle: animWorkspaceStyle,
+            animLayerStyle: animLayerStyle,
+            springStiffness: springStiffness,
+            springDamping: springDamping,
+            animWindowsEnabled: animWindowsEnabled,
+            animWorkspacesEnabled: animWorkspacesEnabled,
+            animLayersEnabled: animLayersEnabled,
+            animBorderEnabled: animBorderEnabled
+        };
+        if (existingIdx >= 0) list.splice(existingIdx, 1);
+        list.unshift(snap);
+        profilesAdapter.itemsJson = JSON.stringify(list);
+        profilesFile.writeAdapter();
+        activeProfileId = id;
+        stateFile.writeAdapter();
+        showProfileStatus(I18n.t("profSavedToast") + ": " + name);
+    }
+
+    function applyProfile(id) {
+        const p = profilesList.find(it => it && it.id === id);
+        if (!p) return;
+        const prevWall = currentWallpaper;
+        const prevPreset = colorPreset;
+        const prevMode = mode;
+        const prevScheme = scheme;
+
+        if (p.glassMode !== undefined) glassMode = p.glassMode;
+        if (p.blurPreset !== undefined) blurPreset = p.blurPreset;
+        if (p.frostedOpacity !== undefined) frostedOpacity = Number(p.frostedOpacity);
+        if (p.blurSize !== undefined) blurSize = Number(p.blurSize);
+        if (p.blurPasses !== undefined) blurPasses = Number(p.blurPasses);
+        if (p.blurVibrancy !== undefined) blurVibrancy = Number(p.blurVibrancy);
+        if (p.blurContrast !== undefined) blurContrast = Number(p.blurContrast);
+        if (p.blurBrightness !== undefined) blurBrightness = Number(p.blurBrightness);
+        if (p.blurNoise !== undefined) blurNoise = Number(p.blurNoise);
+        if (p.activeOpacity !== undefined) activeOpacity = Number(p.activeOpacity);
+        if (p.uiDensity !== undefined) uiDensity = p.uiDensity;
+        if (p.cornerProfile !== undefined) cornerProfile = p.cornerProfile;
+        if (p.popupStyle !== undefined) popupStyle = p.popupStyle;
+        if (p.fontUiFamily !== undefined) fontUiFamily = p.fontUiFamily;
+        if (p.fontMonoFamily !== undefined) fontMonoFamily = p.fontMonoFamily;
+        if (p.barStyle !== undefined) barStyle = p.barStyle;
+        if (p.barPosition !== undefined) barPosition = p.barPosition;
+        if (p.barHeight !== undefined) barHeight = Number(p.barHeight);
+        if (p.rounding !== undefined) rounding = Number(p.rounding);
+        if (p.gapsIn !== undefined) gapsIn = Number(p.gapsIn);
+        if (p.gapsOut !== undefined) gapsOut = Number(p.gapsOut);
+        if (p.animSpeed !== undefined) animSpeed = p.animSpeed;
+        if (p.animDurationScale !== undefined) animDurationScale = Number(p.animDurationScale);
+        if (p.animWindowStyle !== undefined) animWindowStyle = p.animWindowStyle;
+        if (p.animWorkspaceStyle !== undefined) animWorkspaceStyle = p.animWorkspaceStyle;
+        if (p.animLayerStyle !== undefined) animLayerStyle = p.animLayerStyle;
+        if (p.springStiffness !== undefined) springStiffness = Number(p.springStiffness);
+        if (p.springDamping !== undefined) springDamping = Number(p.springDamping);
+        if (p.animWindowsEnabled !== undefined) animWindowsEnabled = !!p.animWindowsEnabled;
+        if (p.animWorkspacesEnabled !== undefined) animWorkspacesEnabled = !!p.animWorkspacesEnabled;
+        if (p.animLayersEnabled !== undefined) animLayersEnabled = !!p.animLayersEnabled;
+        if (p.animBorderEnabled !== undefined) animBorderEnabled = !!p.animBorderEnabled;
+        if (p.customAccent !== undefined) customAccent = String(p.customAccent || "");
+        if (p.accentVibrancy !== undefined) accentVibrancy = Number(p.accentVibrancy);
+        if (p.mode !== undefined) mode = p.mode;
+        if (p.scheme !== undefined) scheme = p.scheme;
+        if (p.colorPreset !== undefined) colorPreset = p.colorPreset;
+        if (p.wallpaper && String(p.wallpaper).length > 0) currentWallpaper = String(p.wallpaper);
+        activeProfileId = p.id;
+
+        stateFile.writeAdapter();
+        applyHyprAppearance();
+        hyprAnimReloadTimer.restart();
+
+        const wallChanged = (currentWallpaper !== prevWall);
+        if (colorPreset === "matugen") {
+            if (wallChanged || mode !== prevMode || scheme !== prevScheme || prevPreset !== "matugen") {
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    "--wallpaper", currentWallpaper,
+                    "--mode", mode,
+                    "--scheme", scheme
+                ]);
+            }
+        } else {
+            if (wallChanged) {
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    "--wallpaper", currentWallpaper
+                ]);
+            }
+            if (colorPreset !== prevPreset) {
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/qs-theme",
+                    "apply", colorPreset
+                ]);
+            }
+        }
+        showProfileStatus(I18n.t("profAppliedToast") + ": " + p.name);
+        showStatusOsd("󰆓", p.name, (p.mode || "dark") + " · " + (p.barStyle || "pills"), true);
+    }
+
+    function deleteProfile(id) {
+        const list = profilesList.filter(p => p && p.id !== id);
+        profilesAdapter.itemsJson = JSON.stringify(list);
+        profilesFile.writeAdapter();
+        if (activeProfileId === id) {
+            activeProfileId = "";
+            stateFile.writeAdapter();
+        }
+    }
+
+    function exportProfilesToClipboard() {
+        const payload = JSON.stringify(profilesList, null, 2);
+        Quickshell.execDetached(["wl-copy", payload]);
+        showProfileStatus(I18n.t("profExportedToast"));
+    }
+
+    function importProfilesFromClipboard() {
+        if (profileImportProc.running) return;
+        profileImportProc.running = true;
+    }
+
+    property Process profileImportProc: Process {
+        command: ["wl-paste", "-n"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                try {
+                    const parsed = JSON.parse(data.trim());
+                    const incoming = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === "object" ? [parsed] : []);
+                    const valid = incoming.filter(p => p && typeof p === "object" && typeof p.name === "string" && p.name.trim().length > 0);
+                    if (valid.length === 0) {
+                        root.showProfileStatus(I18n.t("profImportErr"));
+                        return;
+                    }
+                    const list = root.profilesList.slice();
+                    let added = 0;
+                    for (let i = 0; i < valid.length; i++) {
+                        const item = Object.assign({}, valid[i]);
+                        item.name = String(item.name).trim().slice(0, 42);
+                        item.id = "p_" + (Date.now() + i);
+                        const idx = list.findIndex(x => x && String(x.name || "").toLowerCase() === item.name.toLowerCase());
+                        if (idx >= 0) list.splice(idx, 1);
+                        list.unshift(item);
+                        added++;
+                    }
+                    profilesAdapter.itemsJson = JSON.stringify(list);
+                    profilesFile.writeAdapter();
+                    root.showProfileStatus(I18n.t("profImportedToast") + " (" + added + ")");
+                } catch (e) {
+                    root.showProfileStatus(I18n.t("profImportErr"));
+                }
+            }
+        }
     }
 
     function restartShellClean() {
@@ -1920,6 +2408,8 @@ QtObject {
 
         refreshWallpapers();
         parseOsRelease(osReleaseFile.text());
+        const h = String(hostNameFile.text() || "").trim();
+        if (h.length > 0) hostName = h;
         firstRunCheckTimer.restart();
     }
 
@@ -1930,6 +2420,55 @@ QtObject {
             if (!root.firstRunDone) {
                 root.openWelcome();
             }
+        }
+    }
+
+    property FileView hostNameFile: FileView {
+        id: hostNameFile
+        path: "/etc/hostname"
+        blockLoading: true
+        onLoaded: {
+            const h = String(text() || "").trim();
+            if (h.length > 0) root.hostName = h;
+        }
+    }
+
+    property FileView profilesFile: FileView {
+        id: profilesFile
+        path: Qt.resolvedUrl("../profiles.json")
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+
+        adapter: JsonAdapter {
+            id: profilesAdapter
+            property string itemsJson: "[]"
+        }
+    }
+
+    property FileView userKeybindsFile: FileView {
+        id: userKeybindsFile
+        path: Qt.resolvedUrl("../user_keybinds.json")
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+
+        adapter: JsonAdapter {
+            id: userKeybindsAdapter
+            property string itemsJson: "[]"
+        }
+    }
+
+    property FileView userRulesFile: FileView {
+        id: userRulesFile
+        path: Qt.resolvedUrl("../user_rules.json")
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+
+        adapter: JsonAdapter {
+            id: userRulesAdapter
+            property string itemsJson: "[]"
         }
     }
 
@@ -2000,6 +2539,37 @@ QtObject {
             property int gapsIn: 6
             property real activeOpacity: 0.94
             property string animSpeed: "snappy"
+            property real animDurationScale: 1.0
+            property string animWindowStyle: "popin"
+            property string animWorkspaceStyle: "slide"
+            property string animLayerStyle: "popin"
+            property int springStiffness: 420
+            property int springDamping: 31
+            property bool animWindowsEnabled: true
+            property bool animWorkspacesEnabled: true
+            property bool animLayersEnabled: true
+            property bool animBorderEnabled: true
+            property int borderSize: 2
+            property int borderAngle: 45
+            property bool shadowEnabled: true
+            property int shadowRange: 18
+            property string windowLayout: "dwindle"
+            property bool focusFollowsMouse: true
+            property real mouseSensitivity: 0.0
+            property bool touchpadNaturalScroll: true
+            property string notifPosition: "top-right"
+            property int notifTimeoutSec: 5
+            property bool notifCompact: false
+            property bool notifPrivacy: false
+            property bool notifSound: false
+            property string notifMutedAppsCsv: ""
+            property string lockClockStyle: "horizontal"
+            property bool lockShowMedia: true
+            property bool lockShowWeather: true
+            property string lockGreeting: ""
+            property real lockBlurStrength: 0.72
+            property real lockDimAmount: 0.42
+            property string activeProfileId: ""
             property string deviceType: "auto"
             property bool firstRunDone: true
             property bool barShowUpdates: true
@@ -2029,6 +2599,7 @@ QtObject {
             property bool ccShowAlertsTab: true
             property bool ccShowClipTab: true
             property string barStyle: "pills"
+            property string ccStyle: "auto"
             property string barPosition: "top"
             property int barHeight: 42
             property string barCenterMode: "island"

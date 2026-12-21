@@ -29,8 +29,36 @@ PanelWindow {
 
     property bool hoverRevealed: false
     property string hoveredTooltip: ""
+    property string hoveredMatch: ""
+    property bool tipCardHovered: false
     property real hoverRowX: -9999
     property real tooltipTargetX: width * 0.5
+
+    readonly property var hoveredAppWindows: hoveredMatch.length > 0 ? matchingWindows(hoveredMatch) : []
+
+    function matchingWindows(matchStr) {
+        if (!matchStr || !Hyprland.toplevels) return [];
+        const list = Hyprland.toplevels.values;
+        const m = String(matchStr).toLowerCase();
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            if (!t) continue;
+            const ipc = t.lastIpcObject || {};
+            if (ipc.hidden) continue;
+            const cls = (ipc.class || "").toLowerCase();
+            const title = (t.title || ipc.title || "").toLowerCase();
+            if (cls.includes(m) || (m === "nvim" && title.includes("nvim")) || (m === "btop" && title.includes("btop"))) {
+                const ws = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 1);
+                out.push({
+                    addr: ipc.address || "",
+                    title: t.title || ipc.title || ipc.class || matchStr,
+                    ws: ws
+                });
+            }
+        }
+        return out.slice(0, 4);
+    }
 
     function waveFor(item) {
         if (!item || hoverRowX < -1000) return 0.0;
@@ -107,17 +135,60 @@ PanelWindow {
     }
 
     implicitWidth: Math.max(460, dockPill.implicitWidth + 44)
-    implicitHeight: dockShown ? (iconBox + 60) : 5
+    implicitHeight: dockShown ? (iconBox + 210) : 5
     color: "transparent"
+
+    mask: Region {
+        item: dockHitBase
+        regions: [
+            Region { item: dockPillMask },
+            Region { item: dockTipMask }
+        ]
+    }
+
+    Item {
+        id: dockHitBase
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+        height: 6
+    }
+
+    Item {
+        id: dockPillMask
+        x: dockWin.dockShown ? dockPill.x : 0
+        y: dockWin.dockShown ? dockPill.y : 0
+        width: dockWin.dockShown ? dockPill.width : 0
+        height: dockWin.dockShown ? dockPill.height : 0
+    }
+
+    Item {
+        id: dockTipMask
+        x: dockTip.shown ? dockTip.x : 0
+        y: dockTip.shown ? dockTip.y : 0
+        width: dockTip.shown ? dockTip.width : 0
+        height: dockTip.shown ? dockTip.height : 0
+    }
 
     Timer {
         id: hideTimer
         interval: 340
         repeat: false
         onTriggered: {
-            if (!sensorHover.hovered && !dockHover.hovered) {
+            if (!sensorHover.hovered && !dockHover.hovered && !dockWin.tipCardHovered) {
                 dockWin.hoverRevealed = false;
                 dockWin.hoveredTooltip = "";
+                dockWin.hoveredMatch = "";
+            }
+        }
+    }
+
+    Timer {
+        id: tipHideTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            if (!dockWin.tipCardHovered && !dockHover.hovered) {
+                dockWin.hoveredTooltip = "";
+                dockWin.hoveredMatch = "";
             }
         }
     }
@@ -135,9 +206,10 @@ PanelWindow {
         }
     }
 
-    // Gliding floating tooltip
+    // Gliding floating tooltip + interactive Running Windows Peek card
     Rectangle {
         id: dockTip
+        readonly property bool hasWins: dockWin.hoveredAppWindows.length > 0
         readonly property bool shown: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
         visible: opacity > 0.01
         opacity: shown ? 1.0 : 0.0
@@ -145,26 +217,117 @@ PanelWindow {
         x: Math.max(12, Math.min(parent.width - width - 12, Math.round(dockWin.tooltipTargetX - width * 0.5)))
         anchors.bottom: dockPill.top
         anchors.bottomMargin: shown ? 10 : 4
-        implicitWidth: tipLbl.implicitWidth + 18
-        implicitHeight: 24
-        radius: Theme.rSm
+        implicitWidth: hasWins ? 248 : (tipLbl.implicitWidth + 18)
+        implicitHeight: hasWins ? (dockWinCol.implicitHeight + 16) : 24
+        radius: hasWins ? Theme.rMd : Theme.rSm
         color: Theme.panelBg
         border.width: Theme.isSolid ? 1 : 0
         border.color: Theme.hairline
+        clip: true
 
         Behavior on x { NumberAnimation { duration: ShellState.animMs(155); easing.type: Easing.OutExpo } }
         Behavior on opacity { NumberAnimation { duration: ShellState.animMs(115) } }
         Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
         Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutExpo } }
 
+        HoverHandler {
+            onHoveredChanged: {
+                dockWin.tipCardHovered = hovered;
+                if (hovered) { hideTimer.stop(); tipHideTimer.stop(); }
+                else { tipHideTimer.restart(); hideTimer.restart(); }
+            }
+        }
+
         Text {
             id: tipLbl
+            visible: !dockTip.hasWins
             anchors.centerIn: parent
             text: dockWin.hoveredTooltip
             font.family: Theme.fontUi
             font.pixelSize: 11
             font.weight: Font.Medium
             color: Theme.fgSurface
+        }
+
+        ColumnLayout {
+            id: dockWinCol
+            visible: dockTip.hasWins
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 8
+            spacing: 4
+
+            Text {
+                text: dockWin.hoveredTooltip.toUpperCase() + "  ·  " + dockWin.hoveredAppWindows.length
+                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.9
+                color: Theme.primary; Layout.leftMargin: 4
+            }
+
+            Repeater {
+                model: dockWin.hoveredAppWindows
+                Rectangle {
+                    id: dwItem
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    radius: Theme.rSm
+                    color: dwM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8; anchors.rightMargin: 6
+                        spacing: 6
+                        Rectangle {
+                            implicitWidth: 20; implicitHeight: 16; radius: 4
+                            color: dwM.containsMouse ? Theme.primary : Theme.tonalHigh
+                            Text {
+                                anchors.centerIn: parent
+                                text: String(dwItem.modelData.ws)
+                                font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                color: dwM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
+                            }
+                        }
+                        Text {
+                            text: dwItem.modelData.title
+                            font.family: Theme.fontUi; font.pixelSize: 11
+                            font.weight: dwM.containsMouse ? Font.DemiBold : Font.Normal
+                            color: dwM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            elide: Text.ElideRight; Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "󰅖"
+                            font.family: Theme.fontIcon; font.pixelSize: 11
+                            color: dwClsM.containsMouse ? Theme.errorColor : Theme.fgSurfaceVariant
+                            opacity: 0.72
+                            MouseArea {
+                                id: dwClsM
+                                anchors.fill: parent; anchors.margins: -4
+                                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (dwItem.modelData.addr) Hyprland.dispatch("closewindow address:" + dwItem.modelData.addr);
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: dwM
+                        anchors.fill: parent
+                        anchors.rightMargin: 22
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (dwItem.modelData.addr) Hyprland.dispatch("focuswindow address:" + dwItem.modelData.addr);
+                            else Hyprland.dispatch("workspace " + dwItem.modelData.ws);
+                            dockWin.tipCardHovered = false;
+                            dockWin.hoveredTooltip = "";
+                            dockWin.hoveredMatch = "";
+                            dockWin.hoverRevealed = false;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -278,10 +441,12 @@ PanelWindow {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         onEntered: {
+                            tipHideTimer.stop();
                             dockWin.hoveredTooltip = appTile.modelData.name;
+                            dockWin.hoveredMatch = appTile.modelData.match || "";
                             dockWin.tooltipTargetX = dockPill.x + dockRow.x + appTile.x + appTile.width * 0.5;
                         }
-                        onExited: if (dockWin.hoveredTooltip === appTile.modelData.name) dockWin.hoveredTooltip = ""
+                        onExited: if (dockWin.hoveredTooltip === appTile.modelData.name) tipHideTimer.restart()
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
                                 dockWin.hoverRevealed = false;

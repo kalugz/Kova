@@ -26,6 +26,7 @@ Singleton {
         if (dnd) {
             popups = [];
         }
+        ShellState.showStatusOsd(dnd ? "󰂛" : "󰂚", dnd ? "Do Not Disturb ON" : "Notifications Active", dnd ? "Toasts silenced" : "Alerts resumed", dnd);
     }
 
     function markAllRead() {
@@ -66,13 +67,15 @@ Singleton {
     function handleIncoming(notif) {
         const uid = nextSeq++;
         const isCritical = notif.urgency === NotificationUrgency.Critical;
+        const userTimeoutMs = Math.max(2000, Math.min(15000, (ShellState.notifTimeoutSec || 5) * 1000));
         const timeoutMs = notif.expireTimeout > 0
             ? Math.max(2000, Math.min(15000, notif.expireTimeout))
-            : (isCritical ? 8000 : 5000);
+            : (isCritical ? Math.max(8000, userTimeoutMs) : userTimeoutMs);
 
+        const appNameStr = notif.appName || "System";
         const entry = {
             uid: uid,
-            appName: notif.appName || "System",
+            appName: appNameStr,
             appIcon: notif.appIcon || "",
             image: notif.image || "",
             summary: notif.summary || "Notification",
@@ -91,10 +94,19 @@ Singleton {
             unreadCount += 1;
         }
 
-        // Show floating toast unless DND is enabled (critical alerts bypass DND)
-        if (!dnd || isCritical) {
+        const isMutedApp = ShellState.isNotifAppMuted(appNameStr);
+
+        // Show floating toast unless DND or muted app is enabled (critical alerts bypass DND)
+        if ((!dnd && !isMutedApp) || isCritical) {
             activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
             popups = [entry].concat(popups).slice(0, maxPopups);
+            if (ShellState.notifSound && !dnd) {
+                Quickshell.execDetached([
+                    "bash", "-lc",
+                    "command -v canberra-gtk-play >/dev/null 2>&1 && canberra-gtk-play -i message-new-instant || " +
+                    "(command -v paplay >/dev/null 2>&1 && [ -f /usr/share/sounds/freedesktop/stereo/message.oga ] && paplay /usr/share/sounds/freedesktop/stereo/message.oga)"
+                ]);
+            }
         }
     }
 

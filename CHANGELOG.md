@@ -1,3 +1,40 @@
+# Kova v4.2.0
+
+**The Mega Studio Release — Sculpted Island (Notch) Bar, All-in-One Side Control Center, Visual Profiles, Motion Engine, Keybind Editor, Window Rules, Notifications & Lockscreen Studios + Launcher v2**
+
+### What's New in v4.2.0
+- **5th Bar Style: Sculpted `Island (Notch)` (`barStyle = "island"`) + Live Music Cava/Lyrics & Dynamic Island Morph:**
+  - Compact centered notch using C1 concave `CrownSurface` bezel-hugging shoulders (matching `MediaPopup` identically) with strict `mask: Region` click-through across left and right screen edges.
+  - While playing media, smoothly expands a live capsule with mini rounded album art, 4-bar Cava micro-equalizer (0% idle GPU), and synced karaoke lyrics; scrolling skips tracks and clicking expands `MediaPopup` seamlessly with **0.0px gap**. Also controllable via `kova-ctl bar island`.
+- **Kova Bento Dashboard (`SUPER + H` / `kova-ctl dashboard`):**
+  - Lazy-loaded Caelestia-inspired Material 3 Expressive Bento Grid hub (**0 MB idle RAM**) combining user greeting & quick toggles (`Zen`, `Game`, `Awake`, `Dark/Light`), giant clock & live weather, active Media Player with synced lyrics & Android 13 wavy scrubber, interactive calendar, live Focus Todo list, and CPU/RAM/DISK meters.
+- **Workspace & Dock Hover Window Peek:**
+  - Hovering any occupied workspace on the bar reveals a crisp window-peek popover (`click` jumps directly to that window); hovering a running app in `Dock` shows its open windows across workspaces with 1-click focus or close (`×`) and click-through `mask: Region`.
+- **Zen Mode (`SUPER + SHIFT + Z` / `kova-ctl zen`) & Universal Status OSD:**
+  - Instant distraction-free mode hiding panel, dock, and desktop widgets with one shortcut.
+  - Upgraded `OsdPopup` with smooth status pill feedback for Zen Mode, Game Mode, Awake, Frosted/Solid toggle, DND, live XKB Keyboard Layout changes, and Profile switches.
+- **Dedicated All-in-One Right-Side `IslandControlCenter`:**
+  - Lazy-loaded floating right-edge control sheet (`348px`, **0 MB idle RAM**) auto-enabled in `Island` mode and selectable for any bar layout in `Kova Studio → Panel & Dock → Control Center` (`Auto / Standard / All-in-One Side Sheet`).
+  - Integrates Hero Clock & localized date, 4-tile **Quick** strip (`Wi-Fi`, `Silent/DND`, `Night Light`, **`Awake / Caffeine`** pausing `hypridle`), inline **Mini Media Player** with Android 13 `WavyProgressBar`, inline **Notifications**, **Levels** with expandable **Audio Output & Bluetooth Switcher**, interactive **Calendar**, compact **System** meters (`CPU / RAM / DISK`), and a `Settings` footer pill.
+- **Material You Kova Studio Redesign + Visual Profiles (`Kova Studio → Profiles`):**
+  - Refreshed left navigation rail with circular Material You user avatar (`user@host`), expandable `Ctrl+F` search pill, vivid solid `Theme.primary` active pills with WCAG-safe contrast ink, `22px` page headers, and distro footer.
+  - Full **Visual Profiles** engine persisted in `~/.config/quickshell/profiles.json` — wide **wallpaper preview banner cards** with one-click `Apply`, `Delete`, and clipboard JSON **Export / Import**.
+- **Motion & Animations Studio (`Kova Studio → Appearance`):**
+  - 5 synced Hyprland 0.57 (Lua) + Quickshell profiles (`Instant`, `Snappy`, `Smooth`, `Bouncy M3`, `Minimal`), independent Window/Workspace/Layer styles, Duration Scale (`0.4x–1.8x`), Spring Stiffness & Damping sliders, category ON/OFF chips, and live **Test Motion** sandbox.
+- **Windows & Per-App Window Rules Studio (`Kova Studio → Windows`):**
+  - Live controls for border thickness, gradient angle, drop shadows & range, tiling layout (`Dwindle / Master`), focus-follows-mouse, touchpad natural scroll, and mouse sensitivity, plus a graphical **Per-App Window Rules** builder (Float, Center, Opacity, Workspace) synced cleanly to `~/.config/hypr/modules/user_rules.lua`.
+- **Graphical Keybind Editor (`Kova Studio → Keybinds`):**
+  - Build custom Hyprland shortcuts in GUI with clickable modifier chips (`SUPER / SHIFT / CTRL / ALT`), `Exec / Dispatch` modes, toggle ON/OFF, delete, and live sync to `~/.config/hypr/modules/user_binds.lua` (`qs-hypr-sync`) alongside a built-in Kova shortcut reference.
+- **Notifications Studio (`Kova Studio → Notifications`):**
+  - Customize toast screen position (`Top Right / Top Center / Bottom Right / Bottom Left`), display duration (`2–15s`), **Compact Mode**, **Privacy Mode** (masks message body on toasts), optional notification chime, 1-click **Test Alert**, and per-app muted filter.
+- **Lockscreen Studio (`Kova Studio → Lockscreen`):**
+  - Choose between **Horizontal** and **Android 15 Stacked Giant** clocks, tune wallpaper blur and dimming intensity, toggle lockscreen media & weather cards, set a custom greeting, and preview live with one click.
+- **App Launcher v2 (`SUPER + R`):**
+  - `@` Command Palette now lists all saved **Profiles** (`@profile ...`), bar styles (`@island`, `@crown`, `@pills`, `@floating`, `@attached`), motion presets (`@bouncy`, `@snappy`, `@smooth`, `@minimal`, `@instant`), and `@awake`.
+  - `=` Calculator now includes a built-in **Unit Converter** (`= 100 km to mi`, `= 72 f to c`, `= 25 cm to in`, `= 2 gb to mb`) and **HEX Color Inspector** (`= #aac7ff` → `rgb` + `hsl`).
+
+---
+
 # Kova v4.0.1
 
 **Installer & Updater Hardening — Automatic GPU Detection (NVIDIA / AMD / Intel), Symlink-Safe `kova-update` & Interactive Zsh Setup**

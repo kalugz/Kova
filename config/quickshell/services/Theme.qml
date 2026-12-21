@@ -166,6 +166,7 @@ QtObject {
     readonly property int rMd: cornerProfile === "sharp" ? 8  : (cornerProfile === "pill" ? 20 : 15)
     readonly property int rLg: cornerProfile === "sharp" ? 11 : (cornerProfile === "pill" ? 26 : 20)
     readonly property int rXl: cornerProfile === "sharp" ? 14 : (cornerProfile === "pill" ? 32 : 26)
+    readonly property int rPill: 999
 
     // --- Live UI Density Tokens (compact | comfortable) ---
     readonly property bool isCompact: ShellState.uiDensity === "compact"

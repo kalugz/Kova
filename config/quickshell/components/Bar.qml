@@ -18,9 +18,11 @@ PanelWindow {
     readonly property bool isCrown:    ShellState.barStyle === "crown"
     readonly property bool isFloating: ShellState.barStyle === "floating"
     readonly property bool isAttached: ShellState.barStyle === "attached"
-    readonly property bool isEdgeBar:  isAttached || isCrown
+    readonly property bool isIsland:   ShellState.barStyle === "island"
+    readonly property bool isEdgeBar:  isAttached || isCrown || isIsland
     readonly property bool isBottom:   ShellState.barPosition === "bottom"
     readonly property int  barH:       Math.max(34, Math.min(48, ShellState.barHeight || 42))
+    readonly property int  islandH:    Math.max(32, Math.min(40, barH - 4))
     readonly property int  wingH:      Math.max(32, barH - 4)
     readonly property int  crownH:     barH + 6
     readonly property int  topPad:     isEdgeBar ? 0 : 10
@@ -54,29 +56,32 @@ PanelWindow {
     }
 
     readonly property int  frameR:          (isCrown && ShellState.screenFrame) ? 16 : 0
-    readonly property int  baseBarH:        isCrown ? Math.max(crownH + 4, wingH + frameR + 2) : (barH + topPad)
+    readonly property int  baseBarH:        isIsland ? islandH : (isCrown ? Math.max(crownH + 4, wingH + frameR + 2) : (barH + topPad))
     readonly property bool hasActiveDrawer: isThisScreenActive && (ShellState.controlCenterVisible || ShellState.mediaPopupVisible || ShellState.audioPopupVisible || ShellState.sysMonVisible)
     readonly property Item activeDrawerItem: ccDrawerLoader.item || mediaDrawerLoader.item || audioDrawerLoader.item || sysDrawerLoader.item
 
     // Fixed PanelWindow height covers both the bar and docked drawers so opening/closing
     // NEVER triggers a Wayland wl_egl_window_resize (0px bar jump, 240Hz silk, 100% click-through via mask).
-    implicitHeight: Math.min(screen ? screen.height : 1080, baseBarH + 860)
-    exclusiveZone: isCrown ? wingH : (barH + topPad)
+    implicitHeight: ShellState.useSideControlCenter
+        ? (screen ? screen.height : 1080)
+        : Math.min(screen ? screen.height : 1080, baseBarH + 860)
+    exclusiveZone: isIsland ? islandH : (isCrown ? wingH : (barH + topPad))
     color: "transparent"
 
     mask: Region {
         item: barHitMask
         regions: [
-            Region { item: drawerMaskProxy }
+            Region { item: drawerMaskProxy },
+            Region { item: peekMaskProxy }
         ]
     }
 
     Item {
         id: barHitMask
-        x: 0
+        x: barWindow.isIsland ? Math.round((barWindow.width - islandNotch.width) * 0.5) : 0
         y: barWindow.isBottom ? (barWindow.height - height) : 0
-        width: barWindow.width
-        height: barWindow.isCrown ? barWindow.crownH : (barWindow.barH + barWindow.topPad)
+        width: barWindow.isIsland ? islandNotch.width : barWindow.width
+        height: barWindow.isIsland ? barWindow.islandH : (barWindow.isCrown ? barWindow.crownH : (barWindow.barH + barWindow.topPad))
     }
 
     Item {
@@ -86,6 +91,84 @@ PanelWindow {
         y: tgt ? tgt.y : 0
         width: tgt ? tgt.width : 0
         height: tgt ? tgt.height : 0
+    }
+
+    // Workspace Hover Window Peek state & click-through mask proxy
+    property int pendingPeekWsId: -1
+    property int peekWsId: -1
+    property real peekAnchorX: width * 0.5
+    property bool peekCardHovered: false
+    readonly property var peekWindows: peekWsId > 0 ? windowsForWorkspace(peekWsId) : []
+    readonly property bool wsPeekShown: peekWsId > 0 && peekWindows.length > 0 && !hasActiveDrawer
+
+    function windowsForWorkspace(wsId) {
+        if (!Hyprland.toplevels || wsId <= 0) return [];
+        const list = Hyprland.toplevels.values;
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            if (!t) continue;
+            const ipc = t.lastIpcObject || {};
+            if (ipc.hidden) continue;
+            const wid = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
+            if (wid === wsId) {
+                out.push({
+                    addr: ipc.address || "",
+                    cls: ipc.class || "Window",
+                    title: t.title || ipc.title || ipc.class || "Window",
+                    floating: !!ipc.floating
+                });
+            }
+        }
+        return out.slice(0, 6);
+    }
+
+    function requestWorkspacePeek(wsId, centerX) {
+        if (hasActiveDrawer) return;
+        peekHideTimer.stop();
+        pendingPeekWsId = wsId;
+        peekAnchorX = centerX;
+        if (peekWsId > 0) {
+            peekWsId = wsId;
+        } else {
+            peekShowTimer.restart();
+        }
+    }
+
+    function cancelWorkspacePeek() {
+        peekShowTimer.stop();
+        peekHideTimer.restart();
+    }
+
+    Timer {
+        id: peekShowTimer
+        interval: 165
+        repeat: false
+        onTriggered: {
+            if (!barWindow.hasActiveDrawer && barWindow.pendingPeekWsId > 0) {
+                barWindow.peekWsId = barWindow.pendingPeekWsId;
+            }
+        }
+    }
+
+    Timer {
+        id: peekHideTimer
+        interval: 180
+        repeat: false
+        onTriggered: {
+            if (!barWindow.peekCardHovered) {
+                barWindow.peekWsId = -1;
+                barWindow.pendingPeekWsId = -1;
+            }
+        }
+    }
+
+    Item {
+        id: peekMaskProxy
+        x: barWindow.wsPeekShown ? wsPeekCard.x : 0
+        y: barWindow.wsPeekShown ? wsPeekCard.y : 0
+        width: barWindow.wsPeekShown ? wsPeekCard.width : 0
+        height: barWindow.wsPeekShown ? wsPeekCard.height : 0
     }
 
     readonly property var hyprMon: {
@@ -168,13 +251,489 @@ PanelWindow {
             y: barWindow.isBottom ? 0 : barWindow.topPad
             width: parent.width - 2 * barWindow.sidePad
             height: barWindow.barH
-            visible: !barWindow.isPills && !barWindow.isCrown
+            visible: !barWindow.isPills && !barWindow.isCrown && !barWindow.isIsland
             cornerRadius: barWindow.isAttached ? 0 : barWindow.pillRad
             borderless: barWindow.isAttached
         }
 
+        // 2b. Compact Centered Sculpted Island / Notch Bar (Concave CrownSurface wings matching Dynamic Island — 100% click-through on sides)
+        Item {
+            id: islandNotch
+            visible: barWindow.isIsland && !(ShellState.mediaPopupVisible && barWindow.isThisScreenActive)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: barWindow.isBottom ? (parent.height - height) : 0
+            width: Math.min(Math.max(272, parent.width - 24), islandRow.implicitWidth + 56)
+            height: barWindow.islandH
+
+            onWidthChanged: {
+                if (barWindow.isIsland && width > 80 && barWindow.isThisScreenActive) {
+                    ShellState.centerPillWidth = Math.max(140, width - 36);
+                }
+            }
+
+            Behavior on width { NumberAnimation { duration: ShellState.animMs(190); easing.type: ShellState.animEase } }
+
+            readonly property int activeWsId: barWindow.hyprMon?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
+            readonly property int wsCount: Math.max(4, Math.min(8, Math.max(ShellState.barWorkspaceCount || 4, activeWsId)))
+
+            function isWsOccupied(wsId) {
+                const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
+                for (let i = 0; i < list.length; i++) {
+                    if (list[i].id === wsId) return true;
+                }
+                return false;
+            }
+
+            // Sculpted C1 concave edge-fusing notch (identical silhouette to Dynamic Island / MediaPopup)
+            CrownSurface {
+                anchors.fill: parent
+                attachEdge: barWindow.isBottom ? "bottom" : "top"
+                attachStart: false
+                attachEnd: false
+                wingRadius: 15
+                outerRadius: 15
+            }
+
+            RowLayout {
+                id: islandRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                // 1. Distro Logo (LMB = Launcher, RMB = About, 3x = Language)
+                Item {
+                    id: islLogo
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    property int secretClicks: 0
+                    Timer {
+                        id: islSecretReset
+                        interval: 750
+                        repeat: false
+                        onTriggered: islLogo.secretClicks = 0
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: ShellState.distroIcon
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 15
+                        color: ShellState.launcherOpen ? Theme.tertiary : Theme.primary
+                        scale: islLogoM.pressed ? 0.86 : (islLogoM.containsMouse ? 1.12 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+                    }
+
+                    MouseArea {
+                        id: islLogoM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                ShellState.toggleAbout();
+                                return;
+                            }
+                            islLogo.secretClicks += 1;
+                            islSecretReset.restart();
+                            if (islLogo.secretClicks >= 3) {
+                                islLogo.secretClicks = 0;
+                                islSecretReset.stop();
+                                ShellState.closeAll();
+                                ShellState.toggleLang();
+                            } else {
+                                ShellState.toggleLauncher();
+                            }
+                        }
+                    }
+                }
+
+                // 2. Compact Workspaces Strip (Vivid primary active pill + crisp digits, scroll switches)
+                Item {
+                    implicitWidth: islWsRow.implicitWidth
+                    implicitHeight: 24
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onWheel: wheel => {
+                            Hyprland.dispatch(wheel.angleDelta.y > 0 ? "workspace e-1" : "workspace e+1");
+                        }
+                    }
+
+                    Row {
+                        id: islWsRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        Repeater {
+                            model: islandNotch.wsCount
+
+                            Rectangle {
+                                id: islWsPill
+                                required property int index
+                                readonly property int wsId: index + 1
+                                readonly property bool isAct: islandNotch.activeWsId === wsId
+                                readonly property bool isOcc: islandNotch.isWsOccupied(wsId)
+
+                                width: isAct ? 28 : 20
+                                height: 22
+                                radius: Theme.cornerProfile === "sharp" ? 4 : 7
+                                color: isAct ? Theme.primary : (islWsM.containsMouse ? Theme.tonalHover : "transparent")
+
+                                Behavior on width { NumberAnimation { duration: ShellState.animMs(160); easing.type: ShellState.animEase } }
+                                Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: String(islWsPill.wsId)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: islWsPill.isAct || islWsPill.isOcc
+                                    color: islWsPill.isAct
+                                        ? Theme.contrastInk(Theme.primary)
+                                        : (islWsPill.isOcc ? Theme.fgSurface : Theme.fgSurfaceVariant)
+                                    opacity: islWsPill.isAct ? 1.0 : (islWsPill.isOcc ? 0.90 : 0.48)
+                                }
+
+                                MouseArea {
+                                    id: islWsM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: {
+                                        if (islWsPill.isOcc) {
+                                            const pt = islWsPill.mapToItem(barWindow.contentItem, islWsPill.width * 0.5, 0);
+                                            barWindow.requestWorkspacePeek(islWsPill.wsId, pt.x);
+                                        }
+                                    }
+                                    onExited: barWindow.cancelWorkspacePeek()
+                                    onClicked: {
+                                        barWindow.peekWsId = -1;
+                                        Hyprland.dispatch("workspace " + islWsPill.wsId);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Compact Date & Clock (Click opens Kova Hub / Media / Calendar / Weather)
+                Rectangle {
+                    implicitWidth: islClockRow.implicitWidth + 12
+                    implicitHeight: 24
+                    radius: Theme.rSm
+                    color: ShellState.mediaPopupOpen
+                        ? Theme.primaryContainer
+                        : (islClkM.containsMouse ? Theme.tonalHover : "transparent")
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
+
+                    RowLayout {
+                        id: islClockRow
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        RowLayout {
+                            spacing: 4
+                            Text {
+                                text: "󰃭"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 12
+                                color: ShellState.mediaPopupOpen ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                            }
+                            Text {
+                                text: Qt.formatDate(clock.date, "ddd, dd MMM")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: ShellState.mediaPopupOpen ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 4
+                            Text {
+                                text: "󰥔"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 12
+                                color: ShellState.mediaPopupOpen ? Theme.fgPrimaryContainer : Theme.primary
+                            }
+                            Text {
+                                text: Qt.formatDateTime(
+                                    clock.date,
+                                    ShellState.use12hClock
+                                        ? (ShellState.showClockSeconds ? "hh:mm:ss AP" : "hh:mm AP")
+                                        : (ShellState.showClockSeconds ? "HH:mm:ss" : "HH:mm")
+                                )
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: ShellState.mediaPopupOpen ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: islClkM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.toggleMediaPopup()
+                    }
+                }
+
+                // 4. Live Dynamic Island Activity Pill (Recording / Focus / Live Art + 4-Bar Cava + Lyrics)
+                Rectangle {
+                    id: islLivePill
+                    readonly property bool showMusic: !RecorderService.isRecording && !FocusService.running && MediaService.hasPlayer && MediaService.isPlaying
+                    readonly property bool showLyricsText: showMusic && ShellState.showBarLyrics && MediaService.currentLyricLine.length > 0
+                    visible: RecorderService.isRecording || FocusService.running || showMusic
+                    implicitWidth: Math.min(showMusic ? 228 : 138, islActRow.implicitWidth + 14)
+                    implicitHeight: 24
+                    radius: Theme.rPill
+                    color: RecorderService.isRecording
+                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.24)
+                        : Theme.primaryContainer
+                    clip: true
+                    Behavior on implicitWidth { NumberAnimation { duration: ShellState.animMs(170); easing.type: ShellState.animEase } }
+
+                    RowLayout {
+                        id: islActRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        // Mini rounded album art when music is playing
+                        Rectangle {
+                            visible: islLivePill.showMusic
+                            implicitWidth: 18
+                            implicitHeight: 18
+                            radius: 9
+                            color: Theme.tonalMid
+                            clip: true
+
+                            RoundedImage {
+                                anchors.fill: parent
+                                radius: 9
+                                source: MediaService.artUrl
+                                sourceWidth: 40
+                                sourceHeight: 40
+                            }
+                            Text {
+                                visible: MediaService.artUrl.length === 0
+                                anchors.centerIn: parent
+                                text: "󰝚"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 10
+                                color: Theme.fgPrimaryContainer
+                            }
+                        }
+
+                        // Icon for Recording / Focus
+                        Text {
+                            visible: !islLivePill.showMusic
+                            text: RecorderService.isRecording ? "󰑊" : "󱎫"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 11
+                            color: RecorderService.isRecording ? Theme.errorColor : Theme.fgPrimaryContainer
+                        }
+
+                        // Live Synced Lyrics or Track Title / Timer
+                        Text {
+                            text: RecorderService.isRecording
+                                ? ("REC " + RecorderService.formattedTime)
+                                : (FocusService.running
+                                    ? FocusService.formattedTime
+                                    : (islLivePill.showLyricsText ? MediaService.currentLyricLine : (MediaService.title || "Playing")))
+                            font.family: (RecorderService.isRecording || FocusService.running) ? Theme.fontMono : Theme.fontUi
+                            font.pixelSize: 10
+                            font.weight: (RecorderService.isRecording || FocusService.running || islLivePill.showLyricsText) ? Font.Bold : Font.DemiBold
+                            font.italic: islLivePill.showLyricsText
+                            color: RecorderService.isRecording ? Theme.errorColor : Theme.fgPrimaryContainer
+                            Layout.maximumWidth: islLivePill.showMusic ? 156 : 96
+                            elide: Text.ElideRight
+                        }
+
+                        // 4-Bar Live Cava Micro-Equalizer (0% GPU when paused or Game Mode!)
+                        Row {
+                            visible: islLivePill.showMusic && !ShellState.gameMode
+                            spacing: 2
+                            Layout.alignment: Qt.AlignVCenter
+                            Repeater {
+                                model: [2, 5, 9, 12]
+                                Rectangle {
+                                    required property int modelData
+                                    readonly property real lvl: (MediaService.bars && MediaService.bars.length > modelData)
+                                        ? Math.max(0.15, Math.min(1.0, MediaService.bars[modelData]))
+                                        : 0.25
+                                    width: 2
+                                    height: Math.max(4, Math.round(lvl * 13))
+                                    radius: 1
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Theme.fgPrimaryContainer
+                                    Behavior on height { NumberAnimation { duration: 75 } }
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (RecorderService.isRecording) {
+                                RecorderService.stop();
+                            } else if (mouse.button === Qt.MiddleButton && MediaService.hasPlayer) {
+                                MediaService.playPause();
+                            } else {
+                                ShellState.toggleMediaPopup();
+                            }
+                        }
+                        onWheel: wheel => {
+                            if (islLivePill.showMusic) {
+                                if (wheel.angleDelta.y > 0) MediaService.previous();
+                                else MediaService.next();
+                            }
+                        }
+                    }
+                }
+
+                // 5. Compact Battery Readout (Laptop only)
+                RowLayout {
+                    visible: PowerService.showBatteryOnBar
+                    spacing: 3
+                    Text {
+                        text: PowerService.batteryIcon
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: PowerService.charging ? Theme.primary : (PowerService.batteryPercent <= 18 ? Theme.errorColor : Theme.fgSurfaceVariant)
+                    }
+                    Text {
+                        text: PowerService.batteryPercent + "%"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: PowerService.batteryPercent <= 18 ? Theme.errorColor : Theme.fgSurface
+                    }
+                }
+
+                // 6. Compact Volume Readout (Scroll adjusts, LMB Audio/EQ, RMB/MMB mute)
+                Rectangle {
+                    visible: ShellState.barShowVolume
+                    implicitWidth: islVolRow.implicitWidth + 10
+                    implicitHeight: 24
+                    radius: Theme.rSm
+                    color: (ShellState.audioPopupOpen || ShellState.eqEnabled)
+                        ? Theme.primaryContainer
+                        : (islVolM.containsMouse ? Theme.tonalHover : "transparent")
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                    RowLayout {
+                        id: islVolRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Text {
+                            text: AudioService.volumeIcon
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 13
+                            color: AudioService.muted ? Theme.errorColor : ((ShellState.audioPopupOpen || ShellState.eqEnabled) ? Theme.fgPrimaryContainer : Theme.primary)
+                        }
+                        Text {
+                            text: AudioService.muted ? "MUTE" : (Math.round(AudioService.volume * 100) + "%")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: AudioService.muted ? Theme.errorColor : ((ShellState.audioPopupOpen || ShellState.eqEnabled) ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                        }
+                    }
+
+                    MouseArea {
+                        id: islVolM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.LeftButton) ShellState.toggleAudioPopup();
+                            else AudioService.toggleMute();
+                        }
+                        onWheel: wheel => AudioService.stepVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05)
+                    }
+                }
+
+                // 7. Notification Bell & Control Center Trigger (LMB = Island Control Center, RMB = DND)
+                Rectangle {
+                    implicitWidth: 26
+                    implicitHeight: 24
+                    radius: Theme.rSm
+                    color: ShellState.controlCenterOpen
+                        ? Theme.primary
+                        : (islBellM.containsMouse ? Theme.tonalHover : "transparent")
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: NotificationService.dnd ? "󰂛" : (NotificationService.unreadCount > 0 ? "󰂞" : "󰂚")
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: ShellState.controlCenterOpen
+                            ? Theme.contrastInk(Theme.primary)
+                            : (NotificationService.dnd ? Theme.outline : (NotificationService.unreadCount > 0 ? Theme.primary : Theme.fgSurface))
+                    }
+
+                    Rectangle {
+                        visible: NotificationService.unreadCount > 0 && !NotificationService.dnd && !ShellState.controlCenterOpen
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 4
+                        anchors.rightMargin: 4
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.primary
+                    }
+
+                    MouseArea {
+                        id: islBellM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) NotificationService.toggleDnd();
+                            else ShellState.toggleControlCenter();
+                        }
+                    }
+                }
+
+                // 8. Power Menu Button
+                Rectangle {
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: Theme.rSm
+                    color: islPwrM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22) : "transparent"
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰐥"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: islPwrM.containsMouse ? Theme.errorColor : Theme.tertiary
+                    }
+
+                    MouseArea {
+                        id: islPwrM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.togglePowerMenu()
+                    }
+                }
+            }
+        }
+
         // 3. Dynamic 3-Slot Layout Container (Left / Center / Right)
         Item {
+            visible: !barWindow.isIsland
             x: barWindow.sidePad + (barWindow.isPills ? 0 : (barWindow.isCrown ? 12 : 8))
             y: barWindow.isBottom ? 0 : barWindow.topPad
             width: parent.width - 2 * (barWindow.sidePad + (barWindow.isPills ? 0 : (barWindow.isCrown ? 12 : 8)))
@@ -258,14 +817,128 @@ PanelWindow {
     }
 
     // =========================================================================
+    // WORKSPACE HOVER WINDOW PEEK CARD (Zero extra surface, click any window to focus)
+    // =========================================================================
+    Rectangle {
+        id: wsPeekCard
+        z: 10
+        visible: opacity > 0.01
+        opacity: barWindow.wsPeekShown ? 1.0 : 0.0
+        scale: barWindow.wsPeekShown ? 1.0 : 0.94
+        width: 268
+        height: peekCol.implicitHeight + 20
+        x: Math.max(12, Math.min(barWindow.width - width - 12, Math.round(barWindow.peekAnchorX - width * 0.5)))
+        y: barWindow.isBottom
+            ? (barWindow.height - barWindow.baseBarH - height - 8)
+            : (barWindow.baseBarH + 8)
+        radius: Theme.rLg
+        color: Theme.panelBg
+        border.width: Theme.isSolid ? 1 : 0
+        border.color: Theme.hairline
+        clip: true
+
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(140); easing.type: ShellState.animEase } }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(120) } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: ShellState.animEase } }
+
+        HoverHandler {
+            onHoveredChanged: {
+                barWindow.peekCardHovered = hovered;
+                if (hovered) peekHideTimer.stop();
+                else peekHideTimer.restart();
+            }
+        }
+
+        ColumnLayout {
+            id: peekCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            spacing: 5
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: "WORKSPACE " + barWindow.peekWsId
+                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.1
+                    color: Theme.primary; Layout.fillWidth: true
+                }
+                Text {
+                    text: barWindow.peekWindows.length + " win"
+                    font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant; opacity: 0.72
+                }
+            }
+
+            Repeater {
+                model: barWindow.peekWindows
+                Rectangle {
+                    id: pwRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 30
+                    radius: Theme.rSm
+                    color: pwM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 9; anchors.rightMargin: 9
+                        spacing: 7
+                        Text {
+                            text: pwRow.modelData.floating ? "󱂬" : "󰖲"
+                            font.family: Theme.fontIcon; font.pixelSize: 12
+                            color: pwM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
+                        }
+                        Text {
+                            text: pwRow.modelData.title
+                            font.family: Theme.fontUi; font.pixelSize: 11
+                            font.weight: pwM.containsMouse ? Font.DemiBold : Font.Medium
+                            color: pwM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            elide: Text.ElideRight; Layout.fillWidth: true
+                        }
+                    }
+
+                    MouseArea {
+                        id: pwM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const addr = pwRow.modelData.addr;
+                            const wid = barWindow.peekWsId;
+                            barWindow.peekCardHovered = false;
+                            barWindow.peekWsId = -1;
+                            if (addr && addr.length > 0) {
+                                Hyprland.dispatch("focuswindow address:" + addr);
+                            } else {
+                                Hyprland.dispatch("workspace " + wid);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
     // UNIFIED SINGLE-SURFACE DRAWERS (One Wayland surface + one live Kawase blur pass = 0.0px seam!)
     // =========================================================================
+    Component {
+        id: stdCcComp
+        ControlCenter { screen: barWindow.screen }
+    }
+    Component {
+        id: sideCcComp
+        IslandControlCenter { screen: barWindow.screen }
+    }
     Loader {
         id: ccDrawerLoader
         anchors.fill: parent
         z: 5
         active: barWindow.isThisScreenActive && ShellState.controlCenterVisible
-        sourceComponent: ControlCenter { screen: barWindow.screen }
+        sourceComponent: ShellState.useSideControlCenter ? sideCcComp : stdCcComp
     }
     Loader {
         id: mediaDrawerLoader
@@ -360,6 +1033,11 @@ PanelWindow {
             LiquidWorkspaces {
                 id: wsInner
                 anchors.centerIn: parent
+                onWorkspaceHovered: (wsId, lx) => {
+                    const pt = wsInner.mapToItem(barWindow.contentItem, lx, 0);
+                    barWindow.requestWorkspacePeek(wsId, pt.x);
+                }
+                onWorkspaceExited: barWindow.cancelWorkspacePeek()
             }
         }
     }
