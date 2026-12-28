@@ -295,6 +295,9 @@ QtObject {
     property alias fontMonoFamily: stateAdapter.fontMonoFamily
     property alias cursorTheme: stateAdapter.cursorTheme
     property alias cursorSize: stateAdapter.cursorSize
+    property alias fastfetchPreset: stateAdapter.fastfetchPreset
+    property alias fastfetchUseMatugen: stateAdapter.fastfetchUseMatugen
+    property alias fastfetchCustomImage: stateAdapter.fastfetchCustomImage
     property alias customAccent: stateAdapter.customAccent // "" or "#RRGGBB"
     property alias accentVibrancy: stateAdapter.accentVibrancy // 0.65 .. 1.35
     property alias popupStyle: stateAdapter.popupStyle // "attached" | "floating"
@@ -1436,6 +1439,23 @@ QtObject {
         ])
     }
 
+    function applyFastfetch(presetId, useMatugen, customImage) {
+        const cleanPreset = String(presetId || stateAdapter.fastfetchPreset || "compact").trim();
+        const matOn = (useMatugen !== undefined) ? !!useMatugen : !!stateAdapter.fastfetchUseMatugen;
+        const img = (customImage !== undefined) ? String(customImage).trim() : String(stateAdapter.fastfetchCustomImage || "").trim();
+        stateAdapter.fastfetchPreset = cleanPreset;
+        stateAdapter.fastfetchUseMatugen = matOn;
+        stateAdapter.fastfetchCustomImage = img;
+        stateFile.writeAdapter();
+        Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-fastfetch",
+            "apply",
+            cleanPreset,
+            "--matugen", matOn ? "1" : "0",
+            "--image", img
+        ]);
+    }
+
     function setWidgetPos(key, nx, ny) {
         const cx = Math.max(0.0, Math.min(1.0, Math.round(nx * 1000) / 1000));
         const cy = Math.max(0.0, Math.min(1.0, Math.round(ny * 1000) / 1000));
@@ -2532,6 +2552,9 @@ QtObject {
             property string fontMonoFamily: "JetBrainsMono Nerd Font"
             property string cursorTheme: "Vimix-cursors"
             property int cursorSize: 24
+            property string fastfetchPreset: "compact"
+            property bool fastfetchUseMatugen: false
+            property string fastfetchCustomImage: ""
             property string customAccent: ""
             property real accentVibrancy: 1.0
             property string popupStyle: "attached"

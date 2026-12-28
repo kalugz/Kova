@@ -38,6 +38,7 @@ LINKS=(
     "local/bin/qs-display|$BIN_DIR/qs-display"
     "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
     "local/bin/qs-eq|$BIN_DIR/qs-eq"
+    "local/bin/qs-fastfetch|$BIN_DIR/qs-fastfetch"
     "local/bin/qs-hypr-sync|$BIN_DIR/qs-hypr-sync"
     "local/bin/qs-lyrics|$BIN_DIR/qs-lyrics"
     "local/bin/qs-netbt|$BIN_DIR/qs-netbt"

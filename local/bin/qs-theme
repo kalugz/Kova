@@ -651,6 +651,14 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
         except Exception:
             pass
 
+    # 4. Fastfetch Studio (re-sync truecolor Matugen palette when enabled in Kova Studio)
+    ff_sync = os.path.join(HOME, ".local/bin/qs-fastfetch")
+    if os.path.isfile(ff_sync) and os.access(ff_sync, os.X_OK):
+        try:
+            subprocess.run([ff_sync, "sync-matugen"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+        except Exception:
+            pass
+
     return 0
 
 
