@@ -22,10 +22,10 @@ PanelWindow {
 
     readonly property var actions: [
         { key: "L", icon: "󰌾", label: I18n.t("lock"),     danger: false, cmd: null, action: "lock" },
-        { key: "S", icon: "󰒲", label: I18n.t("suspend"),  danger: false, cmd: ["systemctl", "suspend"] },
+        { key: "S", icon: "󰒲", label: I18n.t("suspend"),  danger: false, cmd: ["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl suspend || loginctl suspend"] },
         { key: "E", icon: "󰍃", label: I18n.t("logout"),   danger: false, cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
-        { key: "R", icon: "󰜉", label: I18n.t("reboot"),   danger: false, cmd: ["systemctl", "reboot"] },
-        { key: "P", icon: "󰐥", label: I18n.t("shutdown"), danger: true,  cmd: ["systemctl", "poweroff"] }
+        { key: "R", icon: "󰜉", label: I18n.t("reboot"),   danger: false, cmd: ["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl reboot || loginctl reboot"] },
+        { key: "P", icon: "󰐥", label: I18n.t("shutdown"), danger: true,  cmd: ["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl poweroff || loginctl poweroff"] }
     ]
 
     function triggerAction(idx) {

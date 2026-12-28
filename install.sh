@@ -56,6 +56,7 @@ DRY_RUN=false
 SKIP_DEPS=false
 SKIP_CHSH=false
 AUTO_YES=false
+GENTOO_BINPKG=false
 DEVICE_TYPE=""
 GPU_MODE=""
 BACKUP_CREATED=false
@@ -88,6 +89,7 @@ Options:
   --laptop       Pass Laptop profile to deps.sh
   --gpu <mode>   Pass GPU driver mode to deps.sh (auto|nvidia|amd|intel|none)
   --skip-gpu     Skip automatic GPU driver detection/installation in deps.sh
+  --binpkg       Gentoo only: pass --getbinpkg to emerge in deps.sh
   --no-chsh      Skip prompting to change default login shell to Zsh
   -h, --help     Show this help message
 EOF
@@ -95,12 +97,13 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dry-run)             DRY_RUN=true; shift ;;
+        --dry-run)                  DRY_RUN=true; shift ;;
         --skip-deps|--configs-only) SKIP_DEPS=true; shift ;;
-        -y|--yes)              AUTO_YES=true; shift ;;
-        --desktop|--pc)        DEVICE_TYPE="desktop"; shift ;;
-        --laptop)              DEVICE_TYPE="laptop"; shift ;;
-        --skip-gpu)            GPU_MODE="none"; shift ;;
+        -y|--yes)                   AUTO_YES=true; shift ;;
+        --desktop|--pc)             DEVICE_TYPE="desktop"; shift ;;
+        --laptop)                   DEVICE_TYPE="laptop"; shift ;;
+        --skip-gpu)                 GPU_MODE="none"; shift ;;
+        --binpkg|--gentoo-binpkg)   GENTOO_BINPKG=true; shift ;;
         --gpu)
             if [[ $# -lt 2 ]]; then
                 err "--gpu requires an argument: auto, nvidia, amd, intel, or none"
@@ -109,9 +112,9 @@ while [[ $# -gt 0 ]]; do
             GPU_MODE="${2,,}"
             shift 2
             ;;
-        --no-chsh)             SKIP_CHSH=true; shift ;;
-        -h|--help)             usage; exit 0 ;;
-        *)                     err "Unknown option: $1"; usage; exit 1 ;;
+        --no-chsh)                  SKIP_CHSH=true; shift ;;
+        -h|--help)                  usage; exit 0 ;;
+        *)                          err "Unknown option: $1"; usage; exit 1 ;;
     esac
 done
 
@@ -127,6 +130,31 @@ detect_pretty_os() {
         echo "${PRETTY_NAME:-${NAME:-Linux}}"
     else
         echo "Linux"
+    fi
+}
+
+is_gentoo() {
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        source /etc/os-release
+        local ids=" ${ID:-} ${ID_LIKE:-} "
+        [[ "${ids,,}" == *" gentoo "* || "${ids,,}" == *" calculate "* || "${ids,,}" == *" funtoo "* ]]
+        return
+    fi
+    return 1
+}
+
+detect_init_system() {
+    if [[ -d /run/systemd/system ]]; then
+        echo "systemd"
+    elif [[ -d /run/openrc ]] || command -v rc-service >/dev/null 2>&1; then
+        echo "openrc"
+    elif command -v sv >/dev/null 2>&1 && [[ -d /run/runit ]]; then
+        echo "runit"
+    elif command -v 66 >/dev/null 2>&1; then
+        echo "66"
+    else
+        echo "unknown"
     fi
 }
 
@@ -161,8 +189,9 @@ detect_summary_gpu() {
 }
 
 print_banner_and_confirm() {
-    local os_name profile_name gpu_name mode_label
+    local os_name init_name profile_name gpu_name mode_label
     os_name="$(detect_pretty_os)"
+    init_name="$(detect_init_system)"
     profile_name="$(detect_summary_profile)"
     gpu_name="$(detect_summary_gpu)"
 
@@ -170,15 +199,17 @@ print_banner_and_confirm() {
         mode_label="Dry-run preview (no files will be modified)"
     elif $SKIP_DEPS; then
         mode_label="Symlink configs & scripts only (--skip-deps)"
+    elif $GENTOO_BINPKG; then
+        mode_label="Dependencies (Gentoo --binpkg) + Symlinked configs & scripts"
     else
         mode_label="Dependencies + Symlinked configs & scripts"
     fi
 
     printf "\n"
     printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.0 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.2 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
     printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
-    printf "  ${C_DIM}OS      :${C_RESET} %s\n" "$os_name"
+    printf "  ${C_DIM}OS      :${C_RESET} %s (${C_DIM}init:${C_RESET} %s)\n" "$os_name" "$init_name"
     printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"
     printf "  ${C_DIM}GPU     :${C_RESET} %s\n" "$gpu_name"
     printf "  ${C_DIM}Repo    :${C_RESET} %s\n" "$REPO_DIR_CANON"
@@ -344,23 +375,34 @@ finalize_environment() {
 handle_conflicting_daemons() {
     local notif_daemons=(dunst mako swaync)
     local bar_daemons=(waybar hyprpanel eww)
-    local active_svcs=()
+    local init_sys
+    init_sys="$(detect_init_system)"
+    local active_systemd=()
+    local active_openrc=()
     local active_procs=()
+    local found_notif_non_systemd=false
     local d
 
     for d in "${notif_daemons[@]}" "${bar_daemons[@]}"; do
-        if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet "${d}.service" 2>/dev/null; then
-            active_svcs+=("${d}.service")
+        if [[ "$init_sys" == "systemd" ]] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet "${d}.service" 2>/dev/null; then
+            active_systemd+=("${d}.service")
+        elif [[ "$init_sys" == "openrc" ]] && command -v rc-service >/dev/null 2>&1 && rc-service --user "$d" status >/dev/null 2>&1; then
+            active_openrc+=("$d")
         elif command -v pgrep >/dev/null 2>&1 && pgrep -x "$d" >/dev/null 2>&1; then
             active_procs+=("$d")
+            if [[ "$init_sys" != "systemd" ]]; then
+                case "$d" in
+                    dunst|mako|swaync) found_notif_non_systemd=true ;;
+                esac
+            fi
         fi
     done
 
-    if [[ ${#active_svcs[@]} -eq 0 && ${#active_procs[@]} -eq 0 ]]; then
+    if [[ ${#active_systemd[@]} -eq 0 && ${#active_openrc[@]} -eq 0 && ${#active_procs[@]} -eq 0 ]]; then
         return 0
     fi
 
-    warn "Detected conflicting bar / notification daemon(s): ${active_svcs[*]} ${active_procs[*]}"
+    warn "Detected conflicting bar / notification daemon(s): ${active_systemd[*]} ${active_openrc[*]} ${active_procs[*]}"
     warn "Kova includes its own native bar and org.freedesktop.Notifications daemon via Quickshell."
 
     local disable_it=false
@@ -376,7 +418,7 @@ handle_conflicting_daemons() {
 
     if $disable_it; then
         local svc proc
-        for svc in "${active_svcs[@]}"; do
+        for svc in "${active_systemd[@]}"; do
             run systemctl --user disable --now "$svc" || true
             # Mask notification services so D-Bus activation does not respawn them over Quickshell
             case "$svc" in
@@ -384,12 +426,23 @@ handle_conflicting_daemons() {
                     run systemctl --user mask "$svc" || true
                     ;;
             esac
-            ok "Disabled conflicting user service: $svc"
+            ok "Disabled conflicting systemd user service: $svc"
+        done
+        for svc in "${active_openrc[@]}"; do
+            run rc-service --user "$svc" stop || true
+            if command -v rc-update >/dev/null 2>&1; then
+                run rc-update --user del "$svc" default || true
+            fi
+            ok "Disabled conflicting OpenRC user service: $svc"
         done
         for proc in "${active_procs[@]}"; do
             run pkill -x "$proc" || true
             ok "Stopped conflicting process: $proc"
         done
+        if $found_notif_non_systemd; then
+            warn "Non-systemd init ($init_sys): D-Bus may still auto-activate dunst/mako/swaync if their package remains installed."
+            info "If notifications conflict with Kova, unmerge/remove the old daemon package."
+        fi
     else
         info "Left existing daemons running; disable them manually if notifications or bars overlap."
     fi
@@ -421,11 +474,26 @@ save_state() {
     ok "Saved install state to $STATE_FILE"
 }
 
+resolve_valid_zsh_path() {
+    local candidate
+    # Prefer an executable zsh entry explicitly listed in /etc/shells (fixes Gentoo /bin/zsh vs /usr/bin/zsh chsh mismatch)
+    if [[ -r /etc/shells ]]; then
+        while IFS= read -r candidate; do
+            [[ "$candidate" == "#"* || -z "$candidate" ]] && continue
+            if [[ "$(basename "$candidate")" == "zsh" && -x "$candidate" ]]; then
+                echo "$candidate"
+                return 0
+            fi
+        done < /etc/shells
+    fi
+    command -v zsh 2>/dev/null || true
+}
+
 offer_zsh_shell() {
     $SKIP_CHSH && return 0
 
     local zsh_bin
-    zsh_bin="$(command -v zsh 2>/dev/null || true)"
+    zsh_bin="$(resolve_valid_zsh_path)"
     [[ -z "$zsh_bin" ]] && return 0
 
     local current_shell=""
@@ -436,6 +504,11 @@ offer_zsh_shell() {
 
     if [[ "$(basename "$current_shell")" == "zsh" ]]; then
         ok "Default login shell is already Zsh ($current_shell)."
+        return 0
+    fi
+
+    if [[ -r /etc/shells ]] && ! grep -Fxq "$zsh_bin" /etc/shells; then
+        warn "$zsh_bin is not listed in /etc/shells — add it first before running chsh."
         return 0
     fi
 
@@ -469,8 +542,15 @@ print_quickstart() {
     printf "${C_GREEN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
     printf "${C_GREEN}  ║${C_RESET}  ${C_BOLD}Kova installation complete!${C_RESET}                             ${C_GREEN}║${C_RESET}\n"
     printf "${C_GREEN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
-    printf "  ${C_BOLD}Next step:${C_RESET} Log out and select Hyprland (or run ${C_CYAN}hyprctl reload${C_RESET})\n\n"
-    printf "  ${C_BOLD}Essential Shortcuts:${C_RESET}\n"
+    printf "  ${C_BOLD}Next step:${C_RESET} Log out and select Hyprland (or run ${C_CYAN}hyprctl reload${C_RESET})\n"
+
+    if is_gentoo && [[ "$(detect_init_system)" == "openrc" ]]; then
+        printf "\n  ${C_YELLOW}${C_BOLD}Gentoo OpenRC Tips:${C_RESET}\n"
+        printf "    • Launch from TTY with: ${C_CYAN}dbus-run-session Hyprland${C_RESET}\n"
+        printf "    • Audio/EQ autostart  : ${C_CYAN}autostart.lua${C_RESET} starts ${C_CYAN}gentoo-pipewire-launcher${C_RESET} automatically when present\n"
+    fi
+
+    printf "\n  ${C_BOLD}Essential Shortcuts:${C_RESET}\n"
     printf "    ${C_CYAN}%-15s${C_RESET} Control Center, Wi-Fi/BT & 10-Band PipeWire EQ\n" "SUPER + Space"
     printf "    ${C_CYAN}%-15s${C_RESET} Kova Studio (Appearance, Blur Presets, Bar & Layout)\n" "SUPER + ,"
     printf "    ${C_CYAN}%-15s${C_RESET} Searchable Keybinds Cheat Sheet\n" "SUPER + /"
@@ -489,6 +569,7 @@ main() {
             local deps_args=()
             $DRY_RUN && deps_args+=(--dry-run)
             $AUTO_YES && deps_args+=(--yes)
+            $GENTOO_BINPKG && deps_args+=(--binpkg)
             [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
             [[ -n "$GPU_MODE" ]] && deps_args+=(--gpu "$GPU_MODE")
             KOVA_FROM_INSTALLER=1 "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."

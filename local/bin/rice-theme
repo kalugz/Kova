@@ -129,7 +129,7 @@ if [[ "$SHOULD_MATUGEN" == "1" ]]; then
                 --source-color-index 0
         fi
     else
-        echo "Warning: matugen is not installed. Install with: sudo pacman -S matugen" >&2
+        echo "Warning: matugen is not installed. Install Matugen v4+ via your package manager or 'cargo install matugen'." >&2
     fi
 
     # 3. Sync app hooks (GTK/Firefox) and Dark/Light mode only for enabled targets

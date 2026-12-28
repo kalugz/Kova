@@ -94,7 +94,7 @@ if $AUTO_RESTORE && $NO_RESTORE; then
 fi
 
 if [[ "$EUID" -eq 0 ]]; then
-    err "Do not run this script as root. Run it as your normal user."
+    err "Do not run this script as root or with sudo/doas. Run it as your normal user."
     exit 1
 fi
 
@@ -210,6 +210,40 @@ restore_backup() {
     fi
 }
 
+note_gentoo_portage_files() {
+    local found=()
+    local f
+    for f in \
+        /etc/portage/package.use/kova \
+        /etc/portage/package.use/kova-gpu \
+        /etc/portage/package.accept_keywords/kova \
+        /etc/portage/package.license/kova-gpu; do
+        [[ -f "$f" ]] && found+=("$f")
+    done
+
+    # Also detect legacy single-file Portage snippets written with kova-managed markers
+    for f in \
+        /etc/portage/package.use \
+        /etc/portage/package.accept_keywords \
+        /etc/portage/package.license; do
+        if [[ -f "$f" && ! -d "$f" ]] && grep -q "# >>> kova-managed" "$f" 2>/dev/null; then
+            found+=("$f (# >>> kova-managed block)")
+        fi
+    done
+
+    if [[ -r /etc/polkit-1/rules.d/50-elogind-power.rules ]]; then
+        found+=("/etc/polkit-1/rules.d/50-elogind-power.rules")
+    fi
+
+    if [[ ${#found[@]} -gt 0 ]]; then
+        info "Gentoo system/Portage config files were left intact to avoid breaking installed packages:"
+        printf "       %s\n" "${found[@]}"
+        info "Remove them manually only if you also unmerge Kova's dependencies."
+    elif [[ -d /etc/portage && -x /etc/init.d/elogind ]]; then
+        info "Note: if you installed /etc/polkit-1/rules.d/50-elogind-power.rules via deps.sh, it was left intact."
+    fi
+}
+
 main() {
     $DRY_RUN && warn "DRY-RUN mode active - no files will be modified."
 
@@ -220,6 +254,8 @@ main() {
     if [[ -f "$STATE_FILE" ]]; then
         run rm "$STATE_FILE"
     fi
+
+    note_gentoo_portage_files
 
     ok "Kova uninstalled cleanly. Run 'hyprctl reload' to apply changes."
 }

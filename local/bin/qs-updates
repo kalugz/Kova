@@ -49,6 +49,9 @@ elif shutil.which("xbps-install"):
     rc, out = run(["xbps-install", "-un"])
     if out:
         lines = [l for l in out.splitlines() if l.strip()]
+elif shutil.which("emerge"):
+    manager = "portage"
+    # Keep background polling zero-cost on Gentoo (skip heavy Portage dependency graph resolution)
 
 print(json.dumps({
     "count": len(lines),
@@ -57,22 +60,31 @@ print(json.dumps({
 }))
 PY
 elif [[ "$CMD" == "upgrade" ]]; then
+    PRIV="sudo"
+    if [[ "$EUID" -eq 0 ]]; then
+        PRIV=""
+    elif command -v doas >/dev/null 2>&1; then
+        PRIV="doas"
+    fi
+
     if command -v paru >/dev/null 2>&1; then
         UP_CMD="paru -Syu"
     elif command -v yay >/dev/null 2>&1; then
         UP_CMD="yay -Syu"
     elif command -v pacman >/dev/null 2>&1; then
-        UP_CMD="sudo pacman -Syu"
+        UP_CMD="${PRIV:+$PRIV }pacman -Syu"
     elif command -v dnf >/dev/null 2>&1; then
-        UP_CMD="sudo dnf upgrade"
+        UP_CMD="${PRIV:+$PRIV }dnf upgrade"
     elif command -v zypper >/dev/null 2>&1; then
-        UP_CMD="sudo zypper dup"
+        UP_CMD="${PRIV:+$PRIV }zypper dup"
     elif command -v apt >/dev/null 2>&1; then
-        UP_CMD="sudo apt update && sudo apt upgrade"
+        UP_CMD="${PRIV:+$PRIV }apt update && ${PRIV:+$PRIV }apt upgrade"
     elif command -v xbps-install >/dev/null 2>&1; then
-        UP_CMD="sudo xbps-install -Su"
+        UP_CMD="${PRIV:+$PRIV }xbps-install -Su"
+    elif command -v emerge >/dev/null 2>&1; then
+        UP_CMD="${PRIV:+$PRIV }emerge --ask --verbose --update --deep --newuse @world"
     else
         UP_CMD="echo 'No supported package manager detected.'"
     fi
-    exec kitty -e bash -lc "echo '==> Vitrum System Update ($UP_CMD)'; echo ''; $UP_CMD; echo ''; read -rp 'Done! Press Enter to close...'"
+    exec kitty -e bash -lc "echo '==> Kova System Update ($UP_CMD)'; echo ''; $UP_CMD; echo ''; read -rp 'Done! Press Enter to close...'"
 fi

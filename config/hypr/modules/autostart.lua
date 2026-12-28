@@ -1,8 +1,11 @@
 -- Autostart services and daemons
 
 hl.on("hyprland.start", function()
-    -- Polkit authentication agent (multi-distro: systemd hyprpolkitagent or direct binary fallback)
-    hl.exec_cmd("bash -lc 'systemctl --user start hyprpolkitagent 2>/dev/null || /usr/libexec/hyprpolkitagent 2>/dev/null || /usr/lib/hyprpolkitagent 2>/dev/null || /usr/lib/polkit-kde-authentication-agent-1 2>/dev/null || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 2>/dev/null || true'")
+    -- Non-systemd (e.g. Gentoo OpenRC) PipeWire + WirePlumber session launcher
+    hl.exec_cmd("bash -lc 'if [ ! -d /run/systemd/system ] && command -v gentoo-pipewire-launcher >/dev/null 2>&1 && ! pgrep -x pipewire >/dev/null 2>&1; then gentoo-pipewire-launcher >/dev/null 2>&1 & fi'")
+
+    -- Polkit authentication agent (multi-distro: systemd hyprpolkitagent or direct binary fallback incl. Gentoo /usr/libexec)
+    hl.exec_cmd("bash -lc 'pgrep -f \"[h]yprpolkitagent|[l]xqt-policykit-agent|[p]olkit-kde-authentication-agent|[p]olkit-gnome-authentication-agent\" >/dev/null 2>&1 && exit 0; [ -d /run/systemd/system ] && systemctl --user start hyprpolkitagent 2>/dev/null && exit 0; for p in /usr/libexec/hyprpolkitagent /usr/lib/hyprpolkitagent /usr/bin/lxqt-policykit-agent /usr/libexec/lxqt-policykit-agent /usr/libexec/polkit-kde-authentication-agent-1 /usr/lib/polkit-kde-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1; do if [ -x \"$p\" ]; then exec \"$p\"; fi; done'")
 
     -- Wallpaper daemon with smooth transitions (awww, with swww fallback) + restore per-monitor wallpapers
     hl.exec_cmd("bash -lc '(command -v awww-daemon >/dev/null && (awww-daemon >/dev/null 2>&1 &) || (command -v swww-daemon >/dev/null && (swww-daemon >/dev/null 2>&1 &))); sleep 0.5; ~/.local/bin/rice-theme --restore-monitors'")
@@ -14,8 +17,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 
-    -- Idle manager, blue-light filter, and PipeWire 10-band EQ restore
+    -- Idle manager, blue-light filter, and PipeWire 10-band EQ restore (waits briefly if PipeWire just started on OpenRC)
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprsunset")
-    hl.exec_cmd("~/.local/bin/qs-eq restore")
+    hl.exec_cmd("bash -lc 'for _ in 1 2 3 4 5 6; do wpctl status >/dev/null 2>&1 && break; sleep 0.5; done; ~/.local/bin/qs-eq restore'")
 end)
