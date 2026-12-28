@@ -146,7 +146,7 @@ PanelWindow {
     }
 
     readonly property var navItems: [
-        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
+        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring bezier curve stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
         { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached island notch height workspace launcher dock apps pin control center side sheet actions lyrics clock" },
         { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
@@ -175,7 +175,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
         { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size hyprcursor xcursor vimix adwaita kursor" },
-        { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
+        { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed bezier curve cubic instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
         { tab: 0, sub: -1, icon: "󰊴", label: I18n.t("setAutoGameMode"), subLbl: I18n.t("setTabGlass"), kw: "game mode auto fullscreen gamescope fps" },
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
         { tab: 1, sub: -1, icon: "󰈊", label: I18n.t("setCustomAccent") + " & " + I18n.t("setAccentVibrancy"), subLbl: I18n.t("setTabTheme"), kw: "custom accent color hex picker swatch vibrancy saturation" },
@@ -1541,8 +1541,9 @@ PanelWindow {
                                             Behavior on x {
                                                 NumberAnimation {
                                                     duration: ShellState.animMs(340)
-                                                    easing.type: ShellState.animEase
-                                                    easing.overshoot: ShellState.animSpeed === "bouncy"
+                                                    easing.type: ShellState.animUseBezier ? Easing.BezierSpline : ShellState.animEase
+                                                    easing.bezierCurve: [ShellState.bezierX1, ShellState.bezierY1, ShellState.bezierX2, ShellState.bezierY2, 1.0, 1.0]
+                                                    easing.overshoot: (!ShellState.animUseBezier && ShellState.animSpeed === "bouncy")
                                                         ? Math.max(1.15, Math.min(2.6, (44 - ShellState.springDamping) / 10.0))
                                                         : 1.0
                                                 }
@@ -1642,7 +1643,7 @@ PanelWindow {
                                             }
                                         }
 
-                                        // Duration Scale + Spring Physics Sliders
+                                        // Duration Scale + Curve Engine Switcher (Physics Springs vs Custom Cubic Bézier)
                                         SettingSlider {
                                             Layout.fillWidth: true
                                             icon: "󰓅"
@@ -1652,8 +1653,23 @@ PanelWindow {
                                             onChangedValue: v => ShellState.setAnimOption("animDurationScale", v)
                                         }
 
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 5
+                                            Text { text: I18n.t("setAnimCurveEngine"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                            SegmentedControl {
+                                                compact: true
+                                                model: [
+                                                    { id: "spring", icon: "󰔡", label: I18n.t("animEngineSpring") },
+                                                    { id: "bezier", icon: "󰘖", label: I18n.t("animEngineBezier") }
+                                                ]
+                                                currentValue: ShellState.animUseBezier ? "bezier" : "spring"
+                                                onSelected: id => ShellState.setAnimOption("animUseBezier", id === "bezier")
+                                            }
+                                        }
+
                                         RowLayout {
-                                            visible: ShellState.animSpeed !== "minimal"
+                                            visible: !ShellState.animUseBezier && ShellState.animSpeed !== "minimal"
                                             Layout.fillWidth: true
                                             spacing: Theme.gapMd
 
@@ -1673,6 +1689,199 @@ PanelWindow {
                                                 from: 16; to: 42; step: 1
                                                 value: ShellState.springDamping
                                                 onChangedValue: v => ShellState.setAnimOption("springDamping", Math.round(v))
+                                            }
+                                        }
+
+                                        // Custom Cubic Bézier Curve Editor + Live 2D Graph (0% idle GPU)
+                                        Rectangle {
+                                            visible: ShellState.animUseBezier
+                                            Layout.fillWidth: true
+                                            implicitHeight: bezCol.implicitHeight + 22
+                                            radius: Theme.rMd
+                                            color: Theme.tonalLow
+
+                                            ColumnLayout {
+                                                id: bezCol
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 11
+                                                spacing: 10
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 12
+
+                                                    // Live 2D Cubic Bézier Curve Visualizer
+                                                    Rectangle {
+                                                        implicitWidth: 116
+                                                        implicitHeight: 116
+                                                        radius: Theme.rMd
+                                                        color: Theme.tonalMid
+                                                        clip: true
+
+                                                        Canvas {
+                                                            id: bezierCanvas
+                                                            anchors.fill: parent
+                                                            readonly property real cx1: ShellState.bezierX1
+                                                            readonly property real cy1: ShellState.bezierY1
+                                                            readonly property real cx2: ShellState.bezierX2
+                                                            readonly property real cy2: ShellState.bezierY2
+                                                            readonly property color pri: Theme.primary
+                                                            readonly property color ter: Theme.tertiary
+                                                            readonly property color fgv: Theme.fgSurfaceVariant
+
+                                                            onCx1Changed: requestPaint()
+                                                            onCy1Changed: requestPaint()
+                                                            onCx2Changed: requestPaint()
+                                                            onCy2Changed: requestPaint()
+                                                            onPriChanged: requestPaint()
+                                                            Component.onCompleted: requestPaint()
+
+                                                            onPaint: {
+                                                                const ctx = getContext("2d");
+                                                                const w = width, h = height;
+                                                                ctx.clearRect(0, 0, w, h);
+                                                                const padX = 14, padTop = 24, padBot = 18;
+                                                                const gw = w - padX * 2;
+                                                                const gh = h - padTop - padBot;
+                                                                const mx = v => padX + v * gw;
+                                                                const my = v => (h - padBot) - v * gh;
+
+                                                                // Reference box (0..1) and diagonal linear baseline
+                                                                ctx.strokeStyle = Qt.rgba(fgv.r, fgv.g, fgv.b, 0.16);
+                                                                ctx.lineWidth = 1;
+                                                                ctx.strokeRect(mx(0), my(1), gw, gh);
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.lineTo(mx(1), my(1));
+                                                                ctx.stroke();
+
+                                                                // Handle tangent lines
+                                                                ctx.strokeStyle = Qt.rgba(ter.r, ter.g, ter.b, 0.55);
+                                                                ctx.lineWidth = 1.25;
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.lineTo(mx(cx1), my(cy1));
+                                                                ctx.moveTo(mx(1), my(1));
+                                                                ctx.lineTo(mx(cx2), my(cy2));
+                                                                ctx.stroke();
+
+                                                                // Cubic Bézier curve
+                                                                ctx.strokeStyle = pri;
+                                                                ctx.lineWidth = 2.5;
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.bezierCurveTo(mx(cx1), my(cy1), mx(cx2), my(cy2), mx(1), my(1));
+                                                                ctx.stroke();
+
+                                                                // P1 & P2 control handles
+                                                                const pts = [[cx1, cy1], [cx2, cy2]];
+                                                                for (let i = 0; i < pts.length; i++) {
+                                                                    ctx.fillStyle = ter;
+                                                                    ctx.beginPath();
+                                                                    ctx.arc(mx(pts[i][0]), my(pts[i][1]), 4, 0, Math.PI * 2);
+                                                                    ctx.fill();
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // 4 Precision Sliders (X1, Y1, X2, Y2)
+                                                    GridLayout {
+                                                        Layout.fillWidth: true
+                                                        columns: 2
+                                                        columnSpacing: 10
+                                                        rowSpacing: 4
+
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "X1"
+                                                            from: 0.00; to: 1.00; step: 0.02
+                                                            value: ShellState.bezierX1
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierX1", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "Y1"
+                                                            from: -0.40; to: 1.60; step: 0.04
+                                                            value: ShellState.bezierY1
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierY1", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "X2"
+                                                            from: 0.00; to: 1.00; step: 0.02
+                                                            value: ShellState.bezierX2
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierX2", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "Y2"
+                                                            from: -0.40; to: 1.60; step: 0.04
+                                                            value: ShellState.bezierY2
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierY2", Math.round(v * 100) / 100)
+                                                        }
+                                                    }
+                                                }
+
+                                                // Quick Bézier Curve Presets + Live Readout
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 6
+
+                                                    Repeater {
+                                                        model: [
+                                                            { lbl: "Quint Out",    pts: [0.22, 1.00, 0.36, 1.00] },
+                                                            { lbl: "M3 Overshoot", pts: [0.34, 1.32, 0.64, 1.00] },
+                                                            { lbl: "Expo Snap",    pts: [0.16, 1.00, 0.30, 1.00] },
+                                                            { lbl: "Linear",       pts: [0.25, 0.25, 0.75, 0.75] }
+                                                        ]
+
+                                                        delegate: Rectangle {
+                                                            id: bzPreChip
+                                                            required property var modelData
+                                                            readonly property bool isCur:
+                                                                Math.abs(ShellState.bezierX1 - modelData.pts[0]) < 0.02 &&
+                                                                Math.abs(ShellState.bezierY1 - modelData.pts[1]) < 0.03 &&
+                                                                Math.abs(ShellState.bezierX2 - modelData.pts[2]) < 0.02 &&
+                                                                Math.abs(ShellState.bezierY2 - modelData.pts[3]) < 0.03
+                                                            implicitWidth: bzLbl.implicitWidth + 14
+                                                            implicitHeight: 24
+                                                            radius: Theme.rXs
+                                                            color: isCur ? Theme.primaryContainer : (bzM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                            Text {
+                                                                id: bzLbl
+                                                                anchors.centerIn: parent
+                                                                text: bzPreChip.modelData.lbl
+                                                                font.family: Theme.fontUi
+                                                                font.pixelSize: 10
+                                                                font.weight: bzPreChip.isCur ? Font.DemiBold : Font.Medium
+                                                                color: bzPreChip.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                            }
+                                                            MouseArea {
+                                                                id: bzM
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: {
+                                                                    const p = bzPreChip.modelData.pts;
+                                                                    ShellState.setAnimBezierPreset(p[0], p[1], p[2], p[3]);
+                                                                    win.motionPreviewToggled = !win.motionPreviewToggled;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Item { Layout.fillWidth: true }
+
+                                                    Text {
+                                                        text: "bezier(" + ShellState.bezierX1.toFixed(2) + ", " + ShellState.bezierY1.toFixed(2) + ", " + ShellState.bezierX2.toFixed(2) + ", " + ShellState.bezierY2.toFixed(2) + ")"
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        color: Theme.primary
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -1995,8 +2204,13 @@ PanelWindow {
                                                 ShellState.animWorkspacesEnabled = true;
                                                 ShellState.animLayersEnabled = true;
                                                 ShellState.animBorderEnabled = true;
+                                                ShellState.animUseBezier = false;
+                                                ShellState.bezierX1 = 0.22;
+                                                ShellState.bezierY1 = 1.00;
+                                                ShellState.bezierX2 = 0.36;
+                                                ShellState.bezierY2 = 1.00;
                                                 ShellState.applyHyprAppearance();
-                                                Quickshell.execDetached(["hyprctl", "reload"]);
+                                                ShellState.syncUserHypr("animations");
                                             }
                                         }
                                     }

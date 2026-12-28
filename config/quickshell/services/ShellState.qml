@@ -345,6 +345,11 @@ QtObject {
     property alias animWorkspacesEnabled: stateAdapter.animWorkspacesEnabled
     property alias animLayersEnabled: stateAdapter.animLayersEnabled
     property alias animBorderEnabled: stateAdapter.animBorderEnabled
+    property alias animUseBezier: stateAdapter.animUseBezier
+    property alias bezierX1: stateAdapter.bezierX1
+    property alias bezierY1: stateAdapter.bezierY1
+    property alias bezierX2: stateAdapter.bezierX2
+    property alias bezierY2: stateAdapter.bezierY2
     property alias borderSize: stateAdapter.borderSize
     property alias borderAngle: stateAdapter.borderAngle
     property alias shadowEnabled: stateAdapter.shadowEnabled
@@ -1914,7 +1919,13 @@ QtObject {
     }
 
     property Timer hyprAnimReloadTimer: Timer {
-        interval: 200
+        interval: 220
+        repeat: false
+        onTriggered: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "animations"])
+    }
+
+    property Timer hyprWinReloadTimer: Timer {
+        interval: 220
         repeat: false
         onTriggered: Quickshell.execDetached(["hyprctl", "reload"])
     }
@@ -1926,15 +1937,19 @@ QtObject {
         animSpeed = valid.indexOf(s) >= 0 ? s : "snappy";
         if (animSpeed === "snappy") {
             springStiffness = 420; springDamping = 31; animDurationScale = 1.0;
+            bezierX1 = 0.16; bezierY1 = 1.00; bezierX2 = 0.30; bezierY2 = 1.00;
             if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
         } else if (animSpeed === "smooth") {
             springStiffness = 300; springDamping = 26; animDurationScale = 1.0;
+            bezierX1 = 0.22; bezierY1 = 1.00; bezierX2 = 0.36; bezierY2 = 1.00;
             if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
         } else if (animSpeed === "bouncy") {
             springStiffness = 390; springDamping = 20; animDurationScale = 1.05;
+            bezierX1 = 0.34; bezierY1 = 1.32; bezierX2 = 0.64; bezierY2 = 1.00;
             if (prev === "minimal") { animWindowStyle = "popin"; animLayerStyle = "popin"; }
         } else if (animSpeed === "minimal") {
             springStiffness = 360; springDamping = 36; animDurationScale = 0.85;
+            bezierX1 = 0.25; bezierY1 = 0.90; bezierX2 = 0.50; bezierY2 = 1.00;
             animWindowStyle = "fade"; animLayerStyle = "fade";
         }
         stateFile.writeAdapter();
@@ -1947,10 +1962,20 @@ QtObject {
         hyprAnimReloadTimer.restart();
     }
 
+    function setAnimBezierPreset(x1, y1, x2, y2) {
+        stateAdapter.animUseBezier = true;
+        stateAdapter.bezierX1 = Math.round(Math.max(0.0, Math.min(1.0, x1)) * 100) / 100;
+        stateAdapter.bezierY1 = Math.round(Math.max(-0.4, Math.min(1.6, y1)) * 100) / 100;
+        stateAdapter.bezierX2 = Math.round(Math.max(0.0, Math.min(1.0, x2)) * 100) / 100;
+        stateAdapter.bezierY2 = Math.round(Math.max(-0.4, Math.min(1.6, y2)) * 100) / 100;
+        stateFile.writeAdapter();
+        hyprAnimReloadTimer.restart();
+    }
+
     function setHyprWindowOption(key, value) {
         stateAdapter[key] = value;
         stateFile.writeAdapter();
-        hyprAnimReloadTimer.restart();
+        hyprWinReloadTimer.restart();
     }
 
     // --- Kova Studio Graphical Keybind Editor (synced to ~/.config/hypr/modules/user_binds.lua) ---
@@ -2602,6 +2627,11 @@ QtObject {
             property bool animWorkspacesEnabled: true
             property bool animLayersEnabled: true
             property bool animBorderEnabled: true
+            property bool animUseBezier: false
+            property real bezierX1: 0.22
+            property real bezierY1: 1.00
+            property real bezierX2: 0.36
+            property real bezierY2: 1.00
             property int borderSize: 2
             property int borderAngle: 45
             property bool shadowEnabled: true
