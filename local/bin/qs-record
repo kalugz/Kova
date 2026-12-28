@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Vitrum screen & region recorder (prefers wl-screenrec for hardware VA-API encoding, falls back to wf-recorder)
+# Kova screen & region recorder (prefers wl-screenrec for hardware VA-API encoding, falls back to wf-recorder)
+# Automatically falls back to video-only if wf-recorder was built without audio support or audio capture fails.
 set -euo pipefail
 
 OUT_DIR="$HOME/Videos/Recordings"
+LOG_FILE="/tmp/kova-rec.log"
 mkdir -p "$OUT_DIR"
 
 RECORDER=""
@@ -36,12 +38,12 @@ stop_recording() {
     if is_recording; then
         pkill -INT -x wl-screenrec 2>/dev/null || true
         pkill -INT -x wf-recorder 2>/dev/null || true
-        for _ in $(seq 1 20); do
+        for _ in $(seq 1 25); do
             is_recording || break
             sleep 0.15
         done
         LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
-        if [[ -n "$LAST_FILE" ]]; then
+        if [[ -n "$LAST_FILE" && -s "$LAST_FILE" ]]; then
             printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
             notify-send -a "Recording" "Recording saved" "$(basename "$LAST_FILE") (path copied to clipboard)"
         else
@@ -61,13 +63,61 @@ if [[ "${2:-}" != "--no-audio" ]]; then
             AUDIO_FLAG=("--audio")
         fi
     else
-        if [[ -n "$AUDIO_MON" ]]; then
-            AUDIO_FLAG=("--audio=$AUDIO_MON")
-        else
-            AUDIO_FLAG=("--audio")
+        # Only pass --audio to wf-recorder when audio support was actually compiled in
+        if wf-recorder --help 2>&1 | grep -qE '(^|[[:space:]])-a,|--audio(=|[[:space:]]|$)'; then
+            if [[ -n "$AUDIO_MON" ]]; then
+                AUDIO_FLAG=("--audio=$AUDIO_MON")
+            else
+                AUDIO_FLAG=("--audio")
+            fi
         fi
     fi
 fi
+
+# Launch recorder cleanly; if audio init causes an immediate exit, auto-retry video-only
+launch_recorder() {
+    local target_label="$1"
+    local out_file="$2"
+    shift 2
+    local base_args=("$@")
+    local used_audio=false
+
+    rm -f "$LOG_FILE"
+    if [[ ${#AUDIO_FLAG[@]} -gt 0 ]]; then
+        used_audio=true
+        nohup "$RECORDER" "${base_args[@]}" "${AUDIO_FLAG[@]}" -f "$out_file" </dev/null >"$LOG_FILE" 2>&1 &
+    else
+        nohup "$RECORDER" "${base_args[@]}" -f "$out_file" </dev/null >"$LOG_FILE" 2>&1 &
+    fi
+    local rec_pid=$!
+    sleep 0.30
+
+    if ! kill -0 "$rec_pid" 2>/dev/null; then
+        if $used_audio; then
+            # Fallback to video-only so Control Center / keybind recording always works
+            rm -f "$out_file" "$LOG_FILE"
+            used_audio=false
+            nohup "$RECORDER" "${base_args[@]}" -f "$out_file" </dev/null >"$LOG_FILE" 2>&1 &
+            rec_pid=$!
+            sleep 0.30
+        fi
+    fi
+
+    if ! kill -0 "$rec_pid" 2>/dev/null; then
+        local err_line=""
+        err_line="$(tail -n 1 "$LOG_FILE" 2>/dev/null || true)"
+        notify-send -u critical -a "Recording" "Recording failed ($RECORDER)" "${err_line:-Could not start recorder}"
+        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
+        exit 1
+    fi
+
+    command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
+    if $used_audio; then
+        notify-send -a "Recording" "Recording $target_label ($RECORDER)" "Click the red REC pill or Record button to stop."
+    else
+        notify-send -a "Recording" "Recording $target_label (video only)" "Audio unavailable in $RECORDER — click red REC pill to stop."
+    fi
+}
 
 case "${1:-toggle}" in
     stop)
@@ -80,9 +130,7 @@ case "${1:-toggle}" in
         fi
         MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup "$RECORDER" -o "$MONITOR" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
-        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
-        notify-send -a "Recording" "Recording screen ($MONITOR via $RECORDER)" "Click the red pill on the bar or Dynamic Island to stop."
+        launch_recorder "screen ($MONITOR)" "$FILE" -o "$MONITOR"
         ;;
     start-region)
         if is_recording; then
@@ -92,8 +140,6 @@ case "${1:-toggle}" in
         GEOM="$(slurp 2>/dev/null || true)"
         [[ -z "$GEOM" ]] && exit 0
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        nohup "$RECORDER" -g "$GEOM" "${AUDIO_FLAG[@]}" -f "$FILE" >/dev/null 2>&1 &
-        command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
-        notify-send -a "Recording" "Recording region ($RECORDER)" "Click the red pill on the bar or Dynamic Island to stop."
+        launch_recorder "region" "$FILE" -g "$GEOM"
         ;;
 esac

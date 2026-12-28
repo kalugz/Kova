@@ -377,6 +377,7 @@ net-misc/networkmanager wifi
 dev-libs/libxmlb introspection
 x11-libs/xapp introspection
 dev-libs/libdbusmenu gtk3
+gui-apps/wf-recorder pipewire pulseaudio
 media-video/ffmpeg x264
 media-video/ffmpeg-compat x264
 EOF
