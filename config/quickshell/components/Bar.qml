@@ -24,7 +24,7 @@ PanelWindow {
     readonly property int  barH:       Math.max(34, Math.min(48, ShellState.barHeight || 42))
     readonly property int  islandH:    Math.max(32, Math.min(40, barH - 4))
     readonly property int  wingH:      Math.max(32, barH - 4)
-    readonly property int  crownH:     barH + 6
+    readonly property int  crownH:     barH + 4
     readonly property int  topPad:     isEdgeBar ? 0 : 10
     readonly property int  sidePad:    isEdgeBar ? 0 : 14
     readonly property int  pillRad:    Theme.cornerProfile === "sharp" ? Theme.rSm : (Theme.cornerProfile === "pill" ? Math.round(barH / 2) : Theme.rLg)
@@ -65,7 +65,7 @@ PanelWindow {
     implicitHeight: ShellState.useSideControlCenter
         ? (screen ? screen.height : 1080)
         : Math.min(screen ? screen.height : 1080, baseBarH + 860)
-    exclusiveZone: isIsland ? islandH : (isCrown ? wingH : (barH + topPad))
+    exclusiveZone: isIsland ? islandH : (isCrown ? crownH : (barH + topPad))
     color: "transparent"
 
     mask: Region {

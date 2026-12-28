@@ -35,19 +35,27 @@ Rectangle {
         anchors.margins: card.cardPadding
         spacing: Theme.gapSm + 2
 
-        // Direct typographic section header (no boxed icon, no horizontal divider clutter)
+        // Material 3 Expressive section header (soft circular tonal icon pill + title + subtitle)
         RowLayout {
             visible: card.title.length > 0 || extraSlot.children.length > 0
             Layout.fillWidth: true
-            spacing: Theme.gapSm
+            spacing: Theme.gapSm + 2
 
-            Text {
+            Rectangle {
                 visible: card.icon.length > 0
-                text: card.icon
-                font.family: Theme.fontIcon
-                font.pixelSize: 15
-                color: card.accentColor
+                implicitWidth: 30
+                implicitHeight: 30
+                radius: 15
+                color: Theme.tonalMid
                 Layout.alignment: Qt.AlignVCenter
+
+                Text {
+                    anchors.centerIn: parent
+                    text: card.icon
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 14
+                    color: card.accentColor
+                }
             }
 
             ColumnLayout {

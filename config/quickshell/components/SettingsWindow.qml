@@ -17,11 +17,14 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
 
-    implicitWidth: Math.min(1000, Math.max(700, (screen ? screen.width : 1920) - 48))
-    implicitHeight: Math.min(680, Math.max(480, (screen ? screen.height : 1080) - 64))
+    implicitWidth: Math.min(1060, Math.max(740, (screen ? screen.width : 1920) - 48))
+    implicitHeight: Math.min(720, Math.max(520, (screen ? screen.height : 1080) - 64))
     color: "transparent"
 
     property bool entered: false
+    property int prevTab: -1
+    property string hoveredRailLabel: ""
+    property real hoveredRailY: 0
     property string searchQuery: ""
     property bool searchExpanded: false
     property string profileNameDraft: ""
@@ -275,7 +278,113 @@ PanelWindow {
 
     readonly property var currentNavItem: navItems[Math.max(0, Math.min(navItems.length - 1, ShellState.settingsTab))]
 
+    // Material 3 Slim Navigation Rail (10 calm icon hubs organizing all 16 Studio tabs with top pill sub-tabs)
+    readonly property var railItems: [
+        { id: "home",    icon: "󰋜", label: I18n.t("setHomeTitle"),     tabs: [-1],         def: -1, badge: false },
+        { id: "appear",  icon: "󰂵", label: I18n.t("setTabGlass"),      tabs: [0, 10, 15],  def: 0,  badge: false },
+        { id: "colors",  icon: "󰏘", label: I18n.t("setTabTheme"),      tabs: [1],          def: 1,  badge: false },
+        { id: "bar",     icon: "󰘮", label: I18n.t("setTabBar"),        tabs: [2],          def: 2,  badge: false },
+        { id: "lock",    icon: "󰌾", label: I18n.t("setTabLockscreen"), tabs: [14],         def: 14, badge: false },
+        { id: "widgets", icon: "󰖲", label: I18n.t("setTabWidgets"),    tabs: [3],          def: 3,  badge: false },
+        { id: "wm",      icon: "󰌌", label: I18n.t("setGrpWork"),       tabs: [11, 13, 12], def: 11, badge: false },
+        { id: "audio",   icon: "󰕾", label: I18n.t("setTabAudio"),      tabs: [4, 5],       def: 4,  badge: false },
+        { id: "hw",      icon: "󰍹", label: I18n.t("setTabDisplay"),    tabs: [6, 7],       def: 6,  badge: false },
+        { id: "sys",     icon: "󰒓", label: I18n.t("setTabSystem"),     tabs: [9, 8],       def: 9,  badge: UpdateService.showKovaUpdateBadge }
+    ]
+
+    readonly property var currentRailItem: {
+        const t = ShellState.settingsTab;
+        for (let i = 0; i < railItems.length; i++) {
+            if (railItems[i].tabs.indexOf(t) >= 0) return railItems[i];
+        }
+        return railItems[0];
+    }
+
+    readonly property var activeSubTabs: {
+        const rid = currentRailItem.id;
+        if (rid === "appear") return [
+            { tab: 0,  sub: -1, icon: "󰂵", label: I18n.t("setTabGlass") },
+            { tab: 10, sub: -1, icon: "󰆓", label: I18n.t("setTabProfiles") },
+            { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch") }
+        ];
+        if (rid === "bar") return [
+            { tab: 2, sub: 0, icon: "󰘔", label: I18n.t("subTabBar") },
+            { tab: 2, sub: 1, icon: "󱂬", label: I18n.t("subTabDock") },
+            { tab: 2, sub: 2, icon: "󰘮", label: I18n.t("subTabCc") }
+        ];
+        if (rid === "wm") return [
+            { tab: 11, sub: -1, icon: "󰖲", label: I18n.t("setTabWindows") },
+            { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("setTabKeybinds") },
+            { tab: 12, sub: -1, icon: "󰂚", label: I18n.t("setTabNotifications") }
+        ];
+        if (rid === "audio") return [
+            { tab: 4, sub: -1, icon: "󰕾", label: I18n.t("setTabAudio") },
+            { tab: 5, sub: -1, icon: "󰺢", label: I18n.t("setTabEq") }
+        ];
+        if (rid === "hw") return [
+            { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("setTabDisplay") },
+            { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("setTabNetwork") }
+        ];
+        if (rid === "sys") return [
+            { tab: 9, sub: -1, icon: ShellState.distroIcon, label: I18n.t("setTabSystem") },
+            { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather") }
+        ];
+        return [];
+    }
+
+    readonly property string pageTitle: ShellState.settingsTab === -1
+        ? I18n.t("setHomeTitle")
+        : (ShellState.settingsTab === 2
+            ? (barSubTab === 0 ? I18n.t("subTabBar") : (barSubTab === 1 ? I18n.t("subTabDock") : I18n.t("subTabCc")))
+            : currentNavItem.label)
+
+    readonly property string pageBreadcrumb: ShellState.settingsTab === -1
+        ? ("KOVA STUDIO  ·  v" + UpdateService.kovaCurrentVersion)
+        : (I18n.t("setHomeTitle").toUpperCase() + "  ·  " + currentRailItem.label.toUpperCase())
+
+    readonly property string activeBarLabel: {
+        const s = ShellState.barStyle || "crown";
+        if (s === "crown") return I18n.t("barStyleCrown");
+        if (s === "island") return I18n.t("barStyleIsland");
+        if (s === "floating") return I18n.t("barStyleFloating");
+        if (s === "attached") return I18n.t("barStyleAttached");
+        return I18n.t("barStylePills");
+    }
+
+    readonly property string activeBarDesc: {
+        const s = ShellState.barStyle || "crown";
+        if (s === "crown") return I18n.t("setBarDescCrown");
+        if (s === "island") return I18n.t("setBarDescIsland");
+        if (s === "floating") return I18n.t("setBarDescFloating");
+        if (s === "attached") return I18n.t("setBarDescAttached");
+        return I18n.t("setBarDescPills");
+    }
+
+    readonly property string activeSurfaceLabel: {
+        if (ShellState.glassMode === "solid") return I18n.t("presetSolid");
+        const p = ShellState.blurPreset || "silk";
+        if (p === "airy") return I18n.t("presetAiry");
+        if (p === "silk") return I18n.t("presetSilk");
+        if (p === "velvet") return I18n.t("presetVelvet");
+        if (p === "smoked") return I18n.t("presetSmoked");
+        if (p === "vivid") return I18n.t("presetVivid");
+        return I18n.t("glassSilk");
+    }
+
+    function navigateTo(tabIdx, subIdx) {
+        if (ShellState.settingsTab !== tabIdx) {
+            win.prevTab = ShellState.settingsTab;
+            ShellState.settingsTab = tabIdx;
+        }
+        if (subIdx !== undefined && subIdx >= 0) {
+            win.barSubTab = subIdx;
+        }
+        win.searchQuery = "";
+        if (searchBox) searchBox.text = "";
+    }
+
     readonly property string headerStatusPill: {
+        if (ShellState.settingsTab === -1) return "";
         switch (ShellState.settingsTab) {
             case 0: return ShellState.glassMode.toUpperCase() + "  ·  " + ShellState.animSpeed.toUpperCase();
             case 1: return (Theme.isDark ? "Dark" : "Light") + "  ·  " + (Theme.hasCustomAccent ? ShellState.customAccent : ShellState.colorPreset);
@@ -633,15 +742,16 @@ PanelWindow {
             }
         }
 
-        // Pure Kova M3 Expressive surface (Frosted Kawase or Solid Matte — zero shaders, zero border clutter)
+        // Pure Kova M3 Expressive surface (warm tonal frame rim + slim Icon Navigation Rail)
         Rectangle {
+            id: studioShell
             anchors.centerIn: parent
             width: win.width - 16
             height: win.height - 16
-            radius: Theme.rXl
+            radius: 26
             color: Theme.panelBg
-            border.width: Theme.isSolid ? 1 : 0
-            border.color: Theme.hairline
+            border.width: 1
+            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.24 : 0.18)
             clip: true
 
             opacity: win.entered ? 1.0 : 0.0
@@ -653,119 +763,260 @@ PanelWindow {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: Theme.padMd
-                spacing: Theme.gapMd
+                anchors.margins: 12
+                spacing: 14
 
                 // ======================================================
-                // LEFT NAVIGATION RAIL (Authentic Material You Sidebar)
+                // LEFT SLIM MATERIAL 3 NAVIGATION RAIL (58 px)
                 // ======================================================
                 Rectangle {
-                    Layout.preferredWidth: 244
+                    id: navRail
+                    Layout.preferredWidth: 58
                     Layout.fillHeight: true
-                    radius: Theme.rLg
+                    radius: 20
                     color: Theme.tonalLow
-                    border.width: 0
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: Theme.padMd
-                        spacing: Theme.gapSm
+                        anchors.topMargin: 10
+                        anchors.bottomMargin: 10
+                        spacing: 6
 
-                        // Material You User Identity Header (Avatar + user@host + Search toggle)
-                        RowLayout {
+                        // Top Kova Coffee Emblem (clicks back to Material You Home Hub)
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            radius: 19
+                            color: ShellState.settingsTab === -1 ? Theme.primary : Theme.primaryContainer
+                            scale: homeEmblemM.pressed ? 0.90 : (homeEmblemM.containsMouse ? 1.06 : 1.0)
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(130) } }
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+
+                            KovaIcon {
+                                anchors.centerIn: parent
+                                size: 22
+                                color: ShellState.settingsTab === -1 ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer
+                            }
+
+                            MouseArea {
+                                id: homeEmblemM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.navigateTo(-1)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 24
+                            implicitHeight: 1
+                            color: Theme.tonalHigh
+                            Layout.topMargin: 2
+                            Layout.bottomMargin: 2
+                        }
+
+                        // Vertical Icon Rail Destinations
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 2
-                            Layout.rightMargin: 2
-                            Layout.bottomMargin: 4
-                            spacing: 11
+                            spacing: 4
 
-                            Rectangle {
-                                implicitWidth: 38
-                                implicitHeight: 38
-                                radius: 19
-                                color: Theme.primary
+                            Repeater {
+                                model: win.railItems
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: ShellState.userName.charAt(0).toUpperCase()
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: 16
-                                    font.weight: Font.Bold
-                                    color: Theme.contrastInk(Theme.primary)
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-                                Text {
-                                    text: ShellState.userName
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: 14
-                                    font.weight: Font.Bold
-                                    color: Theme.fgSurface
-                                    elide: Text.ElideRight
+                                Item {
+                                    id: railSlot
+                                    required property var modelData
+                                    readonly property bool isCur: win.currentRailItem.id === modelData.id
                                     Layout.fillWidth: true
-                                }
-                                Text {
-                                    text: ShellState.userName + "@" + ShellState.hostName
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    color: Theme.fgSurfaceVariant
-                                    opacity: 0.74
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-                            }
+                                    implicitHeight: 40
 
-                            Rectangle {
-                                implicitWidth: 30
-                                implicitHeight: 30
-                                radius: Theme.rPill
-                                color: (win.searchExpanded || win.searchQuery.length > 0)
-                                    ? Theme.primaryContainer
-                                    : (srchToggleM.containsMouse ? Theme.tonalMid : "transparent")
-                                Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+                                    // Left Material 3 active indicator pill
+                                    Rectangle {
+                                        visible: railSlot.isCur
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 3
+                                        width: 3
+                                        height: 18
+                                        radius: 1.5
+                                        color: Theme.primary
+                                    }
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: (win.searchExpanded && win.searchQuery.length === 0) ? "󰅖" : "󰍉"
-                                    font.family: Theme.fontIcon
-                                    font.pixelSize: 14
-                                    color: (win.searchExpanded || win.searchQuery.length > 0) ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                                }
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 40
+                                        height: 36
+                                        radius: 13
+                                        color: railSlot.isCur
+                                            ? Theme.primaryContainer
+                                            : (railM.containsMouse ? Theme.tonalHover : "transparent")
+                                        Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
 
-                                MouseArea {
-                                    id: srchToggleM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (win.searchExpanded && win.searchQuery.length === 0) {
-                                            win.searchExpanded = false;
-                                        } else {
-                                            win.searchExpanded = true;
-                                            searchBox.forceActiveFocus();
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: railSlot.modelData.icon
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 17
+                                            color: railSlot.isCur ? Theme.fgPrimaryContainer : (railM.containsMouse ? Theme.fgSurface : Theme.fgSurfaceVariant)
+                                            Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+                                        }
+
+                                        // Live update notification dot on System icon
+                                        Rectangle {
+                                            visible: !!railSlot.modelData.badge
+                                            anchors.top: parent.top
+                                            anchors.right: parent.right
+                                            anchors.margins: 6
+                                            width: 7
+                                            height: 7
+                                            radius: 3.5
+                                            color: Theme.tertiary
+                                        }
+
+                                        MouseArea {
+                                            id: railM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onEntered: {
+                                                const pt = mapToItem(studioShell, 0, height * 0.5);
+                                                win.hoveredRailLabel = railSlot.modelData.label;
+                                                win.hoveredRailY = pt.y;
+                                            }
+                                            onExited: {
+                                                if (win.hoveredRailLabel === railSlot.modelData.label) {
+                                                    win.hoveredRailLabel = "";
+                                                }
+                                            }
+                                            onClicked: win.navigateTo(railSlot.modelData.def)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Expandable Material You Tonal Search Pill (opens on search click or Ctrl+F)
+                        Item { Layout.fillHeight: true }
+
+                        // Quiet Version Badge at Rail Foot
                         Rectangle {
-                            visible: win.searchExpanded || win.searchQuery.length > 0
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: 44
+                            implicitHeight: 22
+                            radius: 11
+                            color: UpdateService.showKovaUpdateBadge ? Theme.tertiary : Theme.tonalMid
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "v" + String(UpdateService.kovaCurrentVersion || "4.5").slice(0, 5)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 8
+                                font.bold: true
+                                color: UpdateService.showKovaUpdateBadge ? Theme.contrastInk(Theme.tertiary) : Theme.fgSurfaceVariant
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.navigateTo(9)
+                            }
+                        }
+                    }
+                }
+
+                // ======================================================
+                // RIGHT CONTENT PANE (Breadcrumb Header + Pill Sub-Tabs + Spacious Cards)
+                // ======================================================
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 12
+
+                    // Material You Top Bar: Back + Breadcrumb/Title + Status Pill + Search Pill + Close
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        Layout.topMargin: 2
+                        spacing: 10
+
+                        // Circular Back Button (returns to Home or previous tab)
+                        Rectangle {
+                            visible: ShellState.settingsTab !== -1
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            radius: 17
+                            color: backM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+                            Text { anchors.centerIn: parent; text: "󰁍"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.fgSurface }
+                            MouseArea {
+                                id: backM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.navigateTo(-1)
+                            }
+                        }
+
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            implicitHeight: 36
+                            spacing: 0
+
+                            Text {
+                                text: win.pageBreadcrumb
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                color: Theme.fgSurfaceVariant
+                                opacity: 0.72
+                            }
+
+                            Text {
+                                text: win.pageTitle
+                                font.family: Theme.fontUi
+                                font.pixelSize: 22
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        // Quiet tonal status pill
+                        Rectangle {
+                            visible: win.headerStatusPill.length > 0
+                            implicitWidth: hdrStatTxt.implicitWidth + 18
+                            implicitHeight: 28
                             radius: Theme.rPill
+                            color: Theme.tonalMid
+                            Text {
+                                id: hdrStatTxt
+                                anchors.centerIn: parent
+                                text: win.headerStatusPill
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.primary
+                            }
+                        }
+
+                        // Always-accessible Material You Pill Search Box (Ctrl+F)
+                        Rectangle {
+                            id: searchPillBox
+                            implicitWidth: searchBox.activeFocus || win.searchQuery.length > 0 ? 236 : 196
+                            implicitHeight: 34
+                            radius: 17
                             color: Theme.tonalMid
                             border.width: searchBox.activeFocus ? 1.5 : 0
                             border.color: Theme.primary
+                            Behavior on implicitWidth { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 8
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 10
                                 spacing: 7
 
                                 Text {
@@ -812,322 +1063,6 @@ PanelWindow {
                             }
                         }
 
-                        // Scrollable Sidebar Body
-                        Flickable {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            contentHeight: sideCol.implicitHeight
-                            clip: true
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            ColumnLayout {
-                                id: sideCol
-                                width: parent.width
-                                spacing: 2
-
-                                // SEARCH RESULTS VIEW
-                                ColumnLayout {
-                                    visible: win.searchQuery.trim().length > 0
-                                    Layout.fillWidth: true
-                                    spacing: 4
-
-                                    Repeater {
-                                        model: win.searchResults
-
-                                        Rectangle {
-                                            id: srItem
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            implicitHeight: 40
-                                            radius: Theme.rMd
-                                            color: srMouse.containsMouse ? Theme.primaryContainer : Theme.tonalMid
-                                            border.width: 0
-
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 10
-                                                spacing: 9
-
-                                                Text {
-                                                    text: srItem.modelData.icon
-                                                    font.family: Theme.fontIcon
-                                                    font.pixelSize: 14
-                                                    color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
-                                                }
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 0
-                                                    Text {
-                                                        text: srItem.modelData.label
-                                                        font.family: Theme.fontUi
-                                                        font.pixelSize: 12
-                                                        font.weight: Font.Medium
-                                                        color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                        elide: Text.ElideRight
-                                                        Layout.fillWidth: true
-                                                    }
-                                                    Text {
-                                                        text: srItem.modelData.subLbl
-                                                        font.family: Theme.fontMono
-                                                        font.pixelSize: 9
-                                                        color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                                                        opacity: 0.78
-                                                        elide: Text.ElideRight
-                                                        Layout.fillWidth: true
-                                                    }
-                                                }
-                                                Text {
-                                                    text: "󰁔"
-                                                    font.family: Theme.fontIcon
-                                                    font.pixelSize: 12
-                                                    color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                id: srMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    ShellState.settingsTab = srItem.modelData.tab;
-                                                    if (srItem.modelData.sub >= 0) win.barSubTab = srItem.modelData.sub;
-                                                    searchBox.text = "";
-                                                    win.searchQuery = "";
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        visible: win.searchResults.length === 0
-                                        Layout.fillWidth: true
-                                        Layout.topMargin: 14
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: I18n.t("setNoSearchMatch")
-                                        font.family: Theme.fontUi
-                                        font.pixelSize: 12
-                                        color: Theme.fgSurfaceVariant
-                                        opacity: 0.75
-                                    }
-                                }
-
-                                // STANDARD GROUPED NAVIGATION VIEW (No square icon boxes!)
-                                ColumnLayout {
-                                    visible: win.searchQuery.trim().length === 0
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Repeater {
-                                        model: [
-                                            { id: "appear", label: I18n.t("setGrpAppear"),   items: [0, 10, 1, 14, 15] },
-                                            { id: "work",   label: I18n.t("setGrpWork"),     items: [2, 11, 12, 13, 3] },
-                                            { id: "hw",     label: I18n.t("setGrpHardware"), items: [4, 5, 6, 7] },
-                                            { id: "sys",    label: I18n.t("setGrpSystem"),   items: [8, 9] }
-                                        ]
-
-                                        ColumnLayout {
-                                            id: grpCol
-                                            required property var modelData
-                                            required property int index
-                                            Layout.fillWidth: true
-                                            Layout.topMargin: index === 0 ? 4 : 12
-                                            spacing: 3
-
-                                            Text {
-                                                text: grpCol.modelData.label
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 9
-                                                font.bold: true
-                                                font.letterSpacing: 1.25
-                                                color: Theme.fgSurfaceVariant
-                                                opacity: 0.58
-                                                Layout.leftMargin: 12
-                                                Layout.bottomMargin: 3
-                                            }
-
-                                            Repeater {
-                                                model: grpCol.modelData.items
-
-                                                Rectangle {
-                                                    id: navBtn
-                                                    required property int modelData
-                                                    readonly property var itemObj: win.navItems[modelData]
-                                                    readonly property bool active: ShellState.settingsTab === modelData
-
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: Theme.isCompact ? 34 : 38
-                                                    radius: Theme.rMd
-                                                    clip: true
-                                                    color: active
-                                                        ? Theme.primary
-                                                        : (navMouse.containsMouse ? Theme.tonalHover : "transparent")
-                                                    border.width: 0
-                                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(125); easing.type: Easing.OutCubic } }
-
-                                                    StateLayer {
-                                                        rippleColor: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
-                                                        maxOpacity: 0.14
-                                                    }
-
-                                                    RowLayout {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 13
-                                                        anchors.rightMargin: 12
-                                                        spacing: 11
-
-                                                        Text {
-                                                            text: navBtn.itemObj.icon
-                                                            font.family: Theme.fontIcon
-                                                            font.pixelSize: 15
-                                                            color: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
-                                                            Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
-                                                        }
-
-                                                        Text {
-                                                            text: navBtn.itemObj.label
-                                                            font.family: Theme.fontUi
-                                                            font.pixelSize: 12
-                                                            font.weight: navBtn.active ? Font.Bold : Font.Medium
-                                                            color: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
-                                                            Layout.fillWidth: true
-                                                            elide: Text.ElideRight
-                                                            Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
-                                                        }
-
-                                                        Rectangle {
-                                                            visible: navBtn.modelData === 9 && UpdateService.showKovaUpdateBadge
-                                                            implicitWidth: navUpdTxt.implicitWidth + 10
-                                                            implicitHeight: 17
-                                                            radius: 9
-                                                            color: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.tertiary
-                                                            Text {
-                                                                id: navUpdTxt
-                                                                anchors.centerIn: parent
-                                                                text: "v" + UpdateService.kovaLatestVersion
-                                                                font.family: Theme.fontMono
-                                                                font.pixelSize: 9
-                                                                font.bold: true
-                                                                color: navBtn.active ? Theme.primary : Theme.contrastInk(Theme.tertiary)
-                                                            }
-                                                        }
-                                                    }
-
-                                                    MouseArea {
-                                                        id: navMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: ShellState.settingsTab = navBtn.modelData
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Quiet Material You Distro Footer
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 8
-                            Layout.topMargin: 4
-                            spacing: 9
-
-                            Text {
-                                text: ShellState.distroIcon
-                                font.family: Theme.fontIcon
-                                font.pixelSize: 15
-                                color: ShellState.gameMode ? Theme.tertiary : Theme.primary
-                            }
-                            Text {
-                                text: ShellState.distroName
-                                font.family: Theme.fontUi
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                color: Theme.fgSurfaceVariant
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-                            Text {
-                                text: "v" + UpdateService.kovaCurrentVersion
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                color: Theme.fgSurfaceVariant
-                                opacity: 0.65
-                            }
-                            Rectangle {
-                                visible: UpdateService.showKovaUpdateBadge
-                                implicitWidth: footUpdTxt.implicitWidth + 10
-                                implicitHeight: 17
-                                radius: 9
-                                color: Theme.tertiary
-                                Text {
-                                    id: footUpdTxt
-                                    anchors.centerIn: parent
-                                    text: "→ v" + UpdateService.kovaLatestVersion
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.contrastInk(Theme.tertiary)
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: ShellState.settingsTab = 9
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ======================================================
-                // RIGHT CONTENT PANE (Spacious Material You Header + Cards)
-                // ======================================================
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: Theme.gapMd
-
-                    // Clean Material You Page Header
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 6
-                        Layout.rightMargin: 4
-                        Layout.topMargin: 2
-                        spacing: 12
-
-                        Text {
-                            text: win.currentNavItem.label
-                            font.family: Theme.fontUi
-                            font.pixelSize: 22
-                            font.weight: Font.Bold
-                            color: Theme.fgSurface
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                        }
-
-                        // Clean tonal status pill
-                        Rectangle {
-                            visible: win.headerStatusPill.length > 0
-                            implicitWidth: hdrStatTxt.implicitWidth + 20
-                            implicitHeight: 28
-                            radius: Theme.rPill
-                            color: Theme.tonalMid
-                            Text {
-                                id: hdrStatTxt
-                                anchors.centerIn: parent
-                                text: win.headerStatusPill
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: Theme.primary
-                            }
-                        }
-
                         Rectangle {
                             implicitWidth: 34
                             implicitHeight: 34
@@ -1151,12 +1086,68 @@ PanelWindow {
                         }
                     }
 
+                    // Contextual Material 3 Pill Sub-Tab Strip (e.g. Bar · Dock · Control Center)
+                    RowLayout {
+                        visible: win.activeSubTabs.length > 0
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        spacing: 6
+
+                        Repeater {
+                            model: win.activeSubTabs
+
+                            Rectangle {
+                                id: subPill
+                                required property var modelData
+                                readonly property bool isCur: modelData.sub >= 0
+                                    ? (ShellState.settingsTab === modelData.tab && win.barSubTab === modelData.sub)
+                                    : (ShellState.settingsTab === modelData.tab)
+                                implicitWidth: subPillRow.implicitWidth + 24
+                                implicitHeight: 32
+                                radius: 16
+                                color: isCur
+                                    ? Theme.primaryContainer
+                                    : (subPillM.containsMouse ? Theme.tonalMid : "transparent")
+                                Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                                RowLayout {
+                                    id: subPillRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text {
+                                        text: subPill.modelData.icon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 13
+                                        color: subPill.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    }
+                                    Text {
+                                        text: subPill.modelData.label
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 12
+                                        font.weight: subPill.isCur ? Font.Bold : Font.Medium
+                                        color: subPill.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: subPillM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.navigateTo(subPill.modelData.tab, subPill.modelData.sub)
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
+
                     // Scrollable Tab Content
                     Flickable {
                         id: settingsFlick
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        contentHeight: tabBody.implicitHeight + 16
+                        contentHeight: tabBody.implicitHeight + 20
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 
@@ -1173,6 +1164,203 @@ PanelWindow {
                             transform: Translate { id: setSlideTy; y: 0 }
 
                             // ==================================================
+                            // HOME (-1): MATERIAL YOU EXPRESSIVE STUDIO LANDING HUB
+                            // ==================================================
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === -1
+                                Layout.fillWidth: true
+                                spacing: Theme.gapMd
+
+                                // Hero Live Desktop Overview Card
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.max(182, homeHeroRow.implicitHeight + 32)
+                                    radius: 24
+                                    color: Theme.tonalLow
+
+                                    RowLayout {
+                                        id: homeHeroRow
+                                        anchors.fill: parent
+                                        anchors.margins: 16
+                                        spacing: 20
+
+                                        StudioDesktopThumb {
+                                            implicitWidth: 276
+                                            implicitHeight: 154
+                                            showDock: true
+                                            thumbRadius: 16
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.alignment: Qt.AlignVCenter
+                                            spacing: 8
+
+                                            Text {
+                                                text: ShellState.distroIcon + "  " + ShellState.distroName + "  ·  v" + UpdateService.kovaCurrentVersion
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: Theme.primary
+                                            }
+
+                                            Text {
+                                                text: ShellState.userName + "@" + ShellState.hostName
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 22
+                                                font.weight: Font.Bold
+                                                color: Theme.fgSurface
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Text {
+                                                text: I18n.t("setHomeHeroSub")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 12
+                                                color: Theme.fgSurfaceVariant
+                                                wrapMode: Text.WordWrap
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Flow {
+                                                Layout.fillWidth: true
+                                                Layout.topMargin: 4
+                                                spacing: 7
+
+                                                Repeater {
+                                                    model: [
+                                                        { icon: "󰸉", label: I18n.t("wallpapers"),      act: "wall" },
+                                                        { icon: "󰇘", label: I18n.t("deskEditTitle"),   act: "widgets" },
+                                                        { icon: "󰌾", label: I18n.t("setTabLockscreen"), act: "lock" },
+                                                        { icon: ShellState.mode === "dark" ? "󰖨" : "󰖔", label: ShellState.mode === "dark" ? I18n.t("lightMode") : I18n.t("darkMode"), act: "mode" }
+                                                    ]
+
+                                                    Rectangle {
+                                                        id: hhChip
+                                                        required property var modelData
+                                                        implicitWidth: hhChipRow.implicitWidth + 18
+                                                        implicitHeight: 30
+                                                        radius: 15
+                                                        color: hhChipM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                                                        Behavior on color { ColorAnimation { duration: 110 } }
+
+                                                        RowLayout {
+                                                            id: hhChipRow
+                                                            anchors.centerIn: parent
+                                                            spacing: 6
+                                                            Text { text: hhChip.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 13; color: hhChipM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
+                                                            Text { text: hhChip.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: hhChipM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                                        }
+
+                                                        MouseArea {
+                                                            id: hhChipM
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                const a = hhChip.modelData.act;
+                                                                if (a === "wall") ShellState.toggleWallpaperPicker();
+                                                                else if (a === "widgets") ShellState.enterDesktopEditMode();
+                                                                else if (a === "lock") win.navigateTo(14);
+                                                                else if (a === "mode") ShellState.toggleMode();
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 3x2 Material You Category Bento Grid
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 3
+                                    rowSpacing: Theme.gapSm + 2
+                                    columnSpacing: Theme.gapSm + 2
+
+                                    Repeater {
+                                        model: [
+                                            { tab: 0,  sub: -1, icon: "󰂵", title: I18n.t("setTabGlass"),      subTxt: win.activeSurfaceLabel + " · " + ShellState.animSpeed, col: Theme.primary },
+                                            { tab: 1,  sub: -1, icon: "󰏘", title: I18n.t("setTabTheme"),      subTxt: (Theme.isDark ? "Dark" : "Light") + " · " + ShellState.colorPreset + " · " + ShellState.wallpaperTransition, col: Theme.tertiary },
+                                            { tab: 2,  sub: 0,  icon: "󰘮", title: I18n.t("setTabBar"),        subTxt: win.activeBarLabel + " · " + ShellState.barPosition + " · Dock", col: Theme.primary },
+                                            { tab: 14, sub: -1, icon: "󰌾", title: I18n.t("setTabLockscreen"), subTxt: (ShellState.lockDepthEnabled ? "Depth Effect" : ShellState.lockClockStyle) + " · SDDM", col: Theme.secondary },
+                                            { tab: 3,  sub: -1, icon: "󰖲", title: I18n.t("setTabWidgets"),    subTxt: ShellState.activeDesktopWidgetCount + " / 13 · Super+Alt+W", col: Theme.tertiary },
+                                            { tab: 6,  sub: -1, icon: "󰍹", title: I18n.t("setTabDisplay"),    subTxt: I18n.t("setTabAudio") + " · EQ · Wi-Fi", col: Theme.primary },
+                                            { tab: 11, sub: -1, icon: "󰌌", title: I18n.t("setTabWindows"),    subTxt: ShellState.windowLayout + " · " + ShellState.userKeybinds.length + " binds", col: Theme.secondary },
+                                            { tab: 15, sub: -1, icon: "󰆍", title: I18n.t("setTabFastfetch"),  subTxt: ShellState.fastfetchPreset + (ShellState.fastfetchUseMatugen ? " · Matugen" : ""), col: Theme.primary },
+                                            { tab: 9,  sub: -1, icon: ShellState.distroIcon, title: I18n.t("setTabSystem"), subTxt: UpdateService.showKovaUpdateBadge ? ("Update v" + UpdateService.kovaLatestVersion) : (ShellState.distroName + " · v" + UpdateService.kovaCurrentVersion), col: UpdateService.showKovaUpdateBadge ? Theme.tertiary : Theme.primary }
+                                        ]
+
+                                        Rectangle {
+                                            id: bentoTile
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            implicitHeight: 92
+                                            radius: 20
+                                            color: bentoM.containsMouse ? Theme.tonalMid : Theme.tonalLow
+                                            border.width: bentoM.containsMouse ? 1 : 0
+                                            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+                                            Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 14
+                                                spacing: 12
+
+                                                Rectangle {
+                                                    implicitWidth: 42
+                                                    implicitHeight: 42
+                                                    radius: 21
+                                                    color: bentoM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: bentoTile.modelData.icon
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 19
+                                                        color: bentoM.containsMouse ? Theme.fgPrimaryContainer : bentoTile.modelData.col
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 2
+                                                    Text {
+                                                        text: bentoTile.modelData.title
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: 13
+                                                        font.weight: Font.Bold
+                                                        color: Theme.fgSurface
+                                                        elide: Text.ElideRight
+                                                        Layout.fillWidth: true
+                                                    }
+                                                    Text {
+                                                        text: bentoTile.modelData.subTxt
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 10
+                                                        color: Theme.fgSurfaceVariant
+                                                        opacity: 0.80
+                                                        elide: Text.ElideRight
+                                                        Layout.fillWidth: true
+                                                    }
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: bentoM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.navigateTo(bentoTile.modelData.tab, bentoTile.modelData.sub)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ==================================================
                             // TAB 0: APPEARANCE, SURFACE, DENSITY, FONTS & MOTION
                             // ==================================================
                             ColumnLayout {
@@ -1180,114 +1368,166 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: Theme.gapMd
 
-                                // Card 1: Pure Frosted / Solid Surface Material + 6 Presets & Full Kawase Tuning
-                                SettingsCard {
-                                    title: I18n.t("setCardSurface")
-                                    icon: "󰂵"
+                                // Material 3 Hero Surface Showcase Card
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.max(176, surfHeroRow.implicitHeight + 30)
+                                    radius: 24
+                                    color: Theme.tonalLow
 
-                                    SegmentedControl {
-                                        model: [
-                                            { id: "frosted", icon: "󰂵", label: I18n.t("glassSilk") },
-                                            { id: "solid",   icon: "󰆢", label: I18n.t("glassSolid") }
-                                        ]
-                                        currentValue: ShellState.glassMode === "solid" ? "solid" : "frosted"
-                                        onSelected: id => ShellState.setGlassMode(id)
-                                    }
+                                    RowLayout {
+                                        id: surfHeroRow
+                                        anchors.fill: parent
+                                        anchors.margins: 15
+                                        spacing: 18
 
-                                    // 6 Curated Surface & Blur Presets (3x2 clean tonal grid)
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        Text {
-                                            text: I18n.t("setFrostedPresets")
-                                            font.family: Theme.fontUi
-                                            font.pixelSize: 11
-                                            font.weight: Font.Medium
-                                            color: Theme.fgSurfaceVariant
+                                        StudioDesktopThumb {
+                                            implicitWidth: 266
+                                            implicitHeight: 148
+                                            showDock: true
+                                            thumbRadius: 15
                                         }
 
-                                        GridLayout {
+                                        ColumnLayout {
                                             Layout.fillWidth: true
-                                            columns: 3
-                                            rowSpacing: Theme.gapSm
-                                            columnSpacing: Theme.gapSm
+                                            Layout.alignment: Qt.AlignVCenter
+                                            spacing: 6
 
-                                            Repeater {
+                                            Text {
+                                                text: I18n.t("setHeroYourSurface")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                color: Theme.fgSurfaceVariant
+                                            }
+
+                                            Text {
+                                                text: win.activeSurfaceLabel
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 22
+                                                font.weight: Font.Bold
+                                                color: Theme.fgSurface
+                                            }
+
+                                            Text {
+                                                text: ShellState.glassMode === "solid"
+                                                    ? "Pure architectural matte · 0% GPU blur"
+                                                    : ("Kawase Frosted · " + Math.round(ShellState.frostedOpacity * 100) + "% opacity · " + ShellState.blurPasses + " passes · " + ShellState.blurSize + "px")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                color: Theme.fgSurfaceVariant
+                                                opacity: 0.85
+                                            }
+
+                                            SegmentedControl {
+                                                Layout.topMargin: 4
+                                                Layout.maximumWidth: 280
+                                                compact: true
                                                 model: [
-                                                    { id: "airy",   icon: "󰖐", label: I18n.t("presetAiry"),   sub: "54% · 2p · Light" },
-                                                    { id: "silk",   icon: "󰂵", label: I18n.t("presetSilk"),   sub: "74% · 3p · Default" },
-                                                    { id: "velvet", icon: "󰌁", label: I18n.t("presetVelvet"), sub: "82% · 4p · Creamy" },
-                                                    { id: "smoked", icon: "󰖔", label: I18n.t("presetSmoked"), sub: "88% · 3p · Grain" },
-                                                    { id: "vivid",  icon: "󰃠", label: I18n.t("presetVivid"),  sub: "64% · 4p · Vivid" },
-                                                    { id: "solid",  icon: "󰆢", label: I18n.t("presetSolid"),  sub: "Matte · 0% GPU" }
+                                                    { id: "frosted", icon: "󰂵", label: I18n.t("glassSilk") },
+                                                    { id: "solid",   icon: "󰆢", label: I18n.t("glassSolid") }
                                                 ]
+                                                currentValue: ShellState.glassMode === "solid" ? "solid" : "frosted"
+                                                onSelected: id => ShellState.setGlassMode(id)
+                                            }
+                                        }
+                                    }
+                                }
 
-                                                Rectangle {
-                                                    id: blurPreCard
-                                                    required property var modelData
-                                                    readonly property bool isCur:
-                                                        (modelData.id === "solid" && ShellState.glassMode === "solid") ||
-                                                        (ShellState.glassMode !== "solid" && ShellState.blurPreset === modelData.id)
+                                // Card 1: Visual Wallpaper Surface Material Presets + Full Kawase Tuning
+                                SettingsCard {
+                                    title: I18n.t("setCardSurface")
+                                    subtitle: I18n.t("setSurfaceVisualSub")
+                                    icon: "󰂵"
 
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: Theme.isCompact ? 46 : 52
-                                                    radius: Theme.rMd
-                                                    clip: true
-                                                    color: isCur
-                                                        ? Theme.primaryContainer
-                                                        : (bpMouse.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
-                                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+                                    // 6 Curated Real-Wallpaper Surface Preview Cards (3x2 grid)
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 3
+                                        rowSpacing: Theme.gapSm + 2
+                                        columnSpacing: Theme.gapSm + 2
 
-                                                    StateLayer {
-                                                        rippleColor: blurPreCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                        maxOpacity: 0.14
+                                        Repeater {
+                                            model: [
+                                                { id: "airy",   label: I18n.t("presetAiry"),   sub: "54% · 2p",  alpha: 0.54, solid: false },
+                                                { id: "silk",   label: I18n.t("presetSilk"),   sub: "74% · 3p",  alpha: 0.74, solid: false },
+                                                { id: "velvet", label: I18n.t("presetVelvet"), sub: "82% · 4p",  alpha: 0.82, solid: false },
+                                                { id: "smoked", label: I18n.t("presetSmoked"), sub: "88% · 3p",  alpha: 0.88, solid: false },
+                                                { id: "vivid",  label: I18n.t("presetVivid"),  sub: "64% · 4p",  alpha: 0.64, solid: false },
+                                                { id: "solid",  label: I18n.t("presetSolid"),  sub: "0% GPU",    alpha: 1.00, solid: true  }
+                                            ]
+
+                                            Rectangle {
+                                                id: blurPreCard
+                                                required property var modelData
+                                                readonly property bool isCur:
+                                                    (modelData.id === "solid" && ShellState.glassMode === "solid") ||
+                                                    (ShellState.glassMode !== "solid" && ShellState.blurPreset === modelData.id)
+
+                                                Layout.fillWidth: true
+                                                implicitHeight: 118
+                                                radius: 16
+                                                clip: true
+                                                color: isCur ? Theme.primaryContainer : (bpMouse.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                border.width: isCur ? 2 : 1
+                                                border.color: isCur ? Theme.primary : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.10)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                                                ColumnLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 6
+                                                    spacing: 5
+
+                                                    StudioDesktopThumb {
+                                                        Layout.fillWidth: true
+                                                        Layout.fillHeight: true
+                                                        surfaceOpacityOverride: blurPreCard.modelData.alpha
+                                                        solidOverride: blurPreCard.modelData.solid
+                                                        thumbRadius: 11
                                                     }
 
                                                     RowLayout {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 10
-                                                        anchors.rightMargin: 10
-                                                        spacing: 8
+                                                        Layout.fillWidth: true
+                                                        Layout.leftMargin: 4
+                                                        Layout.rightMargin: 4
+                                                        spacing: 6
 
                                                         Text {
-                                                            text: blurPreCard.modelData.icon
-                                                            font.family: Theme.fontIcon
-                                                            font.pixelSize: 16
-                                                            color: blurPreCard.isCur ? Theme.fgPrimaryContainer : Theme.primary
-                                                        }
-
-                                                        ColumnLayout {
+                                                            text: blurPreCard.modelData.label
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 11
+                                                            font.weight: blurPreCard.isCur ? Font.Bold : Font.Medium
+                                                            color: blurPreCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                            elide: Text.ElideRight
                                                             Layout.fillWidth: true
-                                                            spacing: 1
-                                                            Text {
-                                                                text: blurPreCard.modelData.label
-                                                                font.family: Theme.fontUi
-                                                                font.pixelSize: 12
-                                                                font.weight: blurPreCard.isCur ? Font.DemiBold : Font.Medium
-                                                                color: blurPreCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
-                                                                elide: Text.ElideRight
-                                                                Layout.fillWidth: true
-                                                            }
-                                                            Text {
-                                                                text: blurPreCard.modelData.sub
-                                                                font.family: Theme.fontMono
-                                                                font.pixelSize: 9
-                                                                color: blurPreCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-                                                                opacity: 0.78
-                                                                elide: Text.ElideRight
-                                                                Layout.fillWidth: true
-                                                            }
+                                                        }
+
+                                                        Text {
+                                                            visible: !blurPreCard.isCur
+                                                            text: blurPreCard.modelData.sub
+                                                            font.family: Theme.fontMono
+                                                            font.pixelSize: 9
+                                                            color: Theme.fgSurfaceVariant
+                                                            opacity: 0.78
+                                                        }
+
+                                                        Rectangle {
+                                                            visible: blurPreCard.isCur
+                                                            implicitWidth: 18
+                                                            implicitHeight: 18
+                                                            radius: 9
+                                                            color: Theme.primary
+                                                            Text { anchors.centerIn: parent; text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.contrastInk(Theme.primary) }
                                                         }
                                                     }
+                                                }
 
-                                                    MouseArea {
-                                                        id: bpMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: ShellState.applyGlassPreset(blurPreCard.modelData.id)
-                                                    }
+                                                MouseArea {
+                                                    id: bpMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyGlassPreset(blurPreCard.modelData.id)
                                                 }
                                             }
                                         }
@@ -3261,41 +3501,205 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: Theme.gapMd
 
-                                SegmentedControl {
-                                    model: [
-                                        { id: 0, icon: "󰘔", label: I18n.t("subTabBar") },
-                                        { id: 1, icon: "󱂬", label: I18n.t("subTabDock") },
-                                        { id: 2, icon: "󰘮", label: I18n.t("subTabCc") }
-                                    ]
-                                    currentValue: win.barSubTab
-                                    onSelected: id => { win.barSubTab = id; }
-                                }
-
                                 // ---- SUB-TAB 0: PANEL & MODULE SLOT EDITOR ----
                                 ColumnLayout {
                                     visible: win.barSubTab === 0
                                     Layout.fillWidth: true
                                     spacing: Theme.gapMd
 
+                                    // Material 3 Hero Bar Showcase Card (live real wallpaper + window + active bar!)
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: Math.max(182, barHeroRow.implicitHeight + 32)
+                                        radius: 24
+                                        color: Theme.tonalLow
+
+                                        RowLayout {
+                                            id: barHeroRow
+                                            anchors.fill: parent
+                                            anchors.margins: 16
+                                            spacing: 18
+
+                                            StudioDesktopThumb {
+                                                implicitWidth: 274
+                                                implicitHeight: 154
+                                                thumbRadius: 15
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.alignment: Qt.AlignVCenter
+                                                spacing: 6
+
+                                                Text {
+                                                    text: I18n.t("setHeroYourBar")
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.Medium
+                                                    color: Theme.fgSurfaceVariant
+                                                }
+
+                                                Text {
+                                                    text: win.activeBarLabel
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 22
+                                                    font.weight: Font.Bold
+                                                    color: Theme.fgSurface
+                                                }
+
+                                                Text {
+                                                    text: win.activeBarDesc
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    color: Theme.fgSurfaceVariant
+                                                    wrapMode: Text.WordWrap
+                                                    Layout.fillWidth: true
+                                                }
+
+                                                Flow {
+                                                    Layout.fillWidth: true
+                                                    Layout.topMargin: 4
+                                                    spacing: 6
+
+                                                    Repeater {
+                                                        model: [
+                                                            { icon: "󰘔", label: I18n.t("setBarPos") + ": " + ShellState.barPosition.toUpperCase(), act: "edge" },
+                                                            { icon: "󱂬", label: I18n.t("subTabDock"), act: "dock" },
+                                                            { icon: "󰘮", label: I18n.t("subTabCc"), act: "cc" },
+                                                            { icon: "󰅶", label: ShellState.launcherIconStyle === "kova" ? "Kova Cup" : ShellState.distroName, act: "emblem" }
+                                                        ]
+
+                                                        Rectangle {
+                                                            id: bhChip
+                                                            required property var modelData
+                                                            implicitWidth: bhRow.implicitWidth + 16
+                                                            implicitHeight: 28
+                                                            radius: 14
+                                                            color: bhM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                                                            Behavior on color { ColorAnimation { duration: 110 } }
+
+                                                            RowLayout {
+                                                                id: bhRow
+                                                                anchors.centerIn: parent
+                                                                spacing: 5
+                                                                Text { text: bhChip.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 12; color: bhM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
+                                                                Text { text: bhChip.modelData.label; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: bhM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                                            }
+
+                                                            MouseArea {
+                                                                id: bhM
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: {
+                                                                    const a = bhChip.modelData.act;
+                                                                    if (a === "dock") win.barSubTab = 1;
+                                                                    else if (a === "cc") win.barSubTab = 2;
+                                                                    else if (a === "emblem") ShellState.setSetting("launcherIconStyle", ShellState.launcherIconStyle === "kova" ? "distro" : "kova");
+                                                                    else if (a === "edge") {
+                                                                        const ord = ["top", "bottom", "left", "right"];
+                                                                        const nxt = ord[(ord.indexOf(ShellState.barPosition) + 1) % ord.length];
+                                                                        ShellState.setSetting("barPosition", nxt);
+                                                                        if (ShellState.barStyle === "island" && (nxt === "left" || nxt === "right")) {
+                                                                            ShellState.setSetting("barStyle", "crown");
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     SettingsCard {
-                                        title: I18n.t("setCardBarLayout")
+                                        title: I18n.t("setBarStyle")
+                                        subtitle: I18n.t("setBarVisualSub")
                                         icon: "󰘔"
 
-                                        Text { text: I18n.t("setBarStyle"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
-                                        SegmentedControl {
-                                            compact: true
-                                            model: [
-                                                { id: "crown",    icon: "󰆤", label: I18n.t("barStyleCrown") },
-                                                { id: "attached", icon: "󰜷", label: I18n.t("barStyleAttached") },
-                                                { id: "floating", icon: "󰘔", label: I18n.t("barStyleFloating") },
-                                                { id: "pills",    icon: "󱂬", label: I18n.t("barStylePills") },
-                                                { id: "island",   icon: "󰘖", label: I18n.t("barStyleIsland") }
-                                            ]
-                                            currentValue: ShellState.barStyle
-                                            onSelected: id => {
-                                                ShellState.setSetting("barStyle", id);
-                                                if (id === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
-                                                    ShellState.setSetting("barPosition", "top");
+                                        // 3-Column Visual Wallpaper Bar Style Cards (click one to put it on!)
+                                        GridLayout {
+                                            Layout.fillWidth: true
+                                            columns: 3
+                                            rowSpacing: Theme.gapSm + 2
+                                            columnSpacing: Theme.gapSm + 2
+
+                                            Repeater {
+                                                model: [
+                                                    { id: "crown",    label: I18n.t("barStyleCrown") },
+                                                    { id: "island",   label: I18n.t("barStyleIsland") },
+                                                    { id: "floating", label: I18n.t("barStyleFloating") },
+                                                    { id: "attached", label: I18n.t("barStyleAttached") },
+                                                    { id: "pills",    label: I18n.t("barStylePills") }
+                                                ]
+
+                                                Rectangle {
+                                                    id: barVisCard
+                                                    required property var modelData
+                                                    readonly property bool isCur: ShellState.barStyle === modelData.id
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: 128
+                                                    radius: 16
+                                                    clip: true
+                                                    color: isCur ? Theme.primaryContainer : (bvcM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                    border.width: isCur ? 2 : 1
+                                                    border.color: isCur ? Theme.primary : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.10)
+                                                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                                                    ColumnLayout {
+                                                        anchors.fill: parent
+                                                        anchors.margins: 6
+                                                        spacing: 5
+
+                                                        StudioDesktopThumb {
+                                                            Layout.fillWidth: true
+                                                            Layout.fillHeight: true
+                                                            barStyleOverride: barVisCard.modelData.id
+                                                            barPosOverride: barVisCard.modelData.id === "island" ? "top" : ShellState.barPosition
+                                                            thumbRadius: 11
+                                                        }
+
+                                                        RowLayout {
+                                                            Layout.fillWidth: true
+                                                            Layout.leftMargin: 4
+                                                            Layout.rightMargin: 4
+                                                            spacing: 6
+
+                                                            Text {
+                                                                text: barVisCard.modelData.label
+                                                                font.family: Theme.fontUi
+                                                                font.pixelSize: 11
+                                                                font.weight: barVisCard.isCur ? Font.Bold : Font.Medium
+                                                                color: barVisCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                                Layout.fillWidth: true
+                                                                elide: Text.ElideRight
+                                                            }
+
+                                                            Rectangle {
+                                                                visible: barVisCard.isCur
+                                                                implicitWidth: 18
+                                                                implicitHeight: 18
+                                                                radius: 9
+                                                                color: Theme.primary
+                                                                Text { anchors.centerIn: parent; text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.contrastInk(Theme.primary) }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: bvcM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            const id = barVisCard.modelData.id;
+                                                            ShellState.setSetting("barStyle", id);
+                                                            if (id === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
+                                                                ShellState.setSetting("barPosition", "top");
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -7948,6 +8352,139 @@ PanelWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Floating Material 3 Navigation Rail Hover Tooltip Pill
+            Rectangle {
+                z: 90
+                visible: win.hoveredRailLabel.length > 0
+                x: navRail.x + navRail.width + 10
+                y: Math.max(16, Math.min(studioShell.height - height - 16, Math.round(win.hoveredRailY - height * 0.5)))
+                implicitWidth: railTipLbl.implicitWidth + 20
+                implicitHeight: 28
+                radius: 14
+                color: Theme.surfaceContainerHigh
+                border.width: 1
+                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+
+                Text {
+                    id: railTipLbl
+                    anchors.centerIn: parent
+                    text: win.hoveredRailLabel
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    color: Theme.fgSurface
+                }
+            }
+
+            // Floating Search Results Overlay (anchored below top-right Search Pill)
+            Rectangle {
+                z: 95
+                visible: win.searchQuery.trim().length > 0
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: 56
+                anchors.topMargin: 56
+                width: 344
+                height: Math.min(360, srCol.implicitHeight + 20)
+                radius: 20
+                color: Theme.surfaceContainer
+                border.width: 1
+                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)
+                clip: true
+
+                Flickable {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    contentHeight: srCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    ColumnLayout {
+                        id: srCol
+                        width: parent.width
+                        spacing: 4
+
+                        Repeater {
+                            model: win.searchResults
+
+                            Rectangle {
+                                id: srItem
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: 13
+                                color: srMouse.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 11
+                                    anchors.rightMargin: 11
+                                    spacing: 10
+
+                                    Text {
+                                        text: srItem.modelData.icon
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 15
+                                        color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        Text {
+                                            text: srItem.modelData.label
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: srItem.modelData.subLbl
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                            opacity: 0.78
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "󰁔"
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 12
+                                        color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: srMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.navigateTo(srItem.modelData.tab, srItem.modelData.sub)
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: win.searchResults.length === 0
+                            Layout.fillWidth: true
+                            Layout.topMargin: 12
+                            Layout.bottomMargin: 12
+                            horizontalAlignment: Text.AlignHCenter
+                            text: I18n.t("setNoSearchMatch")
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            color: Theme.fgSurfaceVariant
+                            opacity: 0.75
                         }
                     }
                 }

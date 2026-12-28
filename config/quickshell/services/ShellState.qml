@@ -19,7 +19,7 @@ QtObject {
     property bool cheatSheetOpen: false
     property bool aboutOpen: false
     property bool settingsOpen: false
-    property int settingsTab: 0
+    property int settingsTab: -1
     property bool overviewOpen: false
     property bool lockScreenOpen: false
     property bool captureHubOpen: false
@@ -1252,7 +1252,7 @@ QtObject {
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
-        if (tabIdx !== undefined && tabIdx >= 0) settingsTab = tabIdx;
+        if (tabIdx !== undefined && tabIdx >= -1) settingsTab = tabIdx;
         const next = !settingsOpen;
         closeModals();
         settingsOpen = next;

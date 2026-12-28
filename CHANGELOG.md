@@ -1,3 +1,22 @@
+# Kova v4.5.1
+
+**Material 3 Expressive Kova Studio Redesign — Slim Icon Navigation Rail, Breadcrumb Header, Visual Real-Wallpaper Hero & Style Cards & Home Bento Hub**
+
+### What's New in v4.5.1
+- **Slim Material 3 Navigation Rail (`58 px`) & Kova Cup Home Emblem (`SettingsWindow.qml`):**
+  - Replaced the 244 px text sidebar with a calm, Android/Material You slim icon rail featuring your vector `KovaIcon` cup at the top, 10 focused destination hubs, floating hover tooltips, and +185 px of extra horizontal breathing room for settings content.
+  - Added a subtle warm Material You frame border (`Theme.primary` tint) and contextual top pill sub-tab bars (*Appearance · Profiles · Fastfetch*, *Bar · Dock · Control Center*, *Windows · Keybinds · Notifications*, *Audio · Equalizer*, *Display · Network*, *System · Weather & Region*) while preserving 100% of existing tab indices (`0..15`) and deep-link shortcuts.
+- **Breadcrumb Top Bar & Floating Pill Search (`Ctrl+F`):**
+  - Added circular `←` Back button, uppercase micro-breadcrumb (`HOME · PANEL & DOCK`), 22 px bold page title, and an always-accessible top-right Search pill with a floating instant-jump results popover.
+- **Live Real-Wallpaper Hero & 3-Column Visual Style Cards (`StudioDesktopThumb.qml` + `SettingsCard.qml`):**
+  - Built a lightweight shared-texture (`420×240` cached pixmap, `< 0.5 MB` RAM, `0%` idle GPU) miniature desktop renderer showing your actual wallpaper, a translucent window, and exact bar/surface silhouettes.
+  - Added a new **Material You Home Bento Hub** (`SUPER + ,`), **Hero Showcase Cards** (*Your Bar*, *Your Surface*), and **3-column clickable real-wallpaper style grids** with circular `✓` active badges for all 5 Bar Styles (*Sculpted, Island, Floating, Attached, Pills*) and all 6 Surface Materials (*Airy, Silk, Velvet, Smoked, Vivid, Pure Solid*).
+  - Upgraded `SettingsCard.qml` headers with soft circular Material 3 tonal icon medallions across all 16 Studio tabs.
+- **Sculpted Bar (`crown`) Exclusive Zone Fix (`Bar.qml`):**
+  - Updated `exclusiveZone` in Sculpted mode from `wingH` to `crownH` (refined to `barH + 4`), preventing the center crown arch from protruding over top tiled window borders without causing window jump when opening drawers.
+
+---
+
 # Kova v4.5.0
 
 **Depth Effect Lockscreen & SDDM, Visual Desktop Widgets Edit Mode (`SUPER + ALT + W`) + 5 Expressive Widgets, `awww` 240 Hz Transition Studio, Interactive TUI Installer + `get.sh`, Discord & VS Code Matugen Theming, Capture OCR/QR/Pin-to-Screen & Flat Coffee Emblem**

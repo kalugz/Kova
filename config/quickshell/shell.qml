@@ -67,7 +67,7 @@ ShellRoot {
         }
 
         function toggleSettings(): void {
-            ShellState.toggleSettings(0);
+            ShellState.toggleSettings(-1);
         }
 
         function toggleOverview(): void {
