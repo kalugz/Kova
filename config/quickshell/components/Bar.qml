@@ -313,10 +313,20 @@ PanelWindow {
                     }
 
                     Text {
+                        visible: ShellState.launcherIconStyle !== "kova"
                         anchors.centerIn: parent
-                        text: ShellState.launcherIcon
+                        text: ShellState.distroIcon
                         font.family: Theme.fontIcon
                         font.pixelSize: 15
+                        color: ShellState.launcherOpen ? Theme.tertiary : Theme.primary
+                        scale: islLogoM.pressed ? 0.86 : (islLogoM.containsMouse ? 1.12 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
+                    }
+
+                    KovaIcon {
+                        visible: ShellState.launcherIconStyle === "kova"
+                        anchors.centerIn: parent
+                        size: 16
                         color: ShellState.launcherOpen ? Theme.tertiary : Theme.primary
                         scale: islLogoM.pressed ? 0.86 : (islLogoM.containsMouse ? 1.12 : 1.0)
                         Behavior on scale { NumberAnimation { duration: ShellState.animMs(120); easing.type: Easing.OutCubic } }
@@ -986,10 +996,20 @@ PanelWindow {
             }
 
             Text {
+                visible: ShellState.launcherIconStyle !== "kova"
                 anchors.centerIn: parent
-                text: ShellState.launcherIcon
+                text: ShellState.distroIcon
                 font.family: Theme.fontIcon
                 font.pixelSize: 17
+                color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
+                scale: logoMouse.pressed ? 0.86 : (logoMouse.containsMouse ? 1.10 : 1.0)
+                Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+            }
+
+            KovaIcon {
+                visible: ShellState.launcherIconStyle === "kova"
+                anchors.centerIn: parent
+                size: 18
                 color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
                 scale: logoMouse.pressed ? 0.86 : (logoMouse.containsMouse ? 1.10 : 1.0)
                 Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }

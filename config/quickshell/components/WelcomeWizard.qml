@@ -59,11 +59,9 @@ PanelWindow {
                         implicitHeight: 46
                         radius: 14
                         color: Theme.primaryContainer
-                        Text {
+                        KovaIcon {
                             anchors.centerIn: parent
-                            text: "󰅶"
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 24
+                            size: 26
                             color: Theme.fgPrimaryContainer
                         }
                     }

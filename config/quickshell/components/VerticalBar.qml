@@ -322,10 +322,18 @@ PanelWindow {
                     }
 
                     Text {
+                        visible: ShellState.launcherIconStyle !== "kova"
                         anchors.centerIn: parent
-                        text: ShellState.launcherIcon
+                        text: ShellState.distroIcon
                         font.family: Theme.fontIcon
                         font.pixelSize: 18
+                        color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
+                    }
+
+                    KovaIcon {
+                        visible: ShellState.launcherIconStyle === "kova"
+                        anchors.centerIn: parent
+                        size: 19
                         color: parent.active ? Theme.fgPrimaryContainer : Theme.primary
                     }
 

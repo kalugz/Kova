@@ -488,7 +488,8 @@ PanelWindow {
                     Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
 
                     StateLayer { rippleColor: Theme.primary }
-                    Text { anchors.centerIn: parent; text: ShellState.launcherIcon; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.46); color: launchDockMouse.containsMouse ? Theme.fgPrimary : Theme.primary }
+                    Text { visible: ShellState.launcherIconStyle !== "kova"; anchors.centerIn: parent; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: Math.round(dockWin.iconBox * 0.46); color: launchDockMouse.containsMouse ? Theme.fgPrimary : Theme.primary }
+                    KovaIcon { visible: ShellState.launcherIconStyle === "kova"; anchors.centerIn: parent; size: Math.round(dockWin.iconBox * 0.48); color: launchDockMouse.containsMouse ? Theme.fgPrimary : Theme.primary }
                 }
 
                 MouseArea {
