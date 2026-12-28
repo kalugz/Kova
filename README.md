@@ -126,6 +126,21 @@ Press **`SUPER + ,`** to open **Kova Studio** — 16 live configuration tabs wit
 
 ### Quick Start
 
+**One-liner (clones `~/Kova` safely and launches the interactive TUI wizard):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash
+```
+
+Pass flags after `--` (for example, safe preview or Gentoo binary packages):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash -s -- --binpkg
+```
+
+Or clone manually:
+
 ```bash
 git clone https://github.com/kalugz/Kova.git ~/Kova
 cd ~/Kova
