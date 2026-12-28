@@ -55,6 +55,11 @@ QtObject {
     property real loupeCursorY: 0
     property string lastCapturePath: ""
     property string lastCaptureScreen: ""
+    property string pinnedCapturePath: ""
+    property string pinnedCaptureScreen: ""
+    property int pinnedCaptureW: 0
+    property int pinnedCaptureH: 0
+    property int pinnedCaptureRev: 0
 
     // Returns true if screenName's active workspace has at least one tiled (non-floating) window covering the desktop
     function hasTiledWindowOnScreen(screenName) {
@@ -1081,6 +1086,22 @@ QtObject {
 
     function dismissCapturePreview() {
         lastCapturePath = "";
+    }
+
+    function pinCapture(filePath, w, h) {
+        const clean = String(filePath || "").trim();
+        if (clean.length === 0) return;
+        pinnedCaptureScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        pinnedCaptureW = Math.max(0, Math.round(Number(w) || 0));
+        pinnedCaptureH = Math.max(0, Math.round(Number(h) || 0));
+        pinnedCapturePath = clean;
+        pinnedCaptureRev += 1;
+    }
+
+    function unpinCapture() {
+        pinnedCapturePath = "";
+        pinnedCaptureW = 0;
+        pinnedCaptureH = 0;
     }
 
     function altTabStep(delta) {

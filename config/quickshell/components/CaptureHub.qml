@@ -43,6 +43,11 @@ PanelWindow {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "pick"]);
     }
 
+    function triggerTool(mode) {
+        ShellState.closeAll();
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", mode]);
+    }
+
     Timer {
         id: copyToastReset
         interval: 1200
@@ -228,6 +233,108 @@ PanelWindow {
                             Text { Layout.alignment: Qt.AlignHCenter; text: I18n.t("capPickColor"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
                         }
                         MouseArea { id: pickM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerPicker() }
+                    }
+                }
+
+                // Smart Capture Tools Strip: OCR Text | Scan QR | Pin-to-Screen | Optical Loupe
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+
+                    // OCR Text Extractor (tesseract)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: Theme.rMd
+                        color: ocrM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                        scale: ocrM.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: "󰦨"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                            Text { text: I18n.t("capOcr"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                        }
+                        MouseArea { id: ocrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerTool("ocr") }
+                    }
+
+                    // QR / Barcode Scanner (zbarimg)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: Theme.rMd
+                        color: qrM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                        scale: qrM.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: "󰐲"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.secondary }
+                            Text { text: I18n.t("capQr"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                        }
+                        MouseArea { id: qrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: capWin.triggerTool("qr") }
+                    }
+
+                    // Pin Region Always-On-Top (or Unpin if active)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: Theme.rMd
+                        color: ShellState.pinnedCapturePath.length > 0
+                            ? Theme.primaryContainer
+                            : (pinM.containsMouse ? Theme.tonalHover : Theme.tonalLow)
+                        scale: pinM.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                text: ShellState.pinnedCapturePath.length > 0 ? "󰐄" : "󰐃"
+                                font.family: Theme.fontIcon; font.pixelSize: 15
+                                color: ShellState.pinnedCapturePath.length > 0 ? Theme.fgPrimaryContainer : Theme.tertiary
+                            }
+                            Text {
+                                text: ShellState.pinnedCapturePath.length > 0 ? I18n.t("capUnpin") : I18n.t("capPin")
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium
+                                color: ShellState.pinnedCapturePath.length > 0 ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            }
+                        }
+                        MouseArea {
+                            id: pinM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (ShellState.pinnedCapturePath.length > 0) {
+                                    ShellState.unpinCapture();
+                                    ShellState.closeAll();
+                                } else {
+                                    capWin.triggerTool("pin");
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick Launch Optical Loupe (2x-12x Magnifier)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: Theme.rMd
+                        color: lpM.containsMouse ? Theme.tonalHover : Theme.tonalLow
+                        scale: lpM.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(90) } }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                            Text { text: I18n.t("capLoupe"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                        }
+                        MouseArea { id: lpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleOpticalLoupe() }
                     }
                 }
 

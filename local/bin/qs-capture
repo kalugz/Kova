@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vitrum Capture & Color Studio backend (region, active window, full screen, 3s delay, hyprpicker, preview actions)
+# Kova Capture & Color Studio backend (region, active window, full screen, 3s delay, hyprpicker, OCR, QR, Pin-to-Screen)
 set -euo pipefail
 
 MODE="${1:-region}"
@@ -7,16 +7,101 @@ ACTION="${2:-annotate}" # annotate | copy
 SHOT_DIR="$HOME/Pictures/Screenshots"
 STATE_FILE="$HOME/.config/quickshell/state.json"
 mkdir -p "$SHOT_DIR"
-OUT_FILE="$SHOT_DIR/vitrum-$(date +%Y%m%d-%H%M%S).png"
+OUT_FILE="$SHOT_DIR/kova-$(date +%Y%m%d-%H%M%S).png"
 
-# Preview toast direct file actions (no capture delay!)
+notify_msg() {
+    local title="$1"
+    local body="$2"
+    local urgency="${3:-normal}"
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -u "$urgency" -a "Kova Capture" "$title" "$body" || true
+    fi
+}
+
+is_gentoo() {
+    [[ -r /etc/os-release ]] && grep -qi "gentoo" /etc/os-release
+}
+
+run_ocr_on_file() {
+    local img="$1"
+    if ! command -v tesseract >/dev/null 2>&1; then
+        if is_gentoo; then
+            notify_msg "OCR unavailable (missing tesseract)" "Install: doas emerge --ask app-text/tesseract" "critical"
+        else
+            notify_msg "OCR unavailable (missing tesseract)" "Install: sudo pacman -S tesseract tesseract-data-eng tesseract-data-pol" "critical"
+        fi
+        return 0
+    fi
+    [[ -s "$img" ]] || return 0
+    local lang_args=()
+    local langs
+    langs="$(tesseract --list-langs 2>/dev/null || true)"
+    if grep -qx "pol" <<<"$langs" && grep -qx "eng" <<<"$langs"; then
+        lang_args=(-l "pol+eng")
+    elif grep -qx "eng" <<<"$langs"; then
+        lang_args=(-l "eng")
+    fi
+    local text
+    text="$(tesseract "$img" stdout "${lang_args[@]}" --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//' || true)"
+    # Strip trailing empty lines cleanly
+    text="$(printf '%s' "$text" | awk 'NF{p=1} p' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
+    if [[ -n "$text" ]]; then
+        command -v wl-copy >/dev/null 2>&1 && printf '%s' "$text" | wl-copy || true
+        local chars="${#text}"
+        local preview="${text//$'\n'/ }"
+        (( ${#preview} > 120 )) && preview="${preview:0:120}…"
+        notify_msg "OCR Copied (${chars} chars)" "$preview"
+    else
+        notify_msg "OCR — No text found" "Try selecting a sharper or larger text region."
+    fi
+}
+
+run_qr_on_file() {
+    local img="$1"
+    if ! command -v zbarimg >/dev/null 2>&1; then
+        if is_gentoo; then
+            notify_msg "QR Scanner unavailable (missing zbar)" "Install: doas emerge --ask media-gfx/zbar" "critical"
+        else
+            notify_msg "QR Scanner unavailable (missing zbar)" "Install: sudo pacman -S zbar" "critical"
+        fi
+        return 0
+    fi
+    [[ -s "$img" ]] || return 0
+    local payload
+    payload="$(zbarimg --quiet --raw "$img" 2>/dev/null | sed -e 's/[[:space:]]*$//' || true)"
+    if [[ -n "$payload" ]]; then
+        command -v wl-copy >/dev/null 2>&1 && printf '%s' "$payload" | wl-copy || true
+        local preview="${payload//$'\n'/ }"
+        (( ${#preview} > 140 )) && preview="${preview:0:140}…"
+        if [[ "$payload" =~ ^https?:// ]]; then
+            notify_msg "QR Link Copied" "$preview"
+        else
+            notify_msg "QR Code Copied" "$preview"
+        fi
+    else
+        notify_msg "QR Scanner — No code found" "Make sure the whole QR or barcode is inside the selection."
+    fi
+}
+
+pin_file_to_screen() {
+    local img="$1"
+    local w="${2:-0}"
+    local h="${3:-0}"
+    [[ -s "$img" ]] || return 0
+    if command -v qs >/dev/null 2>&1; then
+        qs ipc call shell pinCapture "$img" "$w" "$h" >/dev/null 2>&1 || true
+    else
+        notify_msg "Pin-to-Screen unavailable" "Quickshell IPC ('qs') not found." "critical"
+    fi
+}
+
+# Preview toast / pinned overlay direct file actions (no capture delay!)
 case "$MODE" in
     copy-file)
         TARGET="${2:-}"
         if [[ -f "$TARGET" ]]; then
             command -v wl-copy >/dev/null 2>&1 && wl-copy < "$TARGET" || true
-            command -v notify-send >/dev/null 2>&1 && \
-                notify-send -a "Vitrum" "Screenshot Copied" "$(basename "$TARGET")" || true
+            notify_msg "Screenshot Copied" "$(basename "$TARGET")"
         fi
         exit 0
         ;;
@@ -31,23 +116,43 @@ case "$MODE" in
         TARGET="${2:-}"
         if [[ -f "$TARGET" && "$TARGET" == "$SHOT_DIR/"* ]]; then
             rm -f "$TARGET"
-            command -v notify-send >/dev/null 2>&1 && \
-                notify-send -a "Vitrum" "Screenshot Deleted" "$(basename "$TARGET")" || true
+            notify_msg "Screenshot Deleted" "$(basename "$TARGET")"
         fi
+        exit 0
+        ;;
+    ocr-file)
+        TARGET="${2:-}"
+        [[ -f "$TARGET" ]] && run_ocr_on_file "$TARGET"
+        exit 0
+        ;;
+    qr-file)
+        TARGET="${2:-}"
+        [[ -f "$TARGET" ]] && run_qr_on_file "$TARGET"
+        exit 0
+        ;;
+    pin-file)
+        TARGET="${2:-}"
+        [[ -f "$TARGET" ]] && pin_file_to_screen "$TARGET" 0 0
         exit 0
         ;;
 esac
 
 # Safe binary guards
 if [[ "$MODE" != "pick" ]] && ! command -v grim >/dev/null 2>&1; then
-    command -v notify-send >/dev/null 2>&1 && \
-        notify-send -u critical -a "Vitrum" "Missing grim" "Install grim for screenshots" || true
+    notify_msg "Missing grim" "Install grim for screenshots" "critical"
     exit 1
 fi
 if [[ "$MODE" == "pick" ]] && ! command -v hyprpicker >/dev/null 2>&1; then
-    command -v notify-send >/dev/null 2>&1 && \
-        notify-send -u critical -a "Vitrum" "Missing hyprpicker" "Install hyprpicker for color picking" || true
+    notify_msg "Missing hyprpicker" "Install hyprpicker for color picking" "critical"
     exit 1
+fi
+if [[ "$MODE" == "ocr" ]] && ! command -v tesseract >/dev/null 2>&1; then
+    run_ocr_on_file "/dev/null" # prints exact install hint cleanly before opening slurp
+    exit 0
+fi
+if [[ "$MODE" == "qr" ]] && ! command -v zbarimg >/dev/null 2>&1; then
+    run_qr_on_file "/dev/null"
+    exit 0
 fi
 
 # Give CaptureHub a moment to vanish before capturing
@@ -69,13 +174,12 @@ finish_shot() {
         if command -v qs >/dev/null 2>&1; then
             qs ipc call shell showCapturePreview "$OUT_FILE" >/dev/null 2>&1 || true
         else
-            command -v notify-send >/dev/null 2>&1 && \
-                notify-send -a "Vitrum" "Screenshot Copied" "Saved to ~/Pictures/Screenshots/$(basename "$OUT_FILE")" || true
+            notify_msg "Screenshot Copied" "Saved to ~/Pictures/Screenshots/$(basename "$OUT_FILE")"
         fi
     fi
 }
 
-TMP_PNG="$(mktemp /tmp/vitrum-shot-XXXXXX.png)"
+TMP_PNG="$(mktemp /tmp/kova-shot-XXXXXX.png)"
 trap 'rm -f "$TMP_PNG"' EXIT
 
 case "$MODE" in
@@ -99,11 +203,39 @@ case "$MODE" in
         finish_shot "$TMP_PNG"
         ;;
     delay)
-        command -v notify-send >/dev/null 2>&1 && \
-            notify-send -a "Vitrum" -t 2500 "Screenshot in 3s..." "Get ready!" || true
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -a "Kova Capture" -t 2500 "Screenshot in 3s..." "Get ready!" || true
+        fi
         sleep 3
         grim "$TMP_PNG"
         finish_shot "$TMP_PNG"
+        ;;
+    ocr)
+        GEOM="$(slurp 2>/dev/null || true)"
+        [[ -z "$GEOM" ]] && exit 0
+        grim -g "$GEOM" "$TMP_PNG"
+        run_ocr_on_file "$TMP_PNG"
+        ;;
+    qr)
+        GEOM="$(slurp 2>/dev/null || true)"
+        [[ -z "$GEOM" ]] && exit 0
+        grim -g "$GEOM" "$TMP_PNG"
+        run_qr_on_file "$TMP_PNG"
+        ;;
+    pin)
+        GEOM="$(slurp 2>/dev/null || true)"
+        [[ -z "$GEOM" ]] && exit 0
+        rm -f /tmp/kova-pin-*.png 2>/dev/null || true
+        PIN_PNG="/tmp/kova-pin-$(date +%s%3N).png"
+        grim -g "$GEOM" "$PIN_PNG"
+        # Extract WxH from "X,Y WxH"
+        PIN_W=0
+        PIN_H=0
+        if [[ "$GEOM" =~ ([0-9]+)x([0-9]+)$ ]]; then
+            PIN_W="${BASH_REMATCH[1]}"
+            PIN_H="${BASH_REMATCH[2]}"
+        fi
+        pin_file_to_screen "$PIN_PNG" "$PIN_W" "$PIN_H"
         ;;
     pick)
         HEX="$(hyprpicker -a 2>/dev/null | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]' || true)"
@@ -122,8 +254,7 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
 PY
             fi
-            command -v notify-send >/dev/null 2>&1 && \
-                notify-send -a "Vitrum" "Color Picked" "Copied $HEX to clipboard" || true
+            notify_msg "Color Picked" "Copied $HEX to clipboard"
         fi
         ;;
 esac

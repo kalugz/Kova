@@ -158,6 +158,14 @@ ShellRoot {
             ShellState.showCapturePreview(filePath);
         }
 
+        function pinCapture(filePath: string, w: int, h: int): void {
+            ShellState.pinCapture(filePath, w, h);
+        }
+
+        function unpinCapture(): void {
+            ShellState.unpinCapture();
+        }
+
         function setGlassMode(mode: string): void {
             ShellState.setGlassMode(mode);
         }
@@ -420,7 +428,7 @@ ShellRoot {
         }
     }
 
-    // Post-Capture Liquid Glass Preview Toast (lazy-loaded: 0 MB idle; Copy / Edit in Satty / Delete)
+    // Post-Capture Liquid Glass Preview Toast (lazy-loaded: 0 MB idle; Copy / Edit / Pin / Delete)
     Variants {
         model: Quickshell.screens
 
@@ -428,6 +436,19 @@ ShellRoot {
             required property var modelData
             active: ShellState.lastCapturePath.length > 0 && (ShellState.lastCaptureScreen === "" || ShellState.lastCaptureScreen === modelData.name)
             sourceComponent: CapturePreviewToast {
+                screen: modelData
+            }
+        }
+    }
+
+    // Always-On-Top Pinned Screenshot Reference (lazy-loaded: 0 MB idle; Region click-through outside card!)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.pinnedCapturePath.length > 0 && (ShellState.pinnedCaptureScreen === "" || ShellState.pinnedCaptureScreen === modelData.name)
+            sourceComponent: PinnedCaptureOverlay {
                 screen: modelData
             }
         }

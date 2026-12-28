@@ -144,6 +144,21 @@ PanelWindow {
                     implicitWidth: 34
                     implicitHeight: 30
                     radius: Theme.rSm
+                    color: pinBtnM.containsMouse ? Theme.tonalHover : Theme.tonalMid
+                    Text { anchors.centerIn: parent; text: "󰐃"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.tertiary }
+                    MouseArea {
+                        id: pinBtnM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            ShellState.pinCapture(prevWin.filePath, 0, 0);
+                            ShellState.dismissCapturePreview();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 34
+                    implicitHeight: 30
+                    radius: Theme.rSm
                     color: dlM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.24) : Theme.tonalMid
                     Text { anchors.centerIn: parent; text: "󰆴"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.errorColor }
                     MouseArea {
