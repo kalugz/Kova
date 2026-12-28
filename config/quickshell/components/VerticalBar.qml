@@ -34,7 +34,8 @@ PanelWindow {
     readonly property bool isThisScreenActive: ShellState.resolvedActiveScreen === "" || (screen && ShellState.resolvedActiveScreen === screen.name)
     readonly property bool hasActiveDrawer: isThisScreenActive && (ShellState.controlCenterVisible || ShellState.mediaPopupVisible || ShellState.audioPopupVisible || ShellState.sysMonVisible)
     readonly property Item activeDrawerItem: ccDrawerLoader.item || mediaDrawerLoader.item || audioDrawerLoader.item || sysDrawerLoader.item
-    readonly property bool showSidebarLyrics: ShellState.showBarLyrics && !ShellState.gameMode && !hasActiveDrawer && MediaService.hasPlayer && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
+    readonly property bool showSidebarLyrics: ShellState.showBarLyrics && !ShellState.gameMode && MediaService.hasPlayer && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
+    readonly property int maxLyricH: Math.max(0, Math.min(220, Math.round(railInner.height - topSec.implicitHeight - botSec.implicitHeight - 196)))
 
     anchors {
         left: !isRight
@@ -60,8 +61,7 @@ PanelWindow {
     mask: Region {
         item: vbarHitMask
         regions: [
-            Region { item: drawerMaskProxy },
-            Region { item: vLyricMaskProxy }
+            Region { item: drawerMaskProxy }
         ]
     }
 
@@ -80,14 +80,6 @@ PanelWindow {
         y: tgt ? tgt.y : 0
         width: tgt ? tgt.width : 0
         height: tgt ? tgt.height : 0
-    }
-
-    Item {
-        id: vLyricMaskProxy
-        x: vbar.showSidebarLyrics ? vLyricPill.x : 0
-        y: vbar.showSidebarLyrics ? vLyricPill.y : 0
-        width: vbar.showSidebarLyrics ? vLyricPill.width : 0
-        height: vbar.showSidebarLyrics ? vLyricPill.height : 0
     }
 
     readonly property var hyprMon: {
@@ -296,6 +288,7 @@ PanelWindow {
         height: vbar.height - vbar.vertPad * 2
 
         Item {
+            id: railInner
             anchors.fill: parent
             anchors.topMargin: vbar.isPills ? 0 : 8
             anchors.bottomMargin: vbar.isPills ? 0 : 8
@@ -304,6 +297,7 @@ PanelWindow {
             // TOP SECTION: Distro Launcher + Workspaces/Clock + Micro-Meters
             // ======================================================
             ColumnLayout {
+                id: topSec
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -526,7 +520,8 @@ PanelWindow {
                 id: vIsland
                 visible: ShellState.barShowCenter && !vbar.wsCenter
                 flat: !vbar.isPills
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(topSec.implicitHeight + 8 + Math.max(0, (railInner.height - topSec.implicitHeight - botSec.implicitHeight - 16 - height) / 2))
                 width: parent.width
                 implicitHeight: Math.max(66, centerCol.implicitHeight + 18)
                 height: implicitHeight
@@ -535,11 +530,21 @@ PanelWindow {
                 active: ShellState.mediaPopupOpen
 
                 Behavior on implicitHeight { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
 
                 MouseArea {
                     anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.toggleMediaPopup()
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton && MediaService.hasPlayer) MediaService.playPause();
+                        else ShellState.toggleMediaPopup();
+                    }
+                    onWheel: wheel => {
+                        if (!MediaService.hasPlayer) return;
+                        if (wheel.angleDelta.y > 0) MediaService.previous();
+                        else if (wheel.angleDelta.y < 0) MediaService.next();
+                    }
                 }
 
                 ColumnLayout {
@@ -668,6 +673,41 @@ PanelWindow {
                         }
                         MouseArea { id: vPlayMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.playPause() }
                     }
+
+                    // In-rail vertical Live Lyrics (flows top -> bottom inside barW, 0px screen intrusion)
+                    Item {
+                        id: vLyricSlot
+                        visible: vbar.showSidebarLyrics && vbar.maxLyricH >= 52
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 3
+                        readonly property int slotH: visible
+                            ? Math.min(vbar.maxLyricH, Math.max(52, (vLyricLoader.item ? Math.ceil(vLyricLoader.item.implicitWidth) : 52) + 8))
+                            : 0
+                        implicitWidth: Math.min(24, vbar.barW - 10)
+                        implicitHeight: slotH
+                        clip: true
+
+                        Behavior on implicitHeight { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+
+                        Loader {
+                            id: vLyricLoader
+                            anchors.centerIn: parent
+                            active: vLyricSlot.visible
+                            rotation: 90
+                            width: vLyricSlot.slotH
+                            height: vLyricSlot.implicitWidth
+                            sourceComponent: KaraokeLine {
+                                anchors.centerIn: parent
+                                singleLine: true
+                                maxWidth: Math.max(46, vbar.maxLyricH - 8)
+                                pixelSize: 11
+                                text: MediaService.currentLyricLine
+                                progress: MediaService.currentLineProgress
+                                activeColor: Theme.primary
+                                dimColor: Theme.fgSurface
+                            }
+                        }
+                    }
                 }
             }
 
@@ -675,6 +715,7 @@ PanelWindow {
             // BOTTOM SECTION: Focus + REC + Game + Updates + Tray + Controls
             // ======================================================
             ColumnLayout {
+                id: botSec
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -1009,83 +1050,6 @@ PanelWindow {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // =========================================================================
-    // VERTICAL SIDEBAR LIVE LYRICS CAPSULE (works across all sidebar styles,
-    // lazy-loaded KaraokeLine = 0 idle RAM, click-through mask, auto-hides for drawers)
-    // =========================================================================
-    Rectangle {
-        id: vLyricPill
-        z: 3
-        visible: opacity > 0.01
-        opacity: vbar.showSidebarLyrics ? 1.0 : 0.0
-        readonly property int railSpan: vbar.isEdgeBar ? vbar.barW : (vbar.barW + vbar.sidePad)
-        property real slideOff: vbar.showSidebarLyrics ? 0 : (vbar.isRight ? 10 : -10)
-        x: vbar.isRight
-            ? Math.round(vbar.width - railSpan - width - 10 + slideOff)
-            : Math.round(railSpan + 10 + slideOff)
-        y: (!vbar.wsCenter && ShellState.barShowCenter)
-            ? Math.max(12, Math.min(vbar.height - height - 12, Math.round(vbar.vertPad + (vbar.isPills ? 0 : 8) + vIsland.y + (vIsland.height - height) / 2)))
-            : (vbar.vertPad + 16)
-        width: Math.min(312, Math.max(92, (vLyricLoader.item ? vLyricLoader.item.implicitWidth : 68) + 26))
-        height: 36
-        radius: Theme.cornerProfile === "sharp" ? Theme.rSm : 18
-        color: Theme.panelBg
-        clip: true
-
-        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.OutCubic } }
-        Behavior on slideOff { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
-        Behavior on width { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: ShellState.animMs(130) } }
-
-        Loader {
-            id: vLyricLoader
-            anchors.centerIn: parent
-            active: vLyricPill.visible
-            sourceComponent: RowLayout {
-                spacing: 8
-
-                Text {
-                    text: "󰲸"
-                    font.family: Theme.fontIcon
-                    font.pixelSize: 13
-                    color: Theme.primary
-                }
-
-                Item {
-                    implicitWidth: vBarKaraoke.implicitWidth
-                    implicitHeight: vBarKaraoke.implicitHeight
-                    clip: true
-
-                    KaraokeLine {
-                        id: vBarKaraoke
-                        anchors.centerIn: parent
-                        singleLine: true
-                        maxWidth: 256
-                        pixelSize: 12
-                        text: MediaService.currentLyricLine
-                        progress: MediaService.currentLineProgress
-                        activeColor: Theme.primary
-                        dimColor: Theme.fgSurface
-                    }
-                }
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) MediaService.playPause();
-                else ShellState.toggleMediaPopup();
-            }
-            onWheel: wheel => {
-                if (wheel.angleDelta.y > 0) MediaService.previous();
-                else if (wheel.angleDelta.y < 0) MediaService.next();
             }
         }
     }
