@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -9,10 +10,12 @@ import "../services"
 PanelWindow {
     id: deskWin
 
-    // Modular draggable Desktop Layer Widgets (WlrLayer.Bottom — dedicated non-FBO-blur namespace for 0% idle GPU)
-    WlrLayershell.namespace: "quickshell-desktop"
-    WlrLayershell.layer: WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // Modular draggable & scalable Desktop Layer Widgets
+    // Normal mode: WlrLayer.Bottom (0% idle GPU, non-FBO-blur namespace).
+    // Visual Edit Mode (SUPER + ALT + W): elevates cleanly to WlrLayer.Overlay with Exclusive keyboard shortcuts.
+    WlrLayershell.namespace: "quickshell-glass-desktop"
+    WlrLayershell.layer: ShellState.desktopEditMode ? WlrLayer.Overlay : WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: ShellState.desktopEditMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -24,10 +27,85 @@ PanelWindow {
 
     color: "transparent"
 
-    readonly property bool activeDrag: clockCard.isDragging || weatherCard.isDragging || statsCard.isDragging || mediaCard.isDragging || calCard.isDragging || focusCard.isDragging || notesCard.isDragging || launchCard.isDragging
+    property bool guideCenterX: false
+    property bool guideCenterY: false
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth()
     property string notePreviewText: ""
+
+    readonly property var widgetDims: ({
+        wClock: [392, 156],
+        wWeather: [278, 118],
+        wStats: [278, 132],
+        wMedia: [372, 92],
+        wCalendar: [278, 244],
+        wFocus: [280, 150],
+        wNotes: [280, 164],
+        wQuickLaunch: [280, 122],
+        wLyrics: [460, 132],
+        wVisualizer: [380, 76],
+        wPhoto: [196, 196],
+        wCountdown: [176, 176],
+        wWorldClock: [364, 114]
+    })
+
+    function nudgeSelectedWidget(dxPx, dyPx) {
+        const k = ShellState.selectedDesktopWidget;
+        if (!k || !widgetDims[k]) return;
+        const dims = widgetDims[k];
+        const sc = ShellState.widgetScale(k);
+        const effW = dims[0] * sc;
+        const effH = dims[1] * sc;
+        const availW = Math.max(1, deskCanvas.width - effW - 48);
+        const availH = Math.max(1, deskCanvas.height - effH - 152);
+        const curX = 24 + Number(ShellState[k + "X"] || 0) * availW;
+        const curY = 68 + Number(ShellState[k + "Y"] || 0) * availH;
+        const nextX = Math.max(24, Math.min(deskCanvas.width - effW - 24, curX + dxPx));
+        const nextY = Math.max(68, Math.min(deskCanvas.height - effH - 84, curY + dyPx));
+        ShellState.pushDesktopUndo();
+        ShellState.setWidgetPos(k, (nextX - 24) / availW, (nextY - 68) / availH);
+    }
+
+    function countdownInfo(dateStr, nowDate) {
+        const raw = String(dateStr || "").trim();
+        const m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        const now = nowDate || new Date();
+        const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        let targetUtc = Date.UTC(now.getFullYear() + 1, 0, 1);
+        if (m) {
+            targetUtc = Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        }
+        const diffDays = Math.round((targetUtc - todayUtc) / 86400000);
+        if (diffDays > 0) return { num: String(diffDays), unit: diffDays === 1 ? I18n.t("wCountdownDay") : I18n.t("wCountdownDays") };
+        if (diffDays === 0) return { num: "0", unit: I18n.t("wCountdownToday") };
+        return { num: "+" + Math.abs(diffDays), unit: I18n.t("wCountdownAgo") };
+    }
+
+    function formatWorldEntry(tz, nowDate) {
+        const cleanTz = String(tz || "UTC").trim();
+        const parts = cleanTz.split("/");
+        const city = (parts[parts.length - 1] || cleanTz).replace(/_/g, " ");
+        const d = nowDate || new Date();
+        try {
+            const tf = new Intl.DateTimeFormat("en-GB", {
+                timeZone: cleanTz,
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: ShellState.use12hClock
+            });
+            const hf = new Intl.DateTimeFormat("en-GB", {
+                timeZone: cleanTz,
+                hour: "2-digit",
+                hour12: false
+            });
+            const timeStr = tf.format(d);
+            const hr = parseInt(hf.format(d), 10);
+            const isDay = !isNaN(hr) && hr >= 6 && hr < 19;
+            return { city: city, time: timeStr, isDay: isDay };
+        } catch (e) {
+            return { city: city, time: Qt.formatDateTime(d, "HH:mm"), isDay: true };
+        }
+    }
 
     FileView {
         id: deskNotesFile
@@ -117,11 +195,53 @@ PanelWindow {
         id: deskCanvas
         anchors.fill: parent
 
-        // Integrated empty-desktop click handler (RMB = Context Menu, LMB = dismiss open popups)
+        // Lazy-loaded Visual Edit Mode backdrop + architectural 32px dot grid (z: 0 behind all widgets)
+        Loader {
+            active: ShellState.desktopEditMode
+            anchors.fill: parent
+            z: 0
+            sourceComponent: Item {
+                anchors.fill: parent
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.22)
+                }
+
+                Canvas {
+                    id: dotGridCanvas
+                    anchors.fill: parent
+                    visible: ShellState.desktopSnapGrid
+                    property color dotCol: Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.16)
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    onDotColChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.fillStyle = dotCol;
+                        const step = 32;
+                        for (let y = 68; y < height - 64; y += step) {
+                            for (let x = 24; x < width - 24; x += step) {
+                                ctx.fillRect(x, y, 2, 2);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Integrated empty-desktop click handler (RMB = Context Menu, LMB = dismiss open popups / deselect in Edit Mode)
         MouseArea {
             anchors.fill: parent
+            z: 0
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: mouse => {
+                if (ShellState.desktopEditMode) {
+                    ShellState.selectedDesktopWidget = "";
+                    if (editHudLoader.item) editHudLoader.item.forceActiveFocus();
+                    return;
+                }
                 if (mouse.button === Qt.RightButton) {
                     ShellState.openDesktopMenu(deskWin.screen ? deskWin.screen.name : "", mouse.x, mouse.y);
                 } else {
@@ -132,6 +252,29 @@ PanelWindow {
             }
         }
 
+        // Center Alignment Snap Guide Lines (only illuminated while dragging near exact canvas center)
+        Rectangle {
+            z: 70
+            visible: ShellState.desktopEditMode && deskWin.guideCenterX
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            x: Math.round(parent.width * 0.5)
+            width: 1
+            color: Theme.primary
+            opacity: 0.78
+        }
+
+        Rectangle {
+            z: 70
+            visible: ShellState.desktopEditMode && deskWin.guideCenterY
+            anchors.left: parent.left
+            anchors.right: parent.right
+            y: Math.round(parent.height * 0.5)
+            height: 1
+            color: Theme.primary
+            opacity: 0.78
+        }
+
         // ======================================================
         // 1. HERO CLOCK WIDGET
         // ======================================================
@@ -140,11 +283,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wClock
             widgetKey: "wClock"
+            widgetTitle: I18n.t("wClockShort")
             normX: ShellState.wClockX
             normY: ShellState.wClockY
             width: 392
             height: 156
             cornerRadius: 30
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -244,11 +389,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wWeather
             widgetKey: "wWeather"
+            widgetTitle: I18n.t("wWeatherShort")
             normX: ShellState.wWeatherX
             normY: ShellState.wWeatherY
             width: 278
             height: 118
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -354,11 +501,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wStats
             widgetKey: "wStats"
+            widgetTitle: I18n.t("wStatsShort")
             normX: ShellState.wStatsX
             normY: ShellState.wStatsY
             width: 278
             height: 132
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -489,11 +638,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wMedia && (MediaService.hasPlayer || ShellState.desktopEditMode)
             widgetKey: "wMedia"
+            widgetTitle: I18n.t("wMediaShort")
             normX: ShellState.wMediaX
             normY: ShellState.wMediaY
             width: 372
             height: 92
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             RoundedImage {
                 anchors.fill: parent
@@ -627,11 +778,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wCalendar
             widgetKey: "wCalendar"
+            widgetTitle: I18n.t("wCalendarShort")
             normX: ShellState.wCalendarX
             normY: ShellState.wCalendarY
             width: 278
             height: 244
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -741,11 +894,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wFocus
             widgetKey: "wFocus"
+            widgetTitle: I18n.t("wFocusShort")
             normX: ShellState.wFocusX
             normY: ShellState.wFocusY
             width: 280
             height: 150
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -842,11 +997,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wNotes
             widgetKey: "wNotes"
+            widgetTitle: I18n.t("wNotesShort")
             normX: ShellState.wNotesX
             normY: ShellState.wNotesY
             width: 280
             height: 164
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -897,11 +1054,13 @@ PanelWindow {
             canvasItem: deskCanvas
             visible: ShellState.wQuickLaunch
             widgetKey: "wQuickLaunch"
+            widgetTitle: I18n.t("wQuickLaunchShort")
             normX: ShellState.wQuickLaunchX
             normY: ShellState.wQuickLaunchY
             width: 280
             height: 122
             cornerRadius: 26
+            onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -968,54 +1127,424 @@ PanelWindow {
         }
 
         // ======================================================
-        // FLOATING ARRANGE MODE BANNER (only when Arrange Mode is active)
+        // 9. BIG DESKTOP LYRICS WIDGET (Lazy-loaded, frameless editorial typography)
         // ======================================================
-        GlassPill {
-            id: editBar
-            visible: ShellState.desktopEditMode
-            screenX: x
-            screenY: y
-            dropShadow: true
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 88
-            width: editRow.implicitWidth + 24
-            height: 40
-            cornerRadius: 20
+        Loader {
+            active: ShellState.wLyrics
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: lyricsCard.z
+
+                DraggableCard {
+                    id: lyricsCard
+                    canvasItem: deskCanvas
+                    widgetKey: "wLyrics"
+                    widgetTitle: I18n.t("wLyricsShort")
+                    frameless: true
+                    normX: ShellState.wLyricsX
+                    normY: ShellState.wLyricsY
+                    width: 460
+                    height: 132
+                    cornerRadius: 22
+                    readonly property bool hasLive: MediaService.hasPlayer && MediaService.lyricsSynced && MediaService.currentLyricLine.length > 0
+                    readonly property string nextLine: {
+                        const idx = MediaService.currentLyricIndex;
+                        if (!MediaService.lyricsSynced || idx < 0 || !MediaService.lyricsLines || idx + 1 >= MediaService.lyricsLines.length) return "";
+                        return MediaService.lyricsLines[idx + 1].text || "";
+                    }
+                    visible: ShellState.desktopEditMode || (hasLive && deskWin.workspaceEmpty)
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 22
+                        anchors.bottomMargin: 14
+                        spacing: 6
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: lyricsCard.hasLive ? MediaService.currentLyricLine : "We drive until the colors last"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 26
+                            font.weight: Font.Bold
+                            color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24))
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            style: Text.Raised
+                            styleColor: Qt.rgba(0, 0, 0, 0.48)
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: lyricsCard.hasLive
+                                ? (lyricsCard.nextLine.length > 0 ? lyricsCard.nextLine : (MediaService.artist + "  ·  " + MediaService.title))
+                                : "Hold the quiet, let it glow"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Qt.rgba(1.0, 1.0, 1.0, 0.70)
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 1
+                            elide: Text.ElideRight
+                            style: Text.Raised
+                            styleColor: Qt.rgba(0, 0, 0, 0.42)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 10. TRANSPARENT DESKTOP CAVA VISUALIZER (Lazy-loaded, 0% idle GPU)
+        // ======================================================
+        Loader {
+            active: ShellState.wVisualizer
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: vizCard.z
+
+                DraggableCard {
+                    id: vizCard
+                    canvasItem: deskCanvas
+                    widgetKey: "wVisualizer"
+                    widgetTitle: I18n.t("wVisualizerShort")
+                    frameless: true
+                    normX: ShellState.wVisualizerX
+                    normY: ShellState.wVisualizerY
+                    width: 380
+                    height: 76
+                    cornerRadius: 20
+                    readonly property bool liveAudio: MediaService.isPlaying && deskWin.workspaceEmpty && !ShellState.gameMode
+                    readonly property var demoWave: [24, 46, 70, 52, 86, 64, 92, 74, 80, 56, 88, 62, 72, 48, 38, 22]
+                    visible: ShellState.desktopEditMode || liveAudio
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 12
+                        spacing: 9
+                        height: 52
+
+                        Repeater {
+                            model: (vizCard.liveAudio || ShellState.desktopEditMode) ? 16 : 0
+
+                            Item {
+                                required property int index
+                                width: 12
+                                height: 52
+
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    readonly property real val: vizCard.liveAudio
+                                        ? (MediaService.bars[parent.index] ?? 0)
+                                        : (vizCard.demoWave[parent.index] ?? 30)
+                                    height: Math.max(6, (val / 100.0) * 50)
+                                    radius: 6
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.94) }
+                                        GradientStop { position: 1.0; color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.72) }
+                                    }
+                                    Behavior on height { enabled: vizCard.liveAudio; NumberAnimation { duration: 65; easing.type: Easing.OutQuad } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 11. M3 EXPRESSIVE SCALLOPED PHOTO FRAME (Lazy-loaded, 0% idle GPU)
+        // ======================================================
+        Loader {
+            active: ShellState.wPhoto
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: photoCard.z
+
+                DraggableCard {
+                    id: photoCard
+                    canvasItem: deskCanvas
+                    widgetKey: "wPhoto"
+                    widgetTitle: I18n.t("wPhotoShort")
+                    frameless: true
+                    normX: ShellState.wPhotoX
+                    normY: ShellState.wPhotoY
+                    width: 196
+                    height: 196
+                    cornerRadius: 28
+                    readonly property string imgPath: String(ShellState.wPhotoPath || ShellState.currentWallpaper || "").trim()
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    Item {
+                        anchors.fill: parent
+                        anchors.margins: 4
+
+                        Image {
+                            id: photoImg
+                            anchors.fill: parent
+                            source: photoCard.imgPath ? ("file://" + encodeURI(photoCard.imgPath)) : ""
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize.width: 420
+                            sourceSize.height: 420
+                            asynchronous: true
+                            visible: false
+                        }
+
+                        ScallopShape {
+                            id: photoMask
+                            anchors.fill: parent
+                            lobes: 12
+                            scallopDepth: 0.13
+                            fillColor: "#ffffff"
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                        }
+
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: photoImg
+                            maskEnabled: true
+                            maskSource: photoMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                            visible: photoImg.status === Image.Ready
+                        }
+
+                        // Fallback medallion when no image path is ready
+                        ScallopShape {
+                            anchors.fill: parent
+                            visible: photoImg.status !== Image.Ready
+                            lobes: 12
+                            scallopDepth: 0.13
+                            fillColor: Theme.panelBg
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: photoImg.status !== Image.Ready
+                            text: "󰋩"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 38
+                            color: Theme.primary
+                        }
+
+                        // Crisp Matugen scalloped rim stroke
+                        ScallopShape {
+                            anchors.fill: parent
+                            lobes: 12
+                            scallopDepth: 0.13
+                            fillColor: "transparent"
+                            strokeColor: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.72)
+                            strokeWidth: 2.5
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 12. M3 SCALLOPED COUNTDOWN MEDALLION (Lazy-loaded)
+        // ======================================================
+        Loader {
+            active: ShellState.wCountdown
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: cdCard.z
+
+                DraggableCard {
+                    id: cdCard
+                    canvasItem: deskCanvas
+                    widgetKey: "wCountdown"
+                    widgetTitle: I18n.t("wCountdownShort")
+                    frameless: true
+                    normX: ShellState.wCountdownX
+                    normY: ShellState.wCountdownY
+                    width: 176
+                    height: 176
+                    cornerRadius: 28
+                    readonly property var cdData: deskWin.countdownInfo(ShellState.wCountdownDate, clock.date)
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    ScallopShape {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        lobes: 12
+                        scallopDepth: 0.12
+                        fillColor: Theme.panelBg
+                        strokeColor: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.48)
+                        strokeWidth: 2
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: parent.width - 42
+                        spacing: 1
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: cdCard.cdData.num
+                            font.family: Theme.fontUi
+                            font.pixelSize: 42
+                            font.weight: Font.Black
+                            color: Theme.fgSurface
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: cdCard.cdData.unit
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.primary
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: ShellState.wCountdownTitle || "Countdown"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: Theme.fgSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 13. WORLD CLOCK WIDGET (Lazy-loaded, zero subprocesses)
+        // ======================================================
+        Loader {
+            active: ShellState.wWorldClock
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: wcCard.z
+
+                DraggableCard {
+                    id: wcCard
+                    canvasItem: deskCanvas
+                    widgetKey: "wWorldClock"
+                    widgetTitle: I18n.t("wWorldClockShort")
+                    normX: ShellState.wWorldClockX
+                    normY: ShellState.wWorldClockY
+                    width: 364
+                    height: 114
+                    cornerRadius: 26
+                    readonly property var zoneList: String(ShellState.wWorldClockZonesCsv || "Europe/Warsaw,Europe/London,America/New_York,Asia/Tokyo")
+                        .split(",")
+                        .map(s => s.trim())
+                        .filter(s => s.length > 0)
+                        .slice(0, 4)
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "󰅐"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                            Text {
+                                text: I18n.t("wWorldClockLabel")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: Theme.fgSurface
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            spacing: 6
+
+                            Repeater {
+                                model: wcCard.zoneList
+
+                                Rectangle {
+                                    id: wcTile
+                                    required property string modelData
+                                    readonly property var entry: deskWin.formatWorldEntry(modelData, clock.date)
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: 14
+                                    color: Theme.tonalMid
+
+                                    ColumnLayout {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 8
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            spacing: 3
+                                            Text {
+                                                text: wcTile.entry.isDay ? "󰖨" : "󰖔"
+                                                font.family: Theme.fontIcon
+                                                font.pixelSize: 10
+                                                color: wcTile.entry.isDay ? Theme.tertiary : Theme.primary
+                                            }
+                                            Text {
+                                                text: wcTile.entry.city
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 10
+                                                font.weight: Font.Medium
+                                                color: Theme.fgSurfaceVariant
+                                                elide: Text.ElideRight
+                                                Layout.maximumWidth: wcTile.width - 22
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: wcTile.entry.time
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 15
+                                            font.bold: true
+                                            color: Theme.fgSurface
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // LAZY-LOADED VISUAL EDIT MODE HUD & 13-WIDGET CATALOG DRAWER
+        // ======================================================
+        Loader {
+            id: editHudLoader
+            active: ShellState.desktopEditMode
+            anchors.fill: parent
             z: 80
-            active: true
-
-            RowLayout {
-                id: editRow
-                anchors.centerIn: parent
-                spacing: 12
-
-                Text {
-                    text: "󰇘  " + I18n.t("dragHint")
-                    font.family: Theme.fontUi
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    color: Theme.fgSurface
-                }
-
-                GlassPill {
-                    implicitWidth: resetBtnLbl.implicitWidth + 18
-                    implicitHeight: 26
-                    cornerRadius: 13
-                    interactive: true
-                    Text { id: resetBtnLbl; anchors.centerIn: parent; text: I18n.t("setResetLayout"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurface }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.resetWidgetPositions() }
-                }
-
-                GlassPill {
-                    implicitWidth: 68
-                    implicitHeight: 26
-                    cornerRadius: 13
-                    interactive: true
-                    active: true
-                    Text { anchors.centerIn: parent; text: "OK"; font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.fgPrimaryContainer }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.desktopEditMode = false }
-                }
+            sourceComponent: DesktopEditHud {
+                onNudgeRequested: (dx, dy) => deskWin.nudgeSelectedWidget(dx, dy)
             }
         }
     }
