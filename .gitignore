@@ -1,6 +1,8 @@
 .DS_Store
 *.bak
 *.log
+__pycache__/
+*.pyc
 config/matugen/generated/
 config/btop/themes/matugen.theme
 config/qt6ct/colors/matugen.conf

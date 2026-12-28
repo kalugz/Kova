@@ -155,7 +155,7 @@ PanelWindow {
         { idx: 6, grp: "hw",     icon: "󰍹", label: I18n.t("setTabDisplay"), kw: "display monitor screen hz refresh rate scale vrr night light warmth temperature ddcutil brightness nwg-displays" },
         { idx: 7, grp: "hw",     icon: "󰖩", label: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network ssid bluetooth bt pair connect battery" },
         { idx: 8, grp: "sys",    icon: "󰖐", label: I18n.t("setTabWeather"), kw: "weather city location latitude longitude language english polski french german spanish keyboard layout azerty qwertz xkb region" },
-        { idx: 9, grp: "sys",    icon: ShellState.distroIcon, label: I18n.t("setTabSystem"), kw: "system about keybinds cheat sheet reload hyprland sync update kova restart shell doctor device desktop laptop welcome" },
+        { idx: 9, grp: "sys",    icon: ShellState.distroIcon, label: I18n.t("setTabSystem"), kw: "system about keybinds cheat sheet reload hyprland sync update release version changelog github kova restart shell doctor device desktop laptop welcome" },
         { idx: 10, grp: "appear", icon: "󰆓", label: I18n.t("setTabProfiles"), kw: "profiles preset snapshot save look wallpaper export import json backup switch theme" },
         { idx: 11, grp: "work",   icon: "󰖲", label: I18n.t("setTabWindows"), kw: "windows borders thickness angle shadows tiling dwindle master focus follows mouse touchpad sensitivity window rules opacity float workspace" },
         { idx: 12, grp: "work",   icon: "󰂚", label: I18n.t("setTabNotifications"), kw: "notifications toast alerts position timeout compact privacy sound mute app dnd" },
@@ -731,6 +731,23 @@ PanelWindow {
                                                             elide: Text.ElideRight
                                                             Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
                                                         }
+
+                                                        Rectangle {
+                                                            visible: navBtn.modelData === 9 && UpdateService.showKovaUpdateBadge
+                                                            implicitWidth: navUpdTxt.implicitWidth + 10
+                                                            implicitHeight: 17
+                                                            radius: 9
+                                                            color: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.tertiary
+                                                            Text {
+                                                                id: navUpdTxt
+                                                                anchors.centerIn: parent
+                                                                text: "v" + UpdateService.kovaLatestVersion
+                                                                font.family: Theme.fontMono
+                                                                font.pixelSize: 9
+                                                                font.bold: true
+                                                                color: navBtn.active ? Theme.primary : Theme.contrastInk(Theme.tertiary)
+                                                            }
+                                                        }
                                                     }
 
                                                     MouseArea {
@@ -772,11 +789,32 @@ PanelWindow {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: "v4.2"
+                                text: "v" + UpdateService.kovaCurrentVersion
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 color: Theme.fgSurfaceVariant
                                 opacity: 0.65
+                            }
+                            Rectangle {
+                                visible: UpdateService.showKovaUpdateBadge
+                                implicitWidth: footUpdTxt.implicitWidth + 10
+                                implicitHeight: 17
+                                radius: 9
+                                color: Theme.tertiary
+                                Text {
+                                    id: footUpdTxt
+                                    anchors.centerIn: parent
+                                    text: "→ v" + UpdateService.kovaLatestVersion
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: Theme.contrastInk(Theme.tertiary)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.settingsTab = 9
+                                }
                             }
                         }
                     }
@@ -3680,8 +3718,10 @@ PanelWindow {
                                 }
 
                                 SettingsCard {
+                                    id: sysToolsCard
                                     title: I18n.t("setCardTools")
                                     icon: ShellState.distroIcon
+                                    property bool changelogExpanded: false
 
                                     GridLayout {
                                         Layout.fillWidth: true
@@ -3691,7 +3731,28 @@ PanelWindow {
 
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 42; radius: Theme.rMd; color: Theme.primary
-                                            RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󰚰"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.fgPrimary } Text { text: I18n.t("setUpdateVitrum"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgPrimary } }
+                                            RowLayout {
+                                                anchors.centerIn: parent
+                                                spacing: 8
+                                                Text { text: "󰚰"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.contrastInk(Theme.primary) }
+                                                Text { text: I18n.t("setUpdateVitrum"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.contrastInk(Theme.primary) }
+                                                Rectangle {
+                                                    visible: UpdateService.showKovaUpdateBadge
+                                                    implicitWidth: updBtnBadge.implicitWidth + 10
+                                                    implicitHeight: 18
+                                                    radius: 9
+                                                    color: Theme.contrastInk(Theme.primary)
+                                                    Text {
+                                                        id: updBtnBadge
+                                                        anchors.centerIn: parent
+                                                        text: "v" + UpdateService.kovaLatestVersion
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        font.bold: true
+                                                        color: Theme.primary
+                                                    }
+                                                }
+                                            }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([Quickshell.env("HOME") + "/.local/bin/kova-update"]) }
                                         }
                                         Rectangle {
@@ -3721,13 +3782,152 @@ PanelWindow {
                                         }
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid
-                                            RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󰓂"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary } Text { text: I18n.t("setCheckUpdate"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface } }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([Quickshell.env("HOME") + "/.local/bin/kova-update", "--check", "--notify"]) }
+                                            opacity: UpdateService.kovaChecking ? 0.65 : 1.0
+                                            RowLayout {
+                                                anchors.centerIn: parent; spacing: 8
+                                                Text { text: "󰓂"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                                                Text {
+                                                    text: UpdateService.kovaChecking ? I18n.t("updChecking") : I18n.t("setCheckUpdate")
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                enabled: !UpdateService.kovaChecking
+                                                onClicked: UpdateService.checkKovaRelease(true)
+                                            }
                                         }
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid
                                             RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󱁿"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.tertiary } Text { text: I18n.t("setLaunchWelcome"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface } }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.openWelcome() }
+                                        }
+                                    }
+
+                                    // Integrated GitHub Release Notifications strip + inline Changelog preview
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        VitrumToggle {
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            icon: "󰓂"
+                                            accentColor: UpdateService.showKovaUpdateBadge ? Theme.tertiary : Theme.primary
+                                            title: I18n.t("setCheckKovaUpdates")
+                                            subtitle: {
+                                                const cur = "v" + UpdateService.kovaCurrentVersion;
+                                                if (UpdateService.kovaChecking) return cur + "  ·  " + I18n.t("updChecking");
+                                                if (UpdateService.showKovaUpdateBadge) return cur + "  →  " + I18n.t("updAvailable").replace("{ver}", "v" + UpdateService.kovaLatestVersion);
+                                                if (UpdateService.kovaCheckStatus === "up-to-date") return cur + "  ·  " + I18n.t("updUpToDate");
+                                                if (UpdateService.kovaCheckStatus === "no-curl") return cur + "  ·  " + I18n.t("updNoCurl");
+                                                if (UpdateService.kovaCheckStatus === "offline") return cur + "  ·  " + I18n.t("updOffline");
+                                                if (!ShellState.checkKovaUpdates) return cur + "  ·  " + I18n.t("updDisabled");
+                                                return cur + "  ·  " + I18n.t("setCheckKovaUpdatesSub");
+                                            }
+                                            checked: ShellState.checkKovaUpdates
+                                            onToggled: ShellState.setSetting("checkKovaUpdates", !ShellState.checkKovaUpdates)
+                                        }
+
+                                        Rectangle {
+                                            visible: UpdateService.kovaReleaseNotes.length > 0
+                                            implicitWidth: clBtnRow.implicitWidth + 16
+                                            implicitHeight: 30
+                                            radius: Theme.rSm
+                                            color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.primaryContainer : Theme.tonalMid
+                                            RowLayout {
+                                                id: clBtnRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰈙"; font.family: Theme.fontIcon; font.pixelSize: 13; color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.fgPrimaryContainer : Theme.primary }
+                                                Text { text: I18n.t("updChangelog"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: sysToolsCard.changelogExpanded = !sysToolsCard.changelogExpanded
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: (UpdateService.showKovaUpdateBadge || sysToolsCard.changelogExpanded) && UpdateService.kovaReleaseNotes.length > 0
+                                        Layout.fillWidth: true
+                                        implicitHeight: clCol.implicitHeight + 22
+                                        radius: Theme.rMd
+                                        color: Theme.tonalLow
+
+                                        ColumnLayout {
+                                            id: clCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 11
+                                            spacing: 8
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                Text {
+                                                    text: UpdateService.kovaReleaseName || ("Kova v" + UpdateService.kovaLatestVersion)
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Bold
+                                                    color: Theme.fgSurface
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    visible: UpdateService.kovaPublishedAt.length > 0
+                                                    text: UpdateService.kovaPublishedAt
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    color: Theme.fgSurfaceVariant
+                                                    opacity: 0.75
+                                                }
+                                                Rectangle {
+                                                    implicitWidth: ghRelRow.implicitWidth + 14
+                                                    implicitHeight: 24
+                                                    radius: Theme.rXs
+                                                    color: Theme.tonalMid
+                                                    RowLayout {
+                                                        id: ghRelRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 5
+                                                        Text { text: "󰊤"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.primary }
+                                                        Text { text: I18n.t("updOpenGithub"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: UpdateService.openReleasePage()
+                                                    }
+                                                }
+                                            }
+
+                                            Flickable {
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.min(185, Math.max(48, clNotesText.implicitHeight + 4))
+                                                contentWidth: width
+                                                contentHeight: clNotesText.implicitHeight
+                                                clip: true
+                                                boundsBehavior: Flickable.StopAtBounds
+
+                                                Text {
+                                                    id: clNotesText
+                                                    width: parent.width
+                                                    text: UpdateService.kovaReleaseNotes
+                                                    textFormat: Text.MarkdownText
+                                                    wrapMode: Text.Wrap
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 11
+                                                    lineHeight: 1.32
+                                                    color: Theme.fgSurfaceVariant
+                                                    linkColor: Theme.primary
+                                                    onLinkActivated: link => Quickshell.execDetached(["xdg-open", link])
+                                                }
+                                            }
                                         }
                                     }
 

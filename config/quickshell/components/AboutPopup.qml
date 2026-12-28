@@ -75,10 +75,10 @@ PanelWindow {
             "    with open('/etc/os-release', encoding='utf-8', errors='ignore') as f:\n" +
             "        for l in f:\n" +
             "            l = l.strip()\n" +
-            "            if l.startswith('PRETTY_NAME='): os_name = l.split('=',1)[1].strip().strip('\"')\n" +
-            "            elif l.startswith('ID='): os_id = l.split('=',1)[1].strip().strip('\"')\n" +
-            "            elif l.startswith('ID_LIKE='): os_like = l.split('=',1)[1].strip().strip('\"')\n" +
-            "            elif l.startswith('LOGO='): os_logo = l.split('=',1)[1].strip().strip('\"')\n" +
+            "            if l.startswith('PRETTY_NAME='): os_name = l.split('=',1)[1].strip().strip('\"\\'')\n" +
+            "            elif l.startswith('ID='): os_id = l.split('=',1)[1].strip().strip('\"\\'')\n" +
+            "            elif l.startswith('ID_LIKE='): os_like = l.split('=',1)[1].strip().strip('\"\\'')\n" +
+            "            elif l.startswith('LOGO='): os_logo = l.split('=',1)[1].strip().strip('\"\\'')\n" +
             "cpu = sh(\"awk -F: '/model name/{gsub(/^ +/,\\\"\\\",$2); print $2; exit}' /proc/cpuinfo\")\n" +
             "cpu = re.sub(r'\\s+\\d+-Core Processor$', '', cpu).strip()\n" +
             "cpu = re.sub(r'\\s+CPU\\s+@\\s+[0-9.]+GHz$', '', cpu).strip()\n" +

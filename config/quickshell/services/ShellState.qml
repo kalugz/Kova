@@ -200,8 +200,9 @@ QtObject {
             "freebsd":             "\uf30c",
             "openbsd":             "\uf328"
         };
-        const k = String(id || "").toLowerCase().trim();
+        const k = String(id || "").toLowerCase().trim().replace(/^["']|["']$/g, "");
         if (map[k]) return map[k];
+        if (k.includes("gentoo")) return "\uf30d";
         if (k.includes("cachy")) return "\uf385";
         if (k.includes("endeavour")) return "\uf322";
         if (k.includes("manjaro")) return "\uf312";
@@ -665,6 +666,7 @@ QtObject {
     property alias barShowNotif: stateAdapter.barShowNotif
     property alias barShowWallBtn: stateAdapter.barShowWallBtn
     property alias barShowThemeBtn: stateAdapter.barShowThemeBtn
+    property alias checkKovaUpdates: stateAdapter.checkKovaUpdates
     property alias showBarStats: stateAdapter.showBarStats
     property alias showBarLyrics: stateAdapter.showBarLyrics
     property alias showClockSeconds: stateAdapter.showClockSeconds
@@ -2613,6 +2615,7 @@ QtObject {
             property bool barShowNotif: true
             property bool barShowWallBtn: true
             property bool barShowThemeBtn: true
+            property bool checkKovaUpdates: true
             property bool showBarStats: true
             property bool showBarLyrics: true
             property bool showClockSeconds: false

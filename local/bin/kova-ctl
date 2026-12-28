@@ -65,10 +65,11 @@ def qs_ipc(*args):
 def read_os_release():
     name = platform.system()
     try:
-        for line in open("/etc/os-release", encoding="utf-8"):
-            if line.startswith("PRETTY_NAME="):
-                name = line.split("=", 1)[1].strip().strip('"')
-                break
+        with open("/etc/os-release", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    name = line.split("=", 1)[1].strip().strip("\"'")
+                    break
     except OSError:
         pass
     return name
