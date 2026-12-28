@@ -48,6 +48,7 @@ LINKS=(
     "local/bin/qs-updates|$BIN_DIR/qs-updates"
     "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
     "local/bin/kova-ctl|$BIN_DIR/kova-ctl"
+    "local/bin/kova-sddm|$BIN_DIR/kova-sddm"
     "local/bin/kova-update|$BIN_DIR/kova-update"
     "local/bin/vitrum-ctl|$BIN_DIR/vitrum-ctl"
     "local/bin/vitrum-update|$BIN_DIR/vitrum-update"
@@ -208,7 +209,7 @@ print_banner_and_confirm() {
 
     printf "\n"
     printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.3 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.4 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
     printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
     printf "  ${C_DIM}OS      :${C_RESET} %s (${C_DIM}init:${C_RESET} %s)\n" "$os_name" "$init_name"
     printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"

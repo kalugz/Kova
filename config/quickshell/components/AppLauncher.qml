@@ -145,6 +145,7 @@ PanelWindow {
         { id: "awake",     icon: "󰅶", title: "Toggle Awake / Caffeine Mode",      desc: "Pause or resume hypridle screen sleep",k: "awake caffeine hypridle sleep keep" },
         { id: "zen",       icon: "󰈉", title: "Toggle Zen Mode (Hide All Chrome)", desc: "Hide panel, dock & desktop widgets",   k: "zen mode focus clean hide bar dock" },
         { id: "dashboard", icon: "󰕮", title: "Open Kova Bento Dashboard",         desc: "Home hub: weather, media, todo, stats",k: "dashboard home bento hub overview" },
+        { id: "ambient",   icon: "󰲸", title: "Open Kova Ambient StandBy Mode",    desc: "Fullscreen clock, lyrics & vinyl mode",k: "ambient standby music lyrics vinyl clock desk" },
         { id: "bar-island",icon: "󰘖", title: "Bar Style: Island (Notch)",         desc: "Compact centered sculpted notch bar",  k: "bar island notch compact top" },
         { id: "bar-crown", icon: "󰆤", title: "Bar Style: Sculpted Crown",         desc: "Full-width sculpted edge bar",         k: "bar crown sculpted" },
         { id: "bar-pills", icon: "󱂬", title: "Bar Style: Pills",                  desc: "Floating segmented pill clusters",     k: "bar pills floating" },
@@ -279,6 +280,7 @@ PanelWindow {
             case "awake":     ShellState.toggleAwake(); break;
             case "zen":       ShellState.toggleZenMode(); break;
             case "dashboard": ShellState.toggleDashboard(); break;
+            case "ambient":   ShellState.toggleAmbient(); break;
             case "bar-island":
                 ShellState.setSetting("barStyle", "island");
                 if (ShellState.barPosition === "left" || ShellState.barPosition === "right") ShellState.setSetting("barPosition", "top");

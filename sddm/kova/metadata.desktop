@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Kova
+Description=Material 3 Expressive login screen synced with Kova Lockscreen and Matugen v4
+Author=kalugz
+Copyright=(c) 2026 kalugz
+License=MIT
+Type=sddm-theme
+Version=4.4.0
+Website=https://github.com/kalugz/Kova
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=kova
+Theme-API=2.0
+QtVersion=6

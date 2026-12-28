@@ -98,6 +98,10 @@ ShellRoot {
             ShellState.toggleDashboard();
         }
 
+        function toggleAmbient(): void {
+            ShellState.toggleAmbient();
+        }
+
         function toggleZenMode(): void {
             ShellState.toggleZenMode();
         }
@@ -380,6 +384,22 @@ ShellRoot {
             active: ShellState.dashboardOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: BentoDashboard {
                 screen: modelData
+            }
+        }
+    }
+
+    // Kova Ambient / Music StandBy Mode (SUPER + SHIFT + A, lazy-loaded = 0 MB idle RAM)
+    // Multi-monitor aware: shows full interactive stage on active monitor and companion ambient clock on secondary monitors
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            readonly property bool isPrimaryAmb: ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name
+            active: ShellState.ambientOpen && (ShellState.ambientAllScreens || isPrimaryAmb)
+            sourceComponent: AmbientStandby {
+                screen: modelData
+                isPrimary: isPrimaryAmb
             }
         }
     }

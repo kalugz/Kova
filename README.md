@@ -34,7 +34,7 @@
 
 **Kova** is a lightweight, deeply customizable Wayland desktop shell built around **Material 3 Expressive** tonal surfaces, **seamless 4-edge docking**, and native **Hyprland 0.57+ Lua** integration.
 
-- **Low footprint by design:** lazy-loaded overlays (`Loader { active: false }` when closed), non-blocking telemetry, **~150–225 MB PSS** typical memory usage, and **0% idle GPU** in both **Frosted (Kawase)** and **Solid Matte** modes.
+- **Low footprint by design:** lazy-loaded overlays (`Loader { active: false }` when closed), non-blocking telemetry, **~125–225 MB PSS** typical memory usage, and **0% idle GPU** in both **Frosted (Kawase)** and **Solid Matte** modes.
 - **Portable across Linux ecosystems:** first-class support for **Arch-based distros**, **Gentoo Linux (OpenRC + elogind & systemd)**, **Fedora**, **openSUSE**, and **NixOS**, with automatic GPU detection (AMD / Intel / NVIDIA) and graceful fallbacks when optional binaries are absent.
 - **Zero-seam visual cohesion:** every bar, drawer, lockscreen, notification, and integrated app theme derives dynamically from **Matugen v4** wallpaper palettes or 9 built-in color schemes.
 
@@ -50,16 +50,24 @@
 
 - **5 Bar Styles across all 4 Edges (`Top / Bottom / Left / Right`):** switch live between **Island (Notch)**, **Sculpted (`crown`)**, **Attached**, **Floating**, and **Pills**. Includes C1-continuous concave shoulders, **0.0 px** drawer docking, workspace/dock hover window peek, and **in-rail vertical Live Lyrics** on sidebars with zero screen intrusion.
 - **Dual Control Centers (`SUPER + Space`) & 10-Band PipeWire DSP EQ:** choose between the tall **All-in-One Side Sheet** (Hero Clock, Wi-Fi/Silent/Night/Awake tiles, inline Mini Media Player, Notifications, Audio/Bluetooth switcher, Calendar & CPU/RAM/DISK meters) or the classic **Asymmetric 3-Tab Control Center** with per-app mixer and a 10-band PipeWire `filter-chain` equalizer (per-device auto-profiles, unplug recovery, JSON presets).
-- **Kova Hub (`SUPER + A`) & Bento Dashboard (`SUPER + H`):** MPRIS media deck with Android 13 wavy progress bar, LRCLIB synced karaoke lyrics, 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, and a full lazy-loaded home dashboard.
+- **Kova Hub (`SUPER + A`), Ambient StandBy (`SUPER + Shift + A`) & Bento Dashboard (`SUPER + H`):** MPRIS media deck with Android 13 wavy progress bar, LRCLIB synced karaoke lyrics, 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, full lazy-loaded Bento home hub, and a **multi-monitor full-screen Ambient / Music StandBy Mode** (*Lyrics*, *StandBy Clock*, *Spinning Vinyl*, OLED Night Dim & secondary-screen companion clock).
 - **Frosted Kawase Blur or Solid Matte (`SUPER + F2`) + Per-App Opaque (`SUPER + F3`):** 6 curated surface presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) with live Kawase radius, passes, opacity, vibrancy, contrast, brightness, and grain — plus instant one-key **100% Opaque / No-Blur** rules for the active app window.
 - **Color Studio & Per-App Theming:** Matugen v4 wallpaper extraction, 9 built-in palettes, custom accent HEX & vibrancy (`65–135%`), and auto-detected per-app theming for **Firefox, Spicetify (Spotify), Kitty, Neovim, Fastfetch, GTK, Qt6, Hyprland, btop, and Cava**.
-- **Motion, Cursor, Fastfetch & Lockscreen Studios:** tune Physics Springs or draw custom **Cubic Bézier** curves (`user_animations.lua`), switch icon cursor packs & sizes (`16–48 px`, `user_cursor.lua`), configure **Fastfetch** presets with live dark-terminal ANSI preview & Matugen truecolor sync, and customize the native `WlSessionLock` + PAM lockscreen with smooth M3 animations.
+- **Motion, Cursor, Icon Theme, Fastfetch, Lockscreen & SDDM Studios:** tune Physics Springs or draw custom **Cubic Bézier** curves (`user_animations.lua`), switch **Cursor** & **System Icon** packs (GTK3/GTK4/Qt6 with live icon previews), configure **Fastfetch** presets with Matugen truecolor ANSI sync, customize the native `WlSessionLock` + PAM lockscreen, and sync the matching **Kova SDDM Qt6 Login Theme** (`kova-sddm preview` / `install` / `sync`) with your wallpaper & Matugen palette.
+- **Display Studio v2:** native Hyprland monitor Hz / scale / VRR / `ddcutil` controls, **1-click Monitor Profiles** (*All Monitors Dual*, *Single Primary Gaming*, *Secondary Only* + custom snapshots), and graphical **Workspace-to-Monitor Pinning** (`WS 1–10` → `user_workspaces.lua`).
 - **Power User Overlays:** Command Palette v2 (`SUPER + R`: `=` calculator/units/HEX inspector, `>` shell, `?` web, `~` `fd` files, `@` actions & profiles), 8-slice **Radial Wheel** (`SUPER + X`), **Optical Loupe** (`SUPER + Z`: `2×–12×` magnifier + `HEX/RGB/OKLCH` + 2-point pixel ruler), **3D Wallpaper Carousel + Wallhaven** (`SUPER + W`), **Workspace Overview** (`SUPER + Tab`), **Capture Studio** (`Print`), **Game Mode** (`SUPER + F1`), and **Zen Mode** (`SUPER + Shift + Z`).
 - **5-Language UI & Release Notifications:** built-in `EN / PL / FR / DE / ES` localization, live XKB keyboard layout switcher, and an optional lightweight one-shot GitHub release checker with in-app changelog preview.
 
 ---
 
 ## Gallery
+
+<div align="center">
+  <b>In Motion — Hub, Radial Wheel, Ambient StandBy Lyrics &amp; Kova Studio</b><br /><br />
+  <img src="screenshots/kova-demo.gif" width="100%" alt="Kova v4.4 Live Demo" />
+</div>
+
+<br />
 
 <table>
   <tr>
@@ -92,9 +100,9 @@ Press **`SUPER + ,`** to open **Kova Studio** — 16 live configuration tabs wit
 
 | Section | Included Tabs & Capabilities |
 | :--- | :--- |
-| **Personal** | **Appearance** (Frosted/Solid presets, Kawase controls, density, corners, fonts, **Cursor Customisation**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, per-app toggles, wallpaper scheduler) · **Lockscreen** (Horizontal / Stacked / Minimal clock, size, position, date format, blur/dim, battery, `~/.face` avatar, live mini-preview) · **Fastfetch** (5 presets, Matugen ANSI sync, live preview, `.bak` restore) |
+| **Personal** | **Appearance** (Frosted/Solid presets, Kawase controls, density, corners, fonts, **Cursor Customisation**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, per-app toggles, wallpaper scheduler) · **Lockscreen & SDDM** (Horizontal / Stacked / Minimal clock, size, position, date format, blur/dim, battery, `~/.face` avatar, live mini-preview + **Kova SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Matugen ANSI sync, live preview, `.bak` restore) |
 | **Desktop** | **Panel & Dock** (5 bar styles, 4 edges, slot order, workspace style, live sidebar lyrics, Control Center layout, Dock app manager) · **Windows** (borders, shadows, Dwindle/Master, input, graphical Per-App Window Rules + `No Blur` chip) · **Notifications** (position, timeout, compact/privacy modes, muted apps) · **Keybinds** (graphical `user_binds.lua` editor) · **Desktop Widgets** (8 draggable widgets) |
-| **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) |
+| **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, **1-Click Monitor Profiles**, **Workspace-to-Monitor Pinning**, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) |
 | **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
 
 ---
@@ -176,6 +184,7 @@ Then deploy configs with `./install.sh --skip-deps`.
 | `SUPER + R` / `D` | Command Palette (`=` calc/units/HEX, `>` shell, `?` web, `~` files, `@` actions/profiles) |
 | `SUPER + Space` | Control Center (All-in-One Side Sheet or Asymmetric Panel) |
 | `SUPER + A` | Kova Hub (Media + Lyrics / Calendar + Weather / Focus) |
+| `SUPER + Shift + A` | Kova Ambient / Music StandBy Mode (Lyrics / Clock / Vinyl, multi-monitor) |
 | `SUPER + H` | Kova Bento Dashboard |
 | `SUPER + ,` | Kova Studio Settings |
 | `SUPER + X` | 8-Slice Radial Wheel |
@@ -222,18 +231,19 @@ kova-ctl bar <island|crown|attached|floating|pills>
 kova-ctl pos <top|bottom|left|right>             # move bar edge live
 kova-ctl theme <preset|list>                     # switch Matugen or built-in color theme
 kova-ctl mode <dark|light|toggle>                # switch Dark / Light mode
-kova-ctl gamemode | zen | dashboard              # toggle Game Mode, Zen Mode, or Bento Dashboard
+kova-ctl gamemode | zen | dashboard | ambient    # toggle Game, Zen, Dashboard, or Ambient StandBy
 kova-ctl export-profile [~/kova-profile.json]    # export full Kova Studio config bundle
 kova-ctl import-profile [~/kova-profile.json]    # restore bundle safely (with .bak backups)
 kova-ctl eq <status|on|off|export|target>        # manage 10-band PipeWire DSP EQ
-kova-ctl monitor <list|save|...>                 # manage Hyprland monitors, Hz & VRR
+kova-ctl monitor <list|preset|profile-save|ws-preset|save>  # monitors, profiles & workspace pinning
+kova-ctl sddm <status|preview|install|sync|uninstall>       # Kova Qt6 SDDM theme (Matugen sync)
 kova-ctl restart                                 # cleanly restart Quickshell
 kova-ctl --doctor [--copy]                       # generate GitHub Issue diagnostic report
 ```
 
 ### Safe Updates
 
-Run **`kova-update`** (or click **Update Kova Shell** in `Kova Studio → System`) to pull the latest release cleanly. `kova-update` preserves and deep-merges `state.json`, `profiles.json`, `user_keybinds.json`, `user_rules.json`, `todos.json`, `notes.txt`, active Matugen colors, and `monitors.lua` without breaking symlinks.
+Run **`kova-update`** (or click **Update Kova Shell** in `Kova Studio → System`) to pull the latest release cleanly. `kova-update` preserves and deep-merges `state.json`, `profiles.json`, `display_profiles.json`, `user_keybinds.json`, `user_rules.json`, `todos.json`, `notes.txt`, active Matugen colors, `monitors.lua`, and `user_workspaces.lua` without breaking symlinks.
 
 ---
 

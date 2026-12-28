@@ -6,7 +6,10 @@ __pycache__/
 config/matugen/generated/
 config/btop/themes/matugen.theme
 config/qt6ct/colors/matugen.conf
+config/hypr/monitors.lua
 config/hypr/modules/user_cursor.lua
 config/hypr/modules/user_animations.lua
 config/hypr/modules/user_binds.lua
 config/hypr/modules/user_rules.lua
+config/hypr/modules/user_workspaces.lua
+config/quickshell/display_profiles.json

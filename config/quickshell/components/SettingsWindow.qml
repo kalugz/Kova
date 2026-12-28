@@ -51,6 +51,10 @@ PanelWindow {
 
     // On-demand Display & Monitor Manager + optional ddcutil state
     property var displayMonitors: []
+    property var displayProfiles: []
+    property var displayWorkspaces: ({})
+    property bool displayWsPersistent: false
+    property string dispProfileDraft: ""
     property bool hasDdcutil: false
     property bool ddcProbing: false
     property var ddcDisplays: []
@@ -87,6 +91,60 @@ PanelWindow {
 
     function saveMonitorsLua() {
         if (!dispSaveProc.running) dispSaveProc.running = true;
+    }
+
+    function applyDisplayPreset(presetId) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "preset", presetId]);
+        win.dispToastMsg = I18n.t("dispProfileAppliedToast");
+        dispToastTimer.restart();
+        dispRefreshAfterTimer.restart();
+    }
+
+    function saveDisplayProfile() {
+        const nm = String(win.dispProfileDraft || "").trim();
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-save", nm || "Custom"]);
+        win.dispProfileDraft = "";
+        win.dispToastMsg = I18n.t("dispProfileSavedToast");
+        dispToastTimer.restart();
+        dispRefreshAfterTimer.restart();
+    }
+
+    function applyDisplayProfile(profId) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-apply", String(profId)]);
+        win.dispToastMsg = I18n.t("dispProfileAppliedToast");
+        dispToastTimer.restart();
+        dispRefreshAfterTimer.restart();
+    }
+
+    function deleteDisplayProfile(profId) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-delete", String(profId)]);
+        dispRefreshAfterTimer.restart();
+    }
+
+    function cycleWorkspaceMonitor(wsNum) {
+        const mons = (win.displayMonitors || []).map(m => String(m.name || "")).filter(n => n.length > 0);
+        const cur = String((win.displayWorkspaces && win.displayWorkspaces[String(wsNum)]) || "");
+        let next = "auto";
+        if (!cur) {
+            next = mons.length > 0 ? mons[0] : "auto";
+        } else {
+            const idx = mons.indexOf(cur);
+            if (idx >= 0 && idx + 1 < mons.length) next = mons[idx + 1];
+            else next = "auto";
+        }
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-set", String(wsNum), next]);
+        dispRefreshAfterTimer.restart();
+    }
+
+    function applyWorkspacePreset(presetId) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-preset", presetId]);
+        dispRefreshAfterTimer.restart();
+    }
+
+    function toggleWorkspacePersistent() {
+        const next = !win.displayWsPersistent;
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-persistent", next ? "1" : "0"]);
+        dispRefreshAfterTimer.restart();
     }
 
     function scheduleDdcBrightness(dispNum, pct) {
@@ -173,6 +231,7 @@ PanelWindow {
         { tab: 12, sub: -1, icon: "󰂚", label: I18n.t("notifCardPos") + " & " + I18n.t("notifCardMuted"), subLbl: I18n.t("setTabNotifications"), kw: "notifications toast position top bottom center timeout compact privacy sound mute app" },
         { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("kbCardAdd"), subLbl: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys custom bind editor super shift ctrl alt" },
         { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position date format battery avatar media weather blur dim greeting" },
+        { tab: 14, sub: -1, icon: "󰍂", label: I18n.t("sddmCardTitle"), subLbl: I18n.t("setTabLockscreen"), kw: "sddm login greeter display manager matugen theme sync preview boot screen" },
         { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch"), subLbl: I18n.t("setGrpAppear"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs custom image matugen preview" },
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
@@ -193,6 +252,7 @@ PanelWindow {
         { tab: 4, sub: -1, icon: "󰕾", label: I18n.t("appMixerTitle"), subLbl: I18n.t("setTabAudio"), kw: "audio volume mic mixer app stream pipewire" },
         { tab: 5, sub: -1, icon: "󰺢", label: I18n.t("eqTitle"), subLbl: I18n.t("setTabEq"), kw: "eq equalizer 10-band bass treble json import export auto profile" },
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("dispMonitorsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor display hz refresh rate scale vrr position monitors.lua ddcutil brightness" },
+        { tab: 6, sub: -1, icon: "󰍺", label: I18n.t("dispProfilesTitle") + " & " + I18n.t("dispWsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor profile dual single gaming workspace pin split persistent user_workspaces.lua" },
         { tab: 6, sub: -1, icon: "󰈈", label: I18n.t("nightLight"), subLbl: I18n.t("setTabDisplay"), kw: "night light warmth temperature blue filter hyprsunset" },
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
         { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
@@ -241,6 +301,8 @@ PanelWindow {
     property bool cursorThemesLoaded: false
     property var iconThemes: []
     property bool iconThemesLoaded: false
+    property var sddmStatus: ({ installed: false, active: false, hasGreeterQt6: false, installCmd: "doas ~/.local/bin/kova-sddm install", syncCmd: "doas ~/.local/bin/kova-sddm sync", currentTheme: "default" })
+    property string sddmToastMsg: ""
     property bool fastfetchInstalled: true
     property bool fastfetchHasBackup: false
     property bool fastfetchPreviewLoading: false
@@ -264,6 +326,26 @@ PanelWindow {
     function refreshIconThemes() {
         iconListProc.running = false;
         iconListProc.running = true;
+    }
+
+    function refreshSddmStatus() {
+        sddmStatusProc.running = false;
+        sddmStatusProc.running = true;
+    }
+
+    function runSddmInTerminal(cmdStr) {
+        if (!cmdStr) return;
+        Quickshell.execDetached([
+            "kitty", "-e", "sh", "-c",
+            cmdStr + "; echo ''; read -p 'Press Enter to close...' _"
+        ]);
+    }
+
+    function copySddmCmd(cmdStr) {
+        if (!cmdStr) return;
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", cmdStr]);
+        win.sddmToastMsg = I18n.t("sddmCopiedToast");
+        sddmToastTimer.restart();
     }
 
     function refreshFastfetchPreview(presetArg, matugenArg, imgArg) {
@@ -375,6 +457,28 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: sddmToastTimer
+        interval: 2400
+        repeat: false
+        onTriggered: win.sddmToastMsg = ""
+    }
+
+    Process {
+        id: sddmStatusProc
+        command: [Quickshell.env("HOME") + "/.local/bin/kova-sddm", "status", "--json"]
+        stdout: StdioCollector {
+            id: sddmStatusCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(sddmStatusCollector.text || "{}").trim());
+                    if (d && typeof d === "object") win.sddmStatus = d;
+                } catch (e) {}
+            }
+        }
+    }
+
     Process {
         id: detectAppsProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
@@ -399,6 +503,8 @@ PanelWindow {
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
             NetworkService.refreshBt();
+        } else if (ShellState.settingsTab === 14) {
+            refreshSddmStatus();
         } else if (ShellState.settingsTab === 15) {
             refreshFastfetchPreview();
         }
@@ -417,6 +523,8 @@ PanelWindow {
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
                 NetworkService.refreshBt();
+            } else if (ShellState.settingsTab === 14) {
+                win.refreshSddmStatus();
             } else if (ShellState.settingsTab === 15) {
                 win.fastfetchImageDraft = ShellState.fastfetchCustomImage;
                 win.refreshFastfetchPreview();
@@ -452,12 +560,16 @@ PanelWindow {
     Process {
         id: dispListProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "list"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: dispListCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const parsed = JSON.parse(data.trim());
+                    const parsed = JSON.parse(String(dispListCollector.text || "{}").trim());
                     win.displayMonitors = Array.isArray(parsed.monitors) ? parsed.monitors : [];
+                    win.displayProfiles = Array.isArray(parsed.profiles) ? parsed.profiles : [];
+                    win.displayWorkspaces = (parsed.workspaces && typeof parsed.workspaces === "object") ? parsed.workspaces : ({});
+                    win.displayWsPersistent = !!parsed.wsPersistent;
                     win.hasDdcutil = !!parsed.hasDdcutil;
                     if (win.hasDdcutil && win.ddcDisplays.length === 0) win.probeDdcDisplays();
                 } catch (e) {}
@@ -4027,6 +4139,257 @@ PanelWindow {
                                     }
                                 }
 
+                                // Card: Monitor Profiles & Quick 1-Click Layouts
+                                SettingsCard {
+                                    visible: ShellState.displayPanelEnabled
+                                    title: I18n.t("dispProfilesTitle")
+                                    subtitle: I18n.t("dispProfilesSub")
+                                    icon: "󰍺"
+                                    accentColor: Theme.primary
+
+                                    // 1-Click Built-in Multi-Monitor Presets
+                                    Flow {
+                                        visible: win.displayMonitors.length >= 2
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: [
+                                                { id: "all-dual",         icon: "󰍺", label: I18n.t("dispPresetDual") },
+                                                { id: "single-primary",   icon: "󰊴", label: I18n.t("dispPresetPrimary") },
+                                                { id: "single-secondary", icon: "󰍹", label: I18n.t("dispPresetSecondary") }
+                                            ]
+
+                                            delegate: Rectangle {
+                                                id: dpPresetChip
+                                                required property var modelData
+                                                implicitWidth: dpPreRow.implicitWidth + 22
+                                                implicitHeight: 34
+                                                radius: Theme.rPill
+                                                color: dpPreM.containsMouse ? Theme.primary : Theme.tonalMid
+                                                Behavior on color { ColorAnimation { duration: 110 } }
+
+                                                RowLayout {
+                                                    id: dpPreRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    Text { text: dpPresetChip.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 13; color: dpPreM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.primary }
+                                                    Text { text: dpPresetChip.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: dpPreM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
+                                                }
+
+                                                MouseArea {
+                                                    id: dpPreM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: win.applyDisplayPreset(dpPresetChip.modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Save Current Layout as Custom Profile
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 34
+                                            radius: Theme.rPill
+                                            color: Theme.tonalMid
+                                            border.width: dpNameIn.activeFocus ? 1.5 : 0
+                                            border.color: Theme.primary
+
+                                            TextInput {
+                                                id: dpNameIn
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14; anchors.rightMargin: 14
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                                clip: true
+                                                text: win.dispProfileDraft
+                                                onTextChanged: win.dispProfileDraft = text
+                                                Keys.onReturnPressed: win.saveDisplayProfile()
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: I18n.t("dispProfileNamePh")
+                                                    font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.60
+                                                    visible: parent.text.length === 0
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: dpSaveTxt.implicitWidth + 22
+                                            implicitHeight: 34
+                                            radius: Theme.rPill
+                                            color: Theme.primary
+                                            Text { id: dpSaveTxt; anchors.centerIn: parent; text: "󰆓 " + I18n.t("dispProfileSaveBtn"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.saveDisplayProfile() }
+                                        }
+                                    }
+
+                                    // Saved Custom Display Profiles
+                                    Flow {
+                                        visible: win.displayProfiles.length > 0
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: win.displayProfiles
+
+                                            delegate: Rectangle {
+                                                id: savedDpCard
+                                                required property var modelData
+                                                implicitWidth: savedDpRow.implicitWidth + 18
+                                                implicitHeight: 40
+                                                radius: Theme.rMd
+                                                color: savedDpM.containsMouse ? Theme.tonalHigh : Theme.tonalLow
+
+                                                RowLayout {
+                                                    id: savedDpRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 10
+
+                                                    ColumnLayout {
+                                                        spacing: 0
+                                                        Text { text: savedDpCard.modelData.name || "Profile"; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                                                        Text { text: savedDpCard.modelData.summary || ""; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant }
+                                                    }
+
+                                                    Rectangle {
+                                                        implicitWidth: 22; implicitHeight: 22; radius: 11
+                                                        color: dpDelM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.25) : "transparent"
+                                                        Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 11; color: dpDelM.containsMouse ? Theme.errorColor : Theme.fgSurfaceVariant }
+                                                        MouseArea { id: dpDelM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.deleteDisplayProfile(savedDpCard.modelData.id) }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: savedDpM
+                                                    anchors.fill: parent
+                                                    anchors.rightMargin: 28
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: win.applyDisplayProfile(savedDpCard.modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Card: Graphical Workspace-to-Monitor Pinning (1..10 -> user_workspaces.lua)
+                                SettingsCard {
+                                    visible: ShellState.displayPanelEnabled
+                                    title: I18n.t("dispWsTitle")
+                                    subtitle: I18n.t("dispWsSub")
+                                    icon: "󰖯"
+                                    accentColor: Theme.tertiary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            visible: win.displayMonitors.length >= 2
+                                            implicitWidth: wsSplitLbl.implicitWidth + 14; implicitHeight: 26; radius: Theme.rSm
+                                            color: wsSplitM.containsMouse ? Theme.primary : Theme.tonalMid
+                                            Text { id: wsSplitLbl; anchors.centerIn: parent; text: I18n.t("dispWsSplit"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; color: wsSplitM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
+                                            MouseArea { id: wsSplitM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.applyWorkspacePreset("split") }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: wsPersLbl.implicitWidth + 14; implicitHeight: 26; radius: Theme.rSm
+                                            color: win.displayWsPersistent ? Theme.primaryContainer : Theme.tonalMid
+                                            Text { id: wsPersLbl; anchors.centerIn: parent; text: I18n.t("dispWsPersistent"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; color: win.displayWsPersistent ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleWorkspacePersistent() }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: wsClrLbl.implicitWidth + 14; implicitHeight: 26; radius: Theme.rSm
+                                            color: Theme.tonalMid
+                                            Text { id: wsClrLbl; anchors.centerIn: parent; text: I18n.t("dispWsClear"); font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.applyWorkspacePreset("clear") }
+                                        }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 5
+                                        columnSpacing: 8
+                                        rowSpacing: 8
+
+                                        Repeater {
+                                            model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+                                            delegate: Rectangle {
+                                                id: wsTile
+                                                required property int modelData
+                                                readonly property string pinnedMon: String((win.displayWorkspaces && win.displayWorkspaces[String(modelData)]) || "")
+                                                readonly property int monIdx: {
+                                                    if (!pinnedMon) return -1;
+                                                    for (let i = 0; i < win.displayMonitors.length; i++) {
+                                                        if (win.displayMonitors[i].name === pinnedMon) return i;
+                                                    }
+                                                    return 0;
+                                                }
+                                                Layout.fillWidth: true
+                                                implicitHeight: 50
+                                                radius: Theme.rMd
+                                                color: monIdx === 0
+                                                    ? Theme.primaryContainer
+                                                    : (monIdx >= 1 ? Theme.secondaryContainer : (wsTileM.containsMouse ? Theme.tonalHigh : Theme.tonalMid))
+                                                Behavior on color { ColorAnimation { duration: 110 } }
+
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent
+                                                    spacing: 2
+
+                                                    Text {
+                                                        Layout.alignment: Qt.AlignHCenter
+                                                        text: "WS " + wsTile.modelData
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 11
+                                                        font.bold: true
+                                                        color: wsTile.monIdx === 0
+                                                            ? Theme.fgPrimaryContainer
+                                                            : (wsTile.monIdx >= 1 ? Theme.fgSecondaryContainer : Theme.fgSurface)
+                                                    }
+
+                                                    Text {
+                                                        Layout.alignment: Qt.AlignHCenter
+                                                        text: wsTile.pinnedMon || I18n.t("dispWsAuto")
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        color: wsTile.monIdx === 0
+                                                            ? Theme.fgPrimaryContainer
+                                                            : (wsTile.monIdx >= 1 ? Theme.fgSecondaryContainer : Theme.fgSurfaceVariant)
+                                                        opacity: wsTile.pinnedMon ? 0.92 : 0.65
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: wsTileM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: win.cycleWorkspaceMonitor(wsTile.modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("dispWsHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
                                 SettingsCard {
                                     visible: ShellState.displayPanelEnabled
                                     title: I18n.t("dispDdcTitle")
@@ -6301,6 +6664,183 @@ PanelWindow {
                                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("lockGreeting", win.lockGreetingDraft) }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Card 2: Kova SDDM Login Screen (Matugen + Lockscreen 1:1 Sync)
+                                SettingsCard {
+                                    title: I18n.t("sddmCardTitle")
+                                    subtitle: I18n.t("sddmCardSub")
+                                    icon: "󰍂"
+                                    accentColor: Theme.primary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            implicitWidth: sddmStLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: Theme.rPill
+                                            color: win.sddmStatus.active
+                                                ? Theme.primaryContainer
+                                                : (win.sddmStatus.installed ? Theme.secondaryContainer : Theme.tonalMid)
+
+                                            Text {
+                                                id: sddmStLbl
+                                                anchors.centerIn: parent
+                                                text: win.sddmStatus.active
+                                                    ? ("● " + I18n.t("sddmStatusActive"))
+                                                    : (win.sddmStatus.installed ? I18n.t("sddmStatusInstalled") : I18n.t("sddmStatusNotInstalled"))
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: win.sddmStatus.active
+                                                    ? Theme.fgPrimaryContainer
+                                                    : (win.sddmStatus.installed ? Theme.fgSecondaryContainer : Theme.fgSurfaceVariant)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: 28
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: sddmRefM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                            MouseArea { id: sddmRefM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.refreshSddmStatus() }
+                                        }
+                                    }
+
+                                    // Action buttons row
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        // Live Qt6 SDDM Preview (zero root!)
+                                        Rectangle {
+                                            implicitWidth: sddmPrevRow.implicitWidth + 24
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: win.sddmStatus.hasGreeterQt6 ? Theme.primary : Theme.tonalMid
+                                            opacity: win.sddmStatus.hasGreeterQt6 ? (sddmPrevM.containsMouse ? 0.92 : 1.0) : 0.45
+
+                                            RowLayout {
+                                                id: sddmPrevRow
+                                                anchors.centerIn: parent
+                                                spacing: 7
+                                                Text { text: "󰈈"; font.family: Theme.fontIcon; font.pixelSize: 14; color: win.sddmStatus.hasGreeterQt6 ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant }
+                                                Text { text: I18n.t("sddmPreviewBtn"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: win.sddmStatus.hasGreeterQt6 ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmPrevM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                enabled: !!win.sddmStatus.hasGreeterQt6
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-sddm", "preview"])
+                                            }
+                                        }
+
+                                        // Install or Sync in interactive Kitty terminal
+                                        Rectangle {
+                                            readonly property string targetCmd: win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || "")
+                                            implicitWidth: sddmTermRow.implicitWidth + 24
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: sddmTermM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+
+                                            RowLayout {
+                                                id: sddmTermRow
+                                                anchors.centerIn: parent
+                                                spacing: 7
+                                                Text { text: win.sddmStatus.active ? "󰓦" : "󰇚"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                                                Text {
+                                                    text: win.sddmStatus.active ? I18n.t("sddmSyncBtn") : I18n.t("sddmInstallBtn")
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmTermM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.runSddmInTerminal(parent.targetCmd)
+                                            }
+                                        }
+
+                                        // Copy exact doas/sudo command
+                                        Rectangle {
+                                            readonly property string targetCmd: win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || "")
+                                            implicitWidth: sddmCopyRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: sddmCopyM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+
+                                            RowLayout {
+                                                id: sddmCopyRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                Text { text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurfaceVariant }
+                                                Text { text: I18n.t("sddmCopyCmdBtn"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmCopyM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.copySddmCmd(parent.targetCmd)
+                                            }
+                                        }
+                                    }
+
+                                    // Exact auditable command preview box
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: sddmCmdTxt.implicitHeight + 14
+                                        radius: Theme.rSm
+                                        color: Theme.tonalLow
+
+                                        Text {
+                                            id: sddmCmdTxt
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 12; anchors.rightMargin: 12
+                                            text: "$ " + (win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || ""))
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            color: Theme.primary
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: win.sddmToastMsg.length > 0
+                                        text: "✓ " + win.sddmToastMsg
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.primary
+                                    }
+
+                                    Text {
+                                        visible: !win.sddmStatus.hasGreeterQt6
+                                        text: I18n.t("sddmNoGreeter")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.errorColor
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: I18n.t("sddmHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }

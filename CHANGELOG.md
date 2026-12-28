@@ -1,3 +1,30 @@
+# Kova v4.4.0
+
+**Kova SDDM Qt6 Theme (Matugen Sync), Multi-Monitor Ambient / Music StandBy Mode, Display Studio v2 (Monitor Profiles & Workspace Pinning), System Icon Theme Picker, Flatpak System Tray Fix & Recorder Hardening**
+
+### What's New in v4.4.0
+- **Kova SDDM Qt6 Theme (`sddm/kova` + `kova-sddm` + `Kova Studio → Lockscreen`):**
+  - Built a standalone Material 3 Expressive Qt6/QML SDDM login theme (`Main.qml`, `metadata.desktop`, `theme.conf`) matching Kova Lockscreen 1:1 — blurred wallpaper (`MultiEffect`), all 3 clock styles (*Horizontal*, *Stacked Android 15*, *Minimal*), date formats, custom greeting, smooth anti-aliased circular `~/.face` avatar mask, session & keyboard layout selectors, Caps Lock pill, password eye toggle, error shake, and OpenRC `elogind` / `systemd` power dock.
+  - Added `kova-sddm` (`kova-ctl sddm`) supporting zero-root live preview (`sddm-greeter-qt6 --test-mode`), automatic `DOAS_USER`/`SUDO_USER` home resolution for `doas kova-sddm install` / `sync` (`/usr/share/sddm/themes/kova` + `/etc/sddm.conf.d/20-kova.conf` with `.bak` backup & cursor sync), and a dedicated Studio card with 1-click preview, terminal install/sync, and copyable commands.
+- **Multi-Monitor Kova Ambient / Music StandBy Mode (`SUPER + SHIFT + A` / `kova-ctl ambient` / `@ambient`):**
+  - Lazy-loaded (`Loader { active: false }` = **0 MB idle RAM / 0% idle GPU**) full-screen desk display with deeply blurred album art / wallpaper backdrop and 3 instant layouts switchable via HUD pills or keys `1 / 2 / 3`:
+    - **1 — Lyrics:** Fixed-split 2-column cinema view with album art, bass halo, interactive seek bar, fixed-height 16-bar Cava, and **Apple Music Sing-style word-by-word `KaraokeLine`** (prev/next clickable lines for seeking).
+    - **2 — StandBy:** Giant two-tone desk clock, date, live weather, battery badge, and compact Now-Playing strip.
+    - **3 — Vinyl:** Spinning vinyl platter with centered album art, single-line karaoke subtitle, and symmetric Cava wave.
+  - Multi-monitor aware (`M` toggle): displays the interactive stage on the active monitor and a synchronized ambient companion clock on secondary monitors, plus auto-fading HUD, **OLED Night Dim (`D`)**, **Awake (`A`)**, and full keyboard playback/volume controls.
+- **Display Studio v2 (`Kova Studio → Display & Night` + `qs-display`):**
+  - Added **1-click Monitor Profiles** (*All Monitors Dual*, *Single Primary Gaming*, *Secondary Only* with safe never-disable-last-monitor guard and automatic wallpaper restore) plus user-saved custom monitor layouts (`display_profiles.json`).
+  - Added graphical **Workspace-to-Monitor Pinning** (`WS 1–10` grid, *Split 1–5 / 6–10*, *Clear All*, and *Persistent* toggle) generating standalone `~/.config/hypr/modules/user_workspaces.lua` (`hl.workspace_rule` + live `hl.dsp.workspace.move`), auto-loaded by `monitors.lua` and preserved by `kova-update`.
+  - Upgraded `dispListProc` to `StdioCollector` to prevent >4 KB JSON truncation.
+- **Bulletproof System Tray Icons (Flatpak `XDG_DATA_DIRS`) & System Icon Theme Picker (`Kova Studio → Appearance`):**
+  - Exported Flatpak `exports/share` directories into `XDG_DATA_DIRS` in `env.lua` and `kova-ctl restart` so Flatpak app icons (like Spotify) resolve cleanly on OpenRC / SDDM sessions.
+  - Added `TrayIcon.qml` (used in `Bar.qml` and `VerticalBar.qml`) resolving icons safely through `Quickshell.iconPath(..., true)` + `DesktopEntries` with crisp Nerd Font / Material You monogram fallbacks — eliminating missing-icon magenta checkerboards permanently.
+  - Added **System Icon Theme** scanner (`qs-hypr-sync list-icons` / `icons`) with fast O(1) 4-icon live previews synced across GTK3, GTK4, `qt6ct.conf` (with `.bak`), and `gsettings`.
+- **Screen Recorder Resilience (`qs-record` + `deps.sh`):**
+  - Added automatic video-only fallback and real error notifications in `qs-record` when `wf-recorder` is built without audio support (e.g. fresh Gentoo USE defaults), and added `gui-apps/wf-recorder pipewire pulseaudio` to Gentoo `deps.sh`.
+
+---
+
 # Kova v4.3.0
 
 **Gentoo OpenRC & systemd First-Class Support, Fastfetch & Cursor Studios, Custom Cubic Bézier Editor, Expanded Lockscreen Studio, Vertical Sidebar Lyrics, Release Notifications, Intel Telemetry Hardening & Studio Backup QoL**

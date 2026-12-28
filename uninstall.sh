@@ -45,6 +45,7 @@ TARGETS=(
     "$BIN_DIR/qs-updates"
     "$BIN_DIR/qs-wallhaven"
     "$BIN_DIR/kova-ctl"
+    "$BIN_DIR/kova-sddm"
     "$BIN_DIR/kova-update"
     "$BIN_DIR/vitrum-ctl"
     "$BIN_DIR/vitrum-update"
