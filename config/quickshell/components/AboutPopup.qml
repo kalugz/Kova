@@ -65,21 +65,23 @@ PanelWindow {
             "python3", "-c",
             "import json, os, re, subprocess\n" +
             "def sh(c):\n" +
-            "    try: return subprocess.check_output(c, shell=True, text=True, stderr=subprocess.DEVNULL).strip()\n" +
+            "    try: return subprocess.check_output(c, shell=True, text=True, stderr=subprocess.DEVNULL, timeout=2).strip()\n" +
             "    except: return ''\n" +
             "os_name = 'Linux'\n" +
             "os_id = ''\n" +
             "os_like = ''\n" +
             "os_logo = ''\n" +
             "if os.path.exists('/etc/os-release'):\n" +
-            "    for l in open('/etc/os-release'):\n" +
-            "        l = l.strip()\n" +
-            "        if l.startswith('PRETTY_NAME='): os_name = l.split('=',1)[1].strip().strip('\"')\n" +
-            "        elif l.startswith('ID='): os_id = l.split('=',1)[1].strip().strip('\"')\n" +
-            "        elif l.startswith('ID_LIKE='): os_like = l.split('=',1)[1].strip().strip('\"')\n" +
-            "        elif l.startswith('LOGO='): os_logo = l.split('=',1)[1].strip().strip('\"')\n" +
+            "    with open('/etc/os-release', encoding='utf-8', errors='ignore') as f:\n" +
+            "        for l in f:\n" +
+            "            l = l.strip()\n" +
+            "            if l.startswith('PRETTY_NAME='): os_name = l.split('=',1)[1].strip().strip('\"')\n" +
+            "            elif l.startswith('ID='): os_id = l.split('=',1)[1].strip().strip('\"')\n" +
+            "            elif l.startswith('ID_LIKE='): os_like = l.split('=',1)[1].strip().strip('\"')\n" +
+            "            elif l.startswith('LOGO='): os_logo = l.split('=',1)[1].strip().strip('\"')\n" +
             "cpu = sh(\"awk -F: '/model name/{gsub(/^ +/,\\\"\\\",$2); print $2; exit}' /proc/cpuinfo\")\n" +
             "cpu = re.sub(r'\\s+\\d+-Core Processor$', '', cpu).strip()\n" +
+            "cpu = re.sub(r'\\s+CPU\\s+@\\s+[0-9.]+GHz$', '', cpu).strip()\n" +
             "gpu_raw = sh(\"lspci | grep -iE 'vga|3d|display' | head -n 1\")\n" +
             "m = re.findall(r'\\[([^\\]]+)\\]', gpu_raw)\n" +
             "gpu = m[-1] if m else (gpu_raw.split(':',2)[-1].strip() if ':' in gpu_raw else 'GPU')\n" +

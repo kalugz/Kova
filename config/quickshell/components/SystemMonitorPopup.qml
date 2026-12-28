@@ -56,7 +56,8 @@ Item {
     })
     property var cpuHistory: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
-    function refreshNow() {
+    function refreshNow(force) {
+        if (monProc.running && !force) return;
         monProc.running = false;
         monProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-sysmon", sortBy];
         monProc.running = true;
@@ -70,7 +71,7 @@ Item {
     Component.onCompleted: {
         Qt.callLater(() => {
             isExpanded = ShellState.sysMonOpen;
-            refreshNow();
+            refreshNow(true);
         });
     }
 
@@ -78,7 +79,7 @@ Item {
         target: ShellState
         function onSysMonOpenChanged() {
             sysWin.isExpanded = ShellState.sysMonOpen;
-            if (ShellState.sysMonOpen) sysWin.refreshNow();
+            if (ShellState.sysMonOpen) sysWin.refreshNow(true);
         }
     }
 
@@ -86,14 +87,14 @@ Item {
         interval: 1500
         repeat: true
         running: sysWin.isExpanded
-        onTriggered: sysWin.refreshNow()
+        onTriggered: sysWin.refreshNow(false)
     }
 
     Timer {
         id: killRefreshTimer
         interval: 260
         repeat: false
-        onTriggered: sysWin.refreshNow()
+        onTriggered: sysWin.refreshNow(true)
     }
 
     Process {
@@ -397,14 +398,14 @@ Item {
                                 implicitWidth: 50; implicitHeight: 24; radius: Theme.rSm
                                 color: sysWin.sortBy === "cpu" ? Theme.primaryContainer : Theme.tonalMid
                                 Text { anchors.centerIn: parent; text: "CPU"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: sysWin.sortBy === "cpu" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { sysWin.sortBy = "cpu"; sysWin.refreshNow(); } }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { sysWin.sortBy = "cpu"; sysWin.refreshNow(true); } }
                             }
 
                             Rectangle {
                                 implicitWidth: 50; implicitHeight: 24; radius: Theme.rSm
                                 color: sysWin.sortBy === "ram" ? Theme.primaryContainer : Theme.tonalMid
                                 Text { anchors.centerIn: parent; text: "RAM"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: sysWin.sortBy === "ram" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { sysWin.sortBy = "ram"; sysWin.refreshNow(); } }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { sysWin.sortBy = "ram"; sysWin.refreshNow(true); } }
                             }
                         }
 
@@ -445,9 +446,9 @@ Item {
                                         Text { text: "#" + procRow.modelData.pid; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant; opacity: 0.72 }
 
                                         Text {
-                                            text: procRow.modelData.cpu.toFixed(1) + "%"
+                                            text: Number(procRow.modelData.cpu || 0).toFixed(1) + "%"
                                             font.family: Theme.fontMono; font.pixelSize: 10; font.bold: sysWin.sortBy === "cpu"
-                                            color: procRow.modelData.cpu >= 40 ? Theme.errorColor : (sysWin.sortBy === "cpu" ? Theme.primary : Theme.fgSurface)
+                                            color: Number(procRow.modelData.cpu || 0) >= 40 ? Theme.errorColor : (sysWin.sortBy === "cpu" ? Theme.primary : Theme.fgSurface)
                                             Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight
                                         }
 

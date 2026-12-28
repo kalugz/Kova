@@ -137,29 +137,37 @@ QtObject {
         command: [
             "python3", "-c",
             "import glob, json, os, shutil, subprocess\n" +
+            "def rtxt(p):\n" +
+            "    try:\n" +
+            "        with open(p, encoding='utf-8', errors='ignore') as f: return f.read().strip()\n" +
+            "    except: return ''\n" +
             "bats = sorted(glob.glob('/sys/class/power_supply/BAT*'))\n" +
             "has_bat = len(bats) > 0\n" +
             "pct, chg, st = 100, False, ''\n" +
             "if has_bat:\n" +
             "    b = bats[0]\n" +
-            "    try: pct = int(open(b + '/capacity').read().strip())\n" +
+            "    try: pct = max(0, min(100, int(rtxt(b + '/capacity'))))\n" +
             "    except: pass\n" +
-            "    try: st = open(b + '/status').read().strip()\n" +
-            "    except: pass\n" +
+            "    st = rtxt(b + '/status')\n" +
             "    chg = st.lower() in ('charging', 'full')\n" +
             "has_br, br = False, 1.0\n" +
-            "bls = glob.glob('/sys/class/backlight/*')\n" +
+            "bls = sorted(glob.glob('/sys/class/backlight/*'))\n" +
             "if bls and shutil.which('brightnessctl'):\n" +
             "    has_br = True\n" +
             "    try:\n" +
-            "        cur = float(subprocess.check_output(['brightnessctl', 'g'], text=True).strip())\n" +
-            "        mx = float(subprocess.check_output(['brightnessctl', 'm'], text=True).strip())\n" +
+            "        cur = float(rtxt(bls[0] + '/brightness'))\n" +
+            "        mx = float(rtxt(bls[0] + '/max_brightness'))\n" +
             "        if mx > 0: br = max(0.05, min(1.0, cur / mx))\n" +
-            "    except: pass\n" +
+            "    except:\n" +
+            "        try:\n" +
+            "            cur = float(subprocess.check_output(['brightnessctl', 'g'], text=True, timeout=2).strip())\n" +
+            "            mx = float(subprocess.check_output(['brightnessctl', 'm'], text=True, timeout=2).strip())\n" +
+            "            if mx > 0: br = max(0.05, min(1.0, cur / mx))\n" +
+            "        except: pass\n" +
             "has_pp, pp = False, 'balanced'\n" +
             "if shutil.which('powerprofilesctl'):\n" +
             "    try:\n" +
-            "        out = subprocess.check_output(['powerprofilesctl', 'get'], text=True, stderr=subprocess.DEVNULL).strip()\n" +
+            "        out = subprocess.check_output(['powerprofilesctl', 'get'], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()\n" +
             "        if out: has_pp, pp = True, out\n" +
             "    except: pass\n" +
             "print(json.dumps({'hasBat':has_bat,'pct':pct,'chg':chg,'st':st,'hasBr':has_br,'br':br,'hasPp':has_pp,'pp':pp}))"
