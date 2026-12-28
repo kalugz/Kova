@@ -1,3 +1,31 @@
+# Kova v4.5.0
+
+**Depth Effect Lockscreen & SDDM, Visual Desktop Widgets Edit Mode (`SUPER + ALT + W`) + 5 Expressive Widgets, `awww` 240 Hz Transition Studio, Interactive TUI Installer + `get.sh`, Discord & VS Code Matugen Theming, Capture OCR/QR/Pin-to-Screen & Flat Coffee Emblem**
+
+### What's New in v4.5.0
+- **Depth Effect Lockscreen & Depth SDDM (`qs-depth` + `LockScreen.qml` + `sddm/kova` + `Kova Studio → Lockscreen`):**
+  - Places a giant sculptural two-tone clock *behind* your wallpaper's foreground mountains, trees, or subject with **0% extra runtime GPU** using a cached RGBA foreground cutout PNG (`~/.cache/kova/depth/`).
+  - Powered by `local/bin/qs-depth` — pure Python 3 + Pillow `horizon` sky/foreground segmentation (~0.57 s cold, ~2 ms cache hit, zero heavy ML downloads) with optional automatic `rembg` support when installed.
+  - True 16:9 live composition preview in `Kova Studio → Lockscreen` with vertical position (`4–42%`), depth clock size (`110–260 px`), edge sensitivity (`20–85%`), and Regenerate controls — automatically synced to the **Kova SDDM Qt6 Login Screen** (`kova-sddm preview` / `sync`) with bottom-center auth capsule and OpenRC `elogind` / `systemd` power dock.
+- **Desktop Widgets Visual Edit Mode (`SUPER + ALT + W` / `kova-ctl widgets`) + 5 New Lazy-Loaded Expressive Widgets:**
+  - Full-screen visual Edit Mode (`DesktopEditHud.qml` + `DraggableCard.qml`) that elevates desktop widgets cleanly to `Overlay` above open windows, featuring a 32 px dot grid, magnetic 8 px & center-screen alignment guides (`Alt` = 1 px free move), corner stretch scaling (`70–165%`), arrow-key nudging, 30-step **Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z`)**, **Cancel** session rollback, and a right-side 13-widget catalog & inline inspector drawer.
+  - Enabled native **Frosted Kawase blur** (`quickshell-glass-desktop`) on all framed widgets and Edit Mode panels while keeping the wallpaper veil and frameless widgets crisp (`alpha < 0.30`).
+  - Added 5 new lazy-loaded widgets (`Loader` = **0 MB RAM / 0% GPU** when disabled): **Big Desktop Lyrics**, **Transparent Cava Visualizer**, **M3 Expressive Scalloped Photo Frame** (`ScallopShape.qml`), **M3 Scalloped Countdown Medallion**, and **World Clock** (pure JS `Intl`, zero subprocesses).
+- **Animated Wallpaper Transition Studio (`rice-theme` + `WallpaperPicker.qml` + `Kova Studio → Colors`):**
+  - Added 7 `awww` / `swww` transition styles (**Ripple/Grow**, **Wave**, **Wipe**, **Outer Ring**, **Fade**, **Random**, **Instant 0 ms**) with duration (`0.25–2.50 s`), sweep angle (`0–330°`), high-refresh **30 / 60 / 120 / 144 / 240 Hz** support, and **Cursor-Origin Ripple** (`hyprctl cursorpos -j` normalized across multi-monitor setups).
+  - Added a 1-click transition cycle pill right inside the 3D Wallpaper Carousel (`SUPER + W`).
+- **Interactive Kova TUI Installer + `get.sh` One-Liner + Flat Coffee Branding:**
+  - Built `scripts/kova-tui-installer.py` (pure Python 3 stdlib bilingual `EN/PL` 6-step full-screen wizard with animated steaming coffee cup, block-art previews, and live progress logs) launched automatically by `install.sh` and `get.sh` (`curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash` with `/dev/tty` reattachment and uncommitted-edit protection).
+  - Redesigned a crisp flat geometric Kova coffee-cup logo (`assets/kova-logo.svg`), pure-Canvas vector bar/dock/wheel emblem (`KovaIcon.qml`, selectable in `Kova Studio → Panel & Dock`), and matching Fastfetch ASCII art (`config/fastfetch/kova-cup.txt`).
+- **Discord & VS Code / VSCodium Matugen Auto-Theming (`qs-theme` + `Kova Studio → Colors`):**
+  - Added auto-detected live theming for **Discord clients** (*Vesktop, Vencord, Equibop, BetterDiscord, Legcord, Dorion*, native + Flatpak) via `kova-matugen.theme.css` with automatic `enabledThemes` management & `.bak` backups.
+  - Added auto-detected live theming for **VS Code / VSCodium / Code - OSS / Insiders** (native + Flatpak) with a JSONC-safe parser, `.bak` backups, 49 Material 3 `workbench.colorCustomizations` tokens, and clean uninstall on toggle-off.
+- **Capture Hub Smart Tools — OCR, QR Scanner & Always-On-Top Pin-to-Screen (`qs-capture` + `PinnedCaptureOverlay.qml` + `CaptureHub.qml`):**
+  - Added lazy-loaded **Pin-to-Screen** (`PinnedCaptureOverlay.qml`, **0 MB idle RAM**, `Region` click-through outside the pinned card, drag anywhere, scroll zoom `40–240%`, `62%` ghost mode, copy, OCR, middle-click/button unpin) accessible from both `CaptureHub` (`Print`) and the Post-Capture Preview Toast.
+  - Added **OCR Text** (`tesseract` with automatic `pol+eng` detection) and **QR / Barcode Scanner** (`zbarimg`) with clean distro-aware Gentoo/Arch install hints when optional binaries are absent.
+
+---
+
 # Kova v4.4.1
 
 **Apple Music Sing-Style Active Lyrics Glow & Adaptive 60 Hz Lyrics Refresh Rate (Community Feedback Polish)**
