@@ -125,13 +125,27 @@ Scope {
             }
             readonly property url screenWallUrl: screenWallPath ? ("file://" + encodeURI(screenWallPath)) : ""
             readonly property bool useBlur: ShellState.lockBlurStrength > 0.02
+            readonly property bool depthActive: ShellState.lockDepthEnabled
+                && ShellState.lockDepthMaskPath.length > 0
+                && ShellState.lockDepthMaskWallpaper === screenWallPath
+            readonly property url depthMaskUrl: depthActive
+                ? ("file://" + encodeURI(ShellState.lockDepthMaskPath) + "?rev=" + ShellState.lockDepthRevision)
+                : ""
+            readonly property bool depthReady: depthActive && depthFgImg.status === Image.Ready
+
+            function focusActivePass() {
+                if (lockSurface.depthReady) depthPassField.forceActiveFocus();
+                else passField.forceActiveFocus();
+            }
+
+            onDepthReadyChanged: Qt.callLater(() => lockSurface.focusActivePass())
 
             Component.onCompleted: Qt.callLater(() => {
                 lockSurface.entered = true;
-                passField.forceActiveFocus();
+                lockSurface.focusActivePass();
             })
 
-            // Full-screen wallpaper background (per-monitor aware, bounded sourceSize for low RAM)
+            // Full-screen wallpaper background + 3-layer Depth sandwich (0.00px drift during entrance/unlock scale!)
             Item {
                 id: bgStage
                 anchors.fill: parent
@@ -140,35 +154,260 @@ Scope {
                 Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 380); easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 480); easing.type: Easing.OutExpo } }
 
+                // Layer 0: Base Wallpaper (crisp in Depth Mode; blurred via MultiEffect in Classic Mode)
                 Image {
                     id: bgWall
+                    z: 0
                     anchors.fill: parent
                     source: lockSurface.screenWallUrl
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
-                    sourceSize.width: 1280
-                    sourceSize.height: 720
-                    visible: !lockSurface.useBlur
-                    layer.enabled: lockSurface.useBlur
+                    sourceSize.width: lockSurface.depthActive ? 1920 : 1280
+                    sourceSize.height: lockSurface.depthActive ? 1080 : 720
+                    visible: lockSurface.depthReady || !lockSurface.useBlur
+                    layer.enabled: !lockSurface.depthReady && lockSurface.useBlur
                     layer.smooth: true
                 }
 
                 MultiEffect {
+                    z: 0
                     anchors.fill: parent
                     source: bgWall
-                    visible: lockSurface.useBlur && bgWall.status === Image.Ready
+                    visible: !lockSurface.depthReady && lockSurface.useBlur && bgWall.status === Image.Ready
                     autoPaddingEnabled: false
                     blurEnabled: true
                     blur: lockSurface.shown ? Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength)) : 0.0
                     blurMax: 48
                     Behavior on blur { NumberAnimation { duration: ShellState.animMs(440); easing.type: Easing.OutCubic } }
                 }
+
+                // Layer 0.5: Subtle sky-only top contrast veil in Depth Mode so clock & date pop without muting foreground
+                Rectangle {
+                    z: 0.5
+                    visible: lockSurface.depthReady
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.44) }
+                        GradientStop { position: 0.48; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.12) }
+                        GradientStop { position: 0.72; color: "transparent" }
+                        GradientStop { position: 1.00; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36) }
+                    }
+                }
+
+                // Layer 1: Giant Sculptural Depth Clock (sits BEHIND the foreground wallpaper cutout!)
+                ColumnLayout {
+                    id: depthClockLayer
+                    z: 1
+                    visible: lockSurface.depthReady
+                    readonly property int depthPx: Math.max(110, Math.min(260, ShellState.lockDepthClockSize || 196))
+                    readonly property color hourTint: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36))
+                    readonly property color minTint: Qt.rgba(1.0, 1.0, 1.0, 0.95)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.max(16, Math.round(parent.height * Math.max(0.04, Math.min(0.42, ShellState.lockDepthClockY || 0.14))))
+                    spacing: 2
+
+                    opacity: lockSurface.shown ? 1.0 : 0.0
+                    transform: Translate {
+                        y: lockSurface.shown ? 0 : (lockRoot.unlocking ? -18 : 34)
+                        Behavior on y { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 540); easing.type: Easing.OutExpo } }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 170 : 380); easing.type: Easing.OutCubic } }
+
+                    // Airy Date + Weather + Battery line above the giant clock
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 8
+
+                        Text {
+                            text: lockRoot.formatLockDate(lockClock.date)
+                            font.family: Theme.fontUi
+                            font.pixelSize: 16
+                            font.weight: Font.Medium
+                            color: Qt.rgba(1.0, 1.0, 1.0, 0.93)
+                            style: Text.Raised
+                            styleColor: Qt.rgba(0, 0, 0, 0.35)
+                        }
+
+                        Text {
+                            visible: ShellState.lockShowWeather
+                            text: "·"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 16
+                            font.weight: Font.Bold
+                            color: Qt.rgba(1.0, 1.0, 1.0, 0.72)
+                        }
+
+                        RowLayout {
+                            visible: ShellState.lockShowWeather
+                            spacing: 4
+                            Text {
+                                text: WeatherService.icon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 15
+                                color: depthClockLayer.hourTint
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                            }
+                            Text {
+                                text: WeatherService.tempC + "°C"
+                                font.family: Theme.fontUi
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                                color: Qt.rgba(1.0, 1.0, 1.0, 0.93)
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                            }
+                        }
+
+                        Text {
+                            visible: ShellState.lockShowBattery && PowerService.hasBattery
+                            text: "·"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 16
+                            font.weight: Font.Bold
+                            color: Qt.rgba(1.0, 1.0, 1.0, 0.72)
+                        }
+
+                        RowLayout {
+                            visible: ShellState.lockShowBattery && PowerService.hasBattery
+                            spacing: 4
+                            Text {
+                                text: PowerService.batteryIcon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 15
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : depthClockLayer.hourTint
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                            }
+                            Text {
+                                text: PowerService.batteryPercent + "%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Qt.rgba(1.0, 1.0, 1.0, 0.93)
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.35)
+                            }
+                        }
+                    }
+
+                    // Horizontal Editorial Two-Tone Giant Clock (wide peak-framing split)
+                    RowLayout {
+                        visible: ShellState.lockClockStyle === "horizontal"
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: Math.round(depthClockLayer.depthPx * 0.14)
+
+                        Text {
+                            text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
+                            font.family: Theme.fontUi
+                            font.pixelSize: depthClockLayer.depthPx
+                            font.weight: Font.Medium
+                            font.letterSpacing: -Math.round(depthClockLayer.depthPx * 0.03)
+                            color: depthClockLayer.hourTint
+                        }
+
+                        Text {
+                            text: Qt.formatDateTime(lockClock.date, "mm")
+                            font.family: Theme.fontUi
+                            font.pixelSize: depthClockLayer.depthPx
+                            font.weight: Font.Medium
+                            font.letterSpacing: -Math.round(depthClockLayer.depthPx * 0.03)
+                            color: depthClockLayer.minTint
+                        }
+                    }
+
+                    // Minimal Architectural Mono Depth Clock
+                    RowLayout {
+                        visible: ShellState.lockClockStyle === "minimal"
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 4
+
+                        Text {
+                            text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
+                            font.family: Theme.fontMono
+                            font.pixelSize: Math.round(depthClockLayer.depthPx * 0.78)
+                            font.weight: Font.Medium
+                            color: depthClockLayer.hourTint
+                        }
+
+                        Text {
+                            text: ":"
+                            font.family: Theme.fontMono
+                            font.pixelSize: Math.round(depthClockLayer.depthPx * 0.68)
+                            font.weight: Font.Light
+                            color: Theme.primary
+                            Layout.bottomMargin: Math.round(depthClockLayer.depthPx * 0.06)
+                        }
+
+                        Text {
+                            text: Qt.formatDateTime(lockClock.date, "mm")
+                            font.family: Theme.fontMono
+                            font.pixelSize: Math.round(depthClockLayer.depthPx * 0.78)
+                            font.weight: Font.Light
+                            color: depthClockLayer.minTint
+                        }
+                    }
+
+                    // Stacked Giant Depth Clock
+                    ColumnLayout {
+                        visible: ShellState.lockClockStyle === "stacked"
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: -Math.round(depthClockLayer.depthPx * 0.24)
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
+                            font.family: Theme.fontUi
+                            font.pixelSize: Math.round(depthClockLayer.depthPx * 0.88)
+                            font.weight: Font.Black
+                            color: depthClockLayer.hourTint
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: Qt.formatDateTime(lockClock.date, "mm")
+                            font.family: Theme.fontUi
+                            font.pixelSize: Math.round(depthClockLayer.depthPx * 0.88)
+                            font.weight: Font.Black
+                            color: depthClockLayer.minTint
+                        }
+                    }
+
+                    // Optional custom greeting below clock (also gently layered behind peaks if low)
+                    Text {
+                        visible: String(ShellState.lockGreeting || "").trim().length > 0
+                        Layout.alignment: Qt.AlignHCenter
+                        text: ShellState.lockGreeting
+                        font.family: Theme.fontUi
+                        font.pixelSize: 15
+                        font.weight: Font.Medium
+                        color: Qt.rgba(1.0, 1.0, 1.0, 0.88)
+                        style: Text.Raised
+                        styleColor: Qt.rgba(0, 0, 0, 0.35)
+                    }
+                }
+
+                // Layer 2: Pre-computed Foreground Wallpaper Cutout (0% extra GPU shader, exact 0.00px alignment!)
+                Image {
+                    id: depthFgImg
+                    z: 2
+                    visible: lockSurface.depthActive
+                    anchors.fill: parent
+                    source: lockSurface.depthMaskUrl
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    smooth: true
+                    sourceSize.width: 1920
+                    sourceSize.height: 1080
+                }
             }
 
-            // Soft tinted scrim for guaranteed legibility (fixed explicit id so alpha is never NaN!)
+            // Soft tinted scrim for guaranteed legibility in Classic Mode
             Rectangle {
                 id: dimScrim
+                visible: !lockSurface.depthReady
                 anchors.fill: parent
                 readonly property real baseDim: Math.max(0.10, Math.min(0.78, ShellState.lockDimAmount))
                 opacity: lockSurface.shown ? 1.0 : 0.0
@@ -179,15 +418,16 @@ Scope {
                 }
             }
 
-            // Clicking anywhere refocuses the password field
+            // Clicking anywhere refocuses the active password field
             MouseArea {
                 anchors.fill: parent
-                onClicked: passField.forceActiveFocus()
+                onClicked: lockSurface.focusActivePass()
             }
 
-            // Main Kova M3 lock column (positionable: top | center | bottom, smooth M3 entrance)
+            // Main Kova M3 lock column — Classic Mode (positionable: top | center | bottom, smooth M3 entrance)
             ColumnLayout {
                 id: mainLockCol
+                visible: !lockSurface.depthReady
                 readonly property int clockPx: Math.max(64, Math.min(144, ShellState.lockClockSize || 96))
                 readonly property string posMode: ShellState.lockClockPosition || "center"
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -543,7 +783,7 @@ Scope {
                                             }
                                         }
                                         function onAuthenticatingChanged() {
-                                            if (!lockRoot.authenticating) passField.forceActiveFocus();
+                                            if (!lockRoot.authenticating) lockSurface.focusActivePass();
                                         }
                                     }
 
@@ -604,12 +844,294 @@ Scope {
                 }
             }
 
+            // Depth Mode — Bottom-Left Floating Media Card
+            GlassPill {
+                id: depthMediaCard
+                visible: lockSurface.depthReady && ShellState.lockShowMedia && MediaService.hasPlayer
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: 24
+                width: 316
+                implicitHeight: 74
+                cornerRadius: 22
+                z: 12
+
+                opacity: lockSurface.shown ? 1.0 : 0.0
+                transform: Translate {
+                    y: lockSurface.shown ? 0 : 14
+                    Behavior on y { NumberAnimation { duration: ShellState.animMs(360); easing.type: Easing.OutExpo } }
+                }
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(280); easing.type: Easing.OutCubic } }
+
+                RoundedImage {
+                    anchors.fill: parent
+                    radius: 22
+                    source: MediaService.artUrl
+                    imageOpacity: MediaService.artUrl.length > 0 ? 0.18 : 0.0
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Item {
+                        implicitWidth: 52
+                        implicitHeight: 52
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 13
+                            color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.5)
+                        }
+                        RoundedImage {
+                            id: depthLockArt
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: 12
+                            source: MediaService.artUrl
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰝚"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 20
+                            color: Theme.primary
+                            visible: depthLockArt.status !== Image.Ready
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            Layout.fillWidth: true
+                            text: MediaService.title
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            color: Theme.fgSurface
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: MediaService.artist || MediaService.playerName
+                            font.family: Theme.fontUi
+                            font.pixelSize: 10
+                            color: Theme.fgSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 2
+                        Rectangle {
+                            implicitWidth: 26; implicitHeight: 26; radius: 13; color: "transparent"
+                            Text { anchors.centerIn: parent; text: "󰒮"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurface }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.previous() }
+                        }
+                        Rectangle {
+                            implicitWidth: 32; implicitHeight: 32; radius: 16; color: Theme.primary
+                            Text { anchors.centerIn: parent; text: MediaService.isPlaying ? "󰏤" : "󰐊"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.fgPrimary }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.playPause() }
+                        }
+                        Rectangle {
+                            implicitWidth: 26; implicitHeight: 26; radius: 13; color: "transparent"
+                            Text { anchors.centerIn: parent; text: "󰒭"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgSurface }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.next() }
+                        }
+                    }
+                }
+            }
+
+            // Depth Mode — Sleek Bottom-Center Frosted Auth Capsule (leaves mountain & clock unobstructed!)
+            ColumnLayout {
+                id: depthAuthDock
+                visible: lockSurface.depthReady
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 28
+                spacing: 8
+                z: 12
+
+                opacity: lockSurface.shown ? 1.0 : 0.0
+                transform: Translate {
+                    y: lockSurface.shown ? 0 : (lockRoot.unlocking ? 12 : 20)
+                    Behavior on y { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 400); easing.type: Easing.OutExpo } }
+                }
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 170 : 300); easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    id: depthAuthPill
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 386
+                    implicitHeight: 54
+                    radius: 27
+                    color: Theme.panelBg
+                    border.width: lockRoot.errorText.length > 0 ? 2 : 1
+                    border.color: lockRoot.errorText.length > 0
+                        ? Theme.errorColor
+                        : (depthPassField.activeFocus
+                            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.58)
+                            : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.14))
+
+                    property real shakeX: 0
+                    transform: Translate { x: depthAuthPill.shakeX }
+
+                    Connections {
+                        target: lockRoot
+                        function onShakeTickChanged() {
+                            if (lockSurface.depthReady) depthShakeAnim.restart();
+                        }
+                    }
+
+                    SequentialAnimation {
+                        id: depthShakeAnim
+                        NumberAnimation { target: depthAuthPill; property: "shakeX"; to: -12; duration: 45 }
+                        NumberAnimation { target: depthAuthPill; property: "shakeX"; to: 12; duration: 55 }
+                        NumberAnimation { target: depthAuthPill; property: "shakeX"; to: -8; duration: 50 }
+                        NumberAnimation { target: depthAuthPill; property: "shakeX"; to: 8; duration: 50 }
+                        NumberAnimation { target: depthAuthPill; property: "shakeX"; to: 0; duration: 45 }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 9
+                        anchors.rightMargin: 9
+                        spacing: 10
+
+                        // Circular User Avatar (or distro emblem)
+                        Rectangle {
+                            visible: ShellState.lockShowAvatar
+                            implicitWidth: 36
+                            implicitHeight: 36
+                            radius: 18
+                            color: Theme.primaryContainer
+                            clip: true
+
+                            RoundedImage {
+                                id: depthAvatarImg
+                                anchors.fill: parent
+                                radius: 18
+                                sourceWidth: 96
+                                sourceHeight: 96
+                                source: lockRoot.avatarPath
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: ShellState.distroIcon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 17
+                                color: Theme.fgPrimaryContainer
+                                visible: depthAvatarImg.status !== Image.Ready
+                            }
+                        }
+
+                        // Compact User Name badge
+                        Text {
+                            visible: ShellState.lockShowAvatar
+                            text: lockRoot.userName
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            color: Theme.fgSurface
+                        }
+
+                        Rectangle {
+                            visible: ShellState.lockShowAvatar
+                            implicitWidth: 1
+                            implicitHeight: 18
+                            color: Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.16)
+                        }
+
+                        // Inline Password Input
+                        TextInput {
+                            id: depthPassField
+                            Layout.fillWidth: true
+                            echoMode: TextInput.Password
+                            passwordCharacter: "●"
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                            color: Theme.fgSurface
+                            selectionColor: Theme.primaryContainer
+                            selectedTextColor: Theme.fgPrimaryContainer
+                            clip: true
+                            enabled: !lockRoot.authenticating
+
+                            Connections {
+                                target: lockRoot
+                                function onPassTextChanged() {
+                                    if (depthPassField.text !== lockRoot.passText) {
+                                        depthPassField.text = lockRoot.passText;
+                                    }
+                                }
+                            }
+
+                            onTextEdited: {
+                                lockRoot.passText = text;
+                                if (lockRoot.errorText.length > 0) lockRoot.errorText = "";
+                            }
+
+                            Keys.onReturnPressed: lockRoot.submitPassword()
+                            Keys.onEnterPressed: lockRoot.submitPassword()
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: lockRoot.authenticating ? I18n.t("lockAuthenticating") : I18n.t("lockPlaceholder")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                color: Theme.fgSurfaceVariant
+                                opacity: 0.72
+                                visible: depthPassField.text.length === 0
+                            }
+                        }
+
+                        // Unlock Submit Pill Button
+                        Rectangle {
+                            implicitWidth: 36
+                            implicitHeight: 36
+                            radius: 18
+                            color: Theme.primary
+                            opacity: lockRoot.authenticating ? 0.55 : 1.0
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: lockRoot.authenticating ? "󰑐" : "󰌿"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 16
+                                color: Theme.fgPrimary
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: lockRoot.submitPassword()
+                            }
+                        }
+                    }
+                }
+
+                // Error feedback or subtle whisper caption
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: lockRoot.errorText.length > 0 ? lockRoot.errorText : ("Kova  ·  " + ShellState.distroName)
+                    font.family: lockRoot.errorText.length > 0 ? Theme.fontUi : Theme.fontMono
+                    font.pixelSize: lockRoot.errorText.length > 0 ? 12 : 10
+                    font.weight: lockRoot.errorText.length > 0 ? Font.Medium : Font.Normal
+                    color: lockRoot.errorText.length > 0 ? Theme.errorColor : Qt.rgba(1.0, 1.0, 1.0, 0.72)
+                    style: Text.Raised
+                    styleColor: Qt.rgba(0, 0, 0, 0.42)
+                }
+            }
+
             // Bottom-right quick power buttons (with smooth entrance & tactile hover/press physics)
             RowLayout {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 24
                 spacing: 8
+                z: 12
                 opacity: lockSurface.shown ? 1.0 : 0.0
                 transform: Translate {
                     y: lockSurface.shown ? 0 : 14

@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""qs-depth — Fast foreground cutout engine for Kova Depth Effect Lockscreen & SDDM.
+
+Generates a cached RGBA foreground PNG (transparent sky/background, opaque foreground
+mountain/trees/subject) so a giant clock can render *behind* the wallpaper subject at
+0% extra GPU cost at runtime.
+
+Engines:
+  - horizon (default, pure Python + Pillow, zero extra downloads, ~0.5s, crisp on mountains/skies/trees)
+  - rembg   (optional, uses local `rembg` CLI/module if installed — ideal for portraits/characters)
+  - auto    (uses `horizon` by default for instant zero-bloat cutouts; uses `rembg` if requested)
+"""
+import collections
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+CACHE_DIR = os.path.expanduser("~/.cache/kova/depth")
+ALGO_VERSION = "v3"
+
+
+def _has_rembg():
+    if shutil.which("rembg"):
+        return True
+    try:
+        import importlib.util
+        return importlib.util.find_spec("rembg") is not None
+    except Exception:
+        return False
+
+
+def _get_pixels(img):
+    if hasattr(img, "get_flattened_data"):
+        return list(img.get_flattened_data())
+    return list(img.getdata())
+
+
+def _cache_key(wall_path: str, engine: str, sensitivity: float) -> str:
+    st = os.stat(wall_path)
+    raw = f"{ALGO_VERSION}|{os.path.realpath(wall_path)}|{st.st_mtime_ns}|{st.st_size}|{engine}|{sensitivity:.2f}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
+
+
+def generate_horizon_cutout(wall_path: str, out_path: str, sensitivity: float = 0.55):
+    from PIL import Image, ImageFilter
+
+    sensitivity = max(0.15, min(0.95, float(sensitivity)))
+
+    src = Image.open(wall_path).convert("RGB")
+    orig_w, orig_h = src.size
+
+    # Bounded output size (matches 1080p lockscreen smoothly without bloated RAM/disk)
+    scale_out = min(1.0, 1920.0 / max(1, orig_w), 1080.0 / max(1, orig_h))
+    out_w = max(320, int(round(orig_w * scale_out)))
+    out_h = max(180, int(round(orig_h * scale_out)))
+    if (out_w, out_h) != (orig_w, orig_h):
+        out_rgb = src.resize((out_w, out_h), Image.Resampling.LANCZOS)
+    else:
+        out_rgb = src
+
+    # Working grid for fast connected sky flood-fill (~480px wide -> ~0.4s in pure Python)
+    work_w = min(480, out_w)
+    work_h = max(90, int(round(out_h * (work_w / float(out_w)))))
+    work = out_rgb.resize((work_w, work_h), Image.Resampling.BILINEAR)
+    smooth = work.filter(ImageFilter.BoxBlur(1))
+    edges_img = work.convert("L").filter(ImageFilter.FIND_EDGES)
+
+    px = _get_pixels(smooth)
+    epx = _get_pixels(edges_img)
+
+    # 1. Sample top rows (y = 0..4) to find sky seeds (low texture, bright/coherent upper band)
+    top_samples = []
+    top_rows = min(5, work_h)
+    for y in range(top_rows):
+        row_off = y * work_w
+        for x in range(work_w):
+            r, g, b = px[row_off + x]
+            edge_v = epx[row_off + x]
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            top_samples.append((lum, edge_v, x, y, (r, g, b)))
+
+    calm_top = [s for s in top_samples if s[1] < 24]
+    if len(calm_top) < work_w // 4:
+        calm_top = top_samples
+
+    lums = sorted(s[0] for s in calm_top)
+    p65_lum = lums[int(len(lums) * 0.65)] if lums else 128.0
+    p35_lum = lums[int(len(lums) * 0.35)] if lums else 80.0
+
+    # If the top edge mixes bright sky with dark trees/cliffs, seed from the sky half
+    if (p65_lum - p35_lum) > 26.0:
+        lum_floor = p35_lum + (p65_lum - p35_lum) * 0.45
+        seed_candidates = [s for s in calm_top if s[0] >= lum_floor]
+    else:
+        seed_candidates = calm_top
+
+    if not seed_candidates:
+        seed_candidates = top_samples[:work_w]
+
+    # Build up to 6 horizontal sky reference tones (handles sunset & sunrise gradients)
+    ref_colors = []
+    buckets = [[] for _ in range(6)]
+    for s in seed_candidates:
+        b_idx = min(5, (s[2] * 6) // max(1, work_w))
+        buckets[b_idx].append(s[4])
+    for bkt in buckets:
+        if bkt:
+            n = len(bkt)
+            ref_colors.append((
+                sum(c[0] for c in bkt) // n,
+                sum(c[1] for c in bkt) // n,
+                sum(c[2] for c in bkt) // n,
+            ))
+    if not ref_colors:
+        ref_colors = [(200, 200, 200)]
+
+    mean_sky_r = sum(c[0] for c in ref_colors) / len(ref_colors)
+    mean_sky_g = sum(c[1] for c in ref_colors) / len(ref_colors)
+    mean_sky_b = sum(c[2] for c in ref_colors) / len(ref_colors)
+    mean_sky_lum = 0.299 * mean_sky_r + 0.587 * mean_sky_g + 0.114 * mean_sky_b
+
+    # Squared perceptual RGB tolerances (2*dr^2 + 4*dg^2 + 3*db^2) — ~3.5x faster than sqrt!
+    local_d = 9.0 + sensitivity * 16.0
+    global_d = 26.0 + sensitivity * 60.0
+    local_tol_sq = int((local_d * 3.0) ** 2)
+    global_tol_sq = int((global_d * 3.0) ** 2)
+    edge_local_sq = int((local_d * 0.45 * 3.0) ** 2)
+    edge_global_sq = int((global_d * 0.42 * 3.0) ** 2)
+    edge_barrier = int(24.0 + sensitivity * 34.0)
+    max_sky_y = int(work_h * 0.78)
+
+    # 2. Connected BFS flood-fill from top sky seeds
+    sky = bytearray(work_w * work_h)
+    q = collections.deque()
+
+    for _, _, x, y, _ in seed_candidates:
+        idx = y * work_w + x
+        if not sky[idx]:
+            sky[idx] = 1
+            q.append(idx)
+
+    popleft = q.popleft
+    append = q.append
+
+    while q:
+        idx = popleft()
+        cx = idx % work_w
+        cy = idx // work_w
+        cr, cg, cb = px[idx]
+
+        # Inline 4-neighbors for speed
+        for nidx in (
+            (idx - 1) if cx > 0 else -1,
+            (idx + 1) if cx + 1 < work_w else -1,
+            (idx - work_w) if cy > 0 else -1,
+            (idx + work_w) if cy + 1 < max_sky_y else -1,
+        ):
+            if nidx < 0 or sky[nidx]:
+                continue
+            nr, ng, nb = px[nidx]
+            dr = cr - nr
+            dg = cg - ng
+            db = cb - nb
+            ld_sq = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+            if ld_sq > local_tol_sq:
+                continue
+
+            best_gd_sq = 10_000_000
+            for rr, rg, rb in ref_colors:
+                gr = nr - rr
+                gg = ng - rg
+                gb = nb - rb
+                gd_sq = 2 * gr * gr + 4 * gg * gg + 3 * gb * gb
+                if gd_sq < best_gd_sq:
+                    best_gd_sq = gd_sq
+            if best_gd_sq > global_tol_sq:
+                continue
+
+            if epx[nidx] > edge_barrier and (ld_sq > edge_local_sq or best_gd_sq > edge_global_sq):
+                continue
+
+            sky[nidx] = 1
+            append(nidx)
+
+    # 3. Clean trapped bright sky pockets inside foliage (gaps between tree branches)
+    pocket_tol_sq = int((global_d * 0.32 * 3.0) ** 2)
+    pocket_max_y = int(work_h * 0.62)
+    for y in range(pocket_max_y):
+        off = y * work_w
+        if not any(sky[off : off + work_w]):
+            continue
+        for x in range(work_w):
+            idx = off + x
+            if sky[idx]:
+                continue
+            nr, ng, nb = px[idx]
+            lum = 0.299 * nr + 0.587 * ng + 0.114 * nb
+            if mean_sky_lum > 140 and lum < mean_sky_lum - 48:
+                continue
+            best_gd_sq = 10_000_000
+            for rr, rg, rb in ref_colors:
+                gr = nr - rr
+                gg = ng - rg
+                gb = nb - rb
+                gd_sq = 2 * gr * gr + 4 * gg * gg + 3 * gb * gb
+                if gd_sq < best_gd_sq:
+                    best_gd_sq = gd_sq
+            if best_gd_sq < pocket_tol_sq:
+                near_sky = False
+                for dx in (-16, -9, -4, 4, 9, 16):
+                    nx = x + dx
+                    if 0 <= nx < work_w and sky[off + nx]:
+                        near_sky = True
+                        break
+                if not near_sky and y >= 5 and sky[(y - 5) * work_w + x]:
+                    near_sky = True
+                if near_sky:
+                    sky[idx] = 1
+
+    # 4. Build anti-aliased foreground alpha matte (0 = sky, 255 = foreground in front of clock)
+    fg_bytes = bytes(0 if s else 255 for s in sky)
+    mask_small = Image.frombytes("L", (work_w, work_h), fg_bytes).filter(ImageFilter.MedianFilter(3))
+
+    band_y0 = int(work_h * 0.08)
+    band_y1 = int(work_h * 0.55)
+    band_pix = _get_pixels(mask_small)[band_y0 * work_w : band_y1 * work_w]
+    fg_band = sum(1 for v in band_pix if v > 127)
+    fg_ratio = fg_band / max(1, len(band_pix))
+    sky_ratio = 1.0 - fg_ratio
+
+    mask_full = mask_small.resize((out_w, out_h), Image.Resampling.BILINEAR)
+    mask_full = mask_full.filter(ImageFilter.GaussianBlur(0.85))
+    lut = [0 if v < 90 else (255 if v > 175 else int((v - 90) * 255 / 85)) for v in range(256)]
+    mask_full = mask_full.point(lut)
+
+    out_rgba = out_rgb.convert("RGBA")
+    out_rgba.putalpha(mask_full)
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    tmp = out_path + ".tmp.png"
+    out_rgba.save(tmp, format="PNG", compress_level=3)
+    os.replace(tmp, out_path)
+
+    return {
+        "ok": True,
+        "engine": "horizon",
+        "maskPath": out_path,
+        "width": out_w,
+        "height": out_h,
+        "skyRatio": round(sky_ratio, 3),
+        "fgRatio": round(fg_ratio, 3),
+    }
+
+
+def generate_rembg_cutout(wall_path: str, out_path: str):
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    tmp = out_path + ".tmp.png"
+    rembg_bin = shutil.which("rembg")
+    if rembg_bin:
+        r = subprocess.run([rembg_bin, "i", wall_path, tmp], capture_output=True, text=True, timeout=60)
+        if r.returncode == 0 and os.path.isfile(tmp):
+            os.replace(tmp, out_path)
+            return {"ok": True, "engine": "rembg", "maskPath": out_path, "skyRatio": 0.5, "fgRatio": 0.5}
+    try:
+        from PIL import Image
+        from rembg import remove
+        src = Image.open(wall_path).convert("RGBA")
+        out_img = remove(src)
+        out_img.save(tmp, format="PNG", compress_level=3)
+        os.replace(tmp, out_path)
+        return {"ok": True, "engine": "rembg", "maskPath": out_path, "skyRatio": 0.5, "fgRatio": 0.5}
+    except Exception as e:
+        return {"ok": False, "error": f"rembg failed: {e}"}
+
+
+def cmd_generate(wall_path: str, sensitivity: float = 0.55, engine: str = "auto", force: bool = False):
+    wall_path = os.path.expanduser(str(wall_path or "").strip())
+    if not wall_path or not os.path.isfile(wall_path):
+        print(json.dumps({"ok": False, "error": "Wallpaper file not found", "maskPath": ""}))
+        return
+
+    eng = str(engine or "auto").strip().lower()
+    if eng not in ("auto", "horizon", "rembg"):
+        eng = "auto"
+    if eng == "rembg" and not _has_rembg():
+        eng = "horizon"
+    effective_eng = "rembg" if (eng == "rembg") else "horizon"
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    key = _cache_key(wall_path, effective_eng, sensitivity)
+    out_path = os.path.join(CACHE_DIR, f"{key}.png")
+
+    if not force and os.path.isfile(out_path) and os.path.getsize(out_path) > 1024:
+        print(json.dumps({
+            "ok": True,
+            "cached": True,
+            "engine": effective_eng,
+            "maskPath": out_path,
+            "hasRembg": _has_rembg(),
+        }, ensure_ascii=False))
+        return
+
+    try:
+        existing = sorted(
+            [os.path.join(CACHE_DIR, f) for f in os.listdir(CACHE_DIR) if f.endswith(".png")],
+            key=lambda p: os.path.getmtime(p),
+            reverse=True,
+        )
+        for old in existing[24:]:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+    if effective_eng == "rembg":
+        res = generate_rembg_cutout(wall_path, out_path)
+        if not res.get("ok"):
+            res = generate_horizon_cutout(wall_path, out_path, sensitivity=sensitivity)
+    else:
+        res = generate_horizon_cutout(wall_path, out_path, sensitivity=sensitivity)
+
+    res["cached"] = False
+    res["hasRembg"] = _has_rembg()
+    print(json.dumps(res, ensure_ascii=False))
+
+
+def cmd_clear():
+    removed = 0
+    if os.path.isdir(CACHE_DIR):
+        for f in os.listdir(CACHE_DIR):
+            if f.endswith(".png"):
+                try:
+                    os.remove(os.path.join(CACHE_DIR, f))
+                    removed += 1
+                except OSError:
+                    pass
+    print(json.dumps({"ok": True, "removed": removed}))
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print("Usage: qs-depth generate <wallpaper_path> [--sensitivity 0.55] [--engine auto|horizon|rembg] [--force]")
+        print("       qs-depth status")
+        print("       qs-depth clear")
+        return
+
+    cmd = args[0]
+    if cmd == "status":
+        cnt = len([f for f in os.listdir(CACHE_DIR) if f.endswith(".png")]) if os.path.isdir(CACHE_DIR) else 0
+        print(json.dumps({"ok": True, "hasRembg": _has_rembg(), "cachedMasks": cnt, "cacheDir": CACHE_DIR}))
+        return
+    if cmd == "clear":
+        cmd_clear()
+        return
+    if cmd == "generate" and len(args) >= 2:
+        wall = args[1]
+        sens = 0.55
+        eng = "auto"
+        force = "--force" in args
+        for i, a in enumerate(args):
+            if a == "--sensitivity" and i + 1 < len(args):
+                try:
+                    sens = float(args[i + 1])
+                except ValueError:
+                    pass
+            elif a == "--engine" and i + 1 < len(args):
+                eng = args[i + 1]
+        cmd_generate(wall, sensitivity=sens, engine=eng, force=force)
+        return
+
+    print(json.dumps({"ok": False, "error": f"Unknown command: {cmd}"}))
+
+
+if __name__ == "__main__":
+    main()

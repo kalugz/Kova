@@ -381,6 +381,19 @@ QtObject {
     property alias lockGreeting: stateAdapter.lockGreeting
     property alias lockBlurStrength: stateAdapter.lockBlurStrength
     property alias lockDimAmount: stateAdapter.lockDimAmount
+    property alias lockDepthEnabled: stateAdapter.lockDepthEnabled
+    property alias lockDepthClockY: stateAdapter.lockDepthClockY
+    property alias lockDepthClockSize: stateAdapter.lockDepthClockSize
+    property alias lockDepthSensitivity: stateAdapter.lockDepthSensitivity
+    property alias lockDepthEngine: stateAdapter.lockDepthEngine
+    property string lockDepthMaskPath: ""
+    property string lockDepthMaskWallpaper: ""
+    property string _lockDepthPendingWallpaper: ""
+    property bool lockDepthGenerating: false
+    property string lockDepthEngineUsed: ""
+    property bool lockDepthHasRembg: false
+    property int lockDepthRevision: 0
+    property bool _lockDepthForceNext: false
     property alias activeProfileId: stateAdapter.activeProfileId
     property string profileStatusMsg: ""
 
@@ -1225,6 +1238,80 @@ QtObject {
         const next = order[(idx + 1) % order.length];
         stateAdapter.lyricsRefreshRate = next;
         stateFile.writeAdapter();
+    }
+
+    function requestDepthMask(force) {
+        if (!stateAdapter.lockDepthEnabled) {
+            lockDepthGenerating = false;
+            return;
+        }
+        const wp = String(stateAdapter.wallpaper || "").trim();
+        if (!wp) {
+            lockDepthMaskPath = "";
+            lockDepthMaskWallpaper = "";
+            lockDepthGenerating = false;
+            return;
+        }
+        if (force) _lockDepthForceNext = true;
+        depthGenDebounce.restart();
+    }
+
+    onCurrentWallpaperChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
+    onLockDepthEnabledChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
+    onLockDepthSensitivityChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
+    onLockDepthEngineChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
+
+    property Timer depthGenDebounce: Timer {
+        id: depthGenDebounce
+        interval: 260
+        repeat: false
+        onTriggered: {
+            if (!stateAdapter.lockDepthEnabled) return;
+            const wp = String(stateAdapter.wallpaper || "").trim();
+            if (!wp) return;
+            const cmd = [
+                Quickshell.env("HOME") + "/.local/bin/qs-depth",
+                "generate", wp,
+                "--sensitivity", String(Number(stateAdapter.lockDepthSensitivity || 0.55).toFixed(2)),
+                "--engine", String(stateAdapter.lockDepthEngine || "auto")
+            ];
+            if (root._lockDepthForceNext) {
+                cmd.push("--force");
+                root._lockDepthForceNext = false;
+            }
+            root._lockDepthPendingWallpaper = wp;
+            root.lockDepthGenerating = true;
+            depthGenProc.running = false;
+            depthGenProc.command = cmd;
+            depthGenProc.running = true;
+        }
+    }
+
+    property Process depthGenProc: Process {
+        id: depthGenProc
+        stdout: StdioCollector {
+            id: depthGenCollector
+            waitForEnd: true
+            onStreamFinished: {
+                root.lockDepthGenerating = false;
+                try {
+                    const obj = JSON.parse(String(depthGenCollector.text || "{}").trim());
+                    if (obj && obj.ok && obj.maskPath) {
+                        root.lockDepthMaskPath = String(obj.maskPath);
+                        root.lockDepthMaskWallpaper = String(obj.wallpaper || root._lockDepthPendingWallpaper || stateAdapter.wallpaper || "");
+                        root.lockDepthEngineUsed = String(obj.engine || "horizon");
+                        root.lockDepthHasRembg = !!obj.hasRembg;
+                        root.lockDepthRevision += 1;
+                    } else {
+                        root.lockDepthMaskPath = "";
+                        root.lockDepthMaskWallpaper = "";
+                        root.lockDepthEngineUsed = "";
+                        if (obj && obj.hasRembg !== undefined) root.lockDepthHasRembg = !!obj.hasRembg;
+                    }
+                } catch (e) {}
+            }
+        }
+        onRunningChanged: if (!running) root.lockDepthGenerating = false
     }
 
     function showStatusOsd(iconStr, titleStr, subStr, accentOn) {
@@ -2626,6 +2713,9 @@ QtObject {
         parseOsRelease(osReleaseFile.text());
         const h = String(hostNameFile.text() || "").trim();
         if (h.length > 0) hostName = h;
+        if (stateAdapter.lockDepthEnabled) {
+            requestDepthMask(false);
+        }
         firstRunCheckTimer.restart();
     }
 
@@ -2701,6 +2791,11 @@ QtObject {
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
+        onLoaded: {
+            if (stateAdapter.lockDepthEnabled && root.lockDepthMaskWallpaper !== String(stateAdapter.wallpaper || "").trim()) {
+                root.requestDepthMask(false);
+            }
+        }
 
         adapter: JsonAdapter {
             id: stateAdapter
@@ -2804,6 +2899,11 @@ QtObject {
             property string lockGreeting: ""
             property real lockBlurStrength: 0.72
             property real lockDimAmount: 0.42
+            property bool lockDepthEnabled: false
+            property real lockDepthClockY: 0.14
+            property int lockDepthClockSize: 196
+            property real lockDepthSensitivity: 0.55
+            property string lockDepthEngine: "auto"
             property string activeProfileId: ""
             property string deviceType: "auto"
             property bool firstRunDone: true

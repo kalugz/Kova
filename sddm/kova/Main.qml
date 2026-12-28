@@ -71,6 +71,12 @@ Rectangle {
     readonly property string wallFile: cfgStr("wallpaper", "")
     readonly property string avatarFile: cfgStr("avatar", "")
     readonly property bool useBlur: blurStrength > 0.02
+    readonly property bool depthEnabled: cfgBool("depthEnabled", false)
+    readonly property string depthMaskFile: cfgStr("depthMask", "")
+    readonly property real depthClockY: cfgNum("depthClockY", 0.14, 0.04, 0.42)
+    readonly property int depthClockSize: Math.round(cfgNum("depthClockSize", 196, 110, 260))
+    readonly property bool depthActive: depthEnabled && depthMaskFile.length > 0
+    readonly property bool depthReady: depthActive && depthFgImg.status === Image.Ready
 
     // ---- Live Session & Auth State ----
     property bool entered: false
@@ -227,7 +233,7 @@ Rectangle {
         }
     }
 
-    // ---- Full-Screen Wallpaper with MultiEffect Blur & Smooth M3 Entrance ----
+    // ---- Full-Screen Wallpaper with 3-Layer Depth Mode OR Classic MultiEffect Blur ----
     Item {
         id: bgStage
         anchors.fill: parent
@@ -236,8 +242,10 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: root.unlocking ? 180 : 420; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: root.unlocking ? 180 : 520; easing.type: Easing.OutExpo } }
 
+        // Layer 0: Base Wallpaper (crisp in Depth Mode; blurred in Classic Mode)
         Image {
             id: bgWall
+            z: 0
             anchors.fill: parent
             source: root.wallFile ? Qt.resolvedUrl(root.wallFile) : ""
             fillMode: Image.PreserveAspectCrop
@@ -245,26 +253,183 @@ Rectangle {
             cache: false
             sourceSize.width: 1920
             sourceSize.height: 1080
-            visible: !root.useBlur
-            layer.enabled: root.useBlur
+            visible: root.depthReady || !root.useBlur
+            layer.enabled: !root.depthReady && root.useBlur
             layer.smooth: true
         }
 
         MultiEffect {
+            z: 0
             anchors.fill: parent
             source: bgWall
-            visible: root.useBlur && bgWall.status === Image.Ready
+            visible: !root.depthReady && root.useBlur && bgWall.status === Image.Ready
             autoPaddingEnabled: false
             blurEnabled: true
             blur: root.shown ? root.blurStrength : 0.0
             blurMax: 48
             Behavior on blur { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
         }
+
+        // Layer 0.5: Subtle sky-only contrast veil in Depth Mode so clock & date pop while foreground stays vibrant
+        Rectangle {
+            z: 0.5
+            visible: root.depthReady
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.00; color: Qt.rgba(root.cSurface.r, root.cSurface.g, root.cSurface.b, 0.44) }
+                GradientStop { position: 0.48; color: Qt.rgba(root.cSurface.r, root.cSurface.g, root.cSurface.b, 0.12) }
+                GradientStop { position: 0.72; color: "transparent" }
+                GradientStop { position: 1.00; color: Qt.rgba(root.cSurface.r, root.cSurface.g, root.cSurface.b, 0.36) }
+            }
+        }
+
+        // Layer 1: Giant Sculptural Depth Clock (sits BEHIND the foreground wallpaper cutout!)
+        ColumnLayout {
+            id: depthClockLayer
+            z: 1
+            visible: root.depthReady
+            readonly property int depthPx: root.depthClockSize
+            readonly property color hourTint: Qt.tint("#ffffff", Qt.rgba(root.cPrimary.r, root.cPrimary.g, root.cPrimary.b, 0.36))
+            readonly property color minTint: Qt.rgba(1.0, 1.0, 1.0, 0.95)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.max(16, Math.round(parent.height * root.depthClockY))
+            spacing: 2
+
+            opacity: root.shown ? 1.0 : 0.0
+            transform: Translate {
+                y: root.shown ? 0 : (root.unlocking ? -18 : 34)
+                Behavior on y { NumberAnimation { duration: root.unlocking ? 180 : 540; easing.type: Easing.OutExpo } }
+            }
+            Behavior on opacity { NumberAnimation { duration: root.unlocking ? 170 : 380; easing.type: Easing.OutCubic } }
+
+            // Airy Date line above clock
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: root.formatDate(root.nowDate)
+                font.family: root.fontUi
+                font.pixelSize: 16
+                font.weight: Font.Medium
+                color: Qt.rgba(1.0, 1.0, 1.0, 0.93)
+                style: Text.Raised
+                styleColor: Qt.rgba(0, 0, 0, 0.35)
+            }
+
+            // Horizontal Editorial Two-Tone Giant Clock
+            RowLayout {
+                visible: root.clockStyle === "horizontal"
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Math.round(depthClockLayer.depthPx * 0.14)
+
+                Text {
+                    text: Qt.formatDateTime(root.nowDate, root.use12hClock ? "hh" : "HH")
+                    font.family: root.fontUi
+                    font.pixelSize: depthClockLayer.depthPx
+                    font.weight: Font.Medium
+                    font.letterSpacing: -Math.round(depthClockLayer.depthPx * 0.03)
+                    color: depthClockLayer.hourTint
+                }
+
+                Text {
+                    text: Qt.formatDateTime(root.nowDate, "mm")
+                    font.family: root.fontUi
+                    font.pixelSize: depthClockLayer.depthPx
+                    font.weight: Font.Medium
+                    font.letterSpacing: -Math.round(depthClockLayer.depthPx * 0.03)
+                    color: depthClockLayer.minTint
+                }
+            }
+
+            // Minimal Architectural Mono Depth Clock
+            RowLayout {
+                visible: root.clockStyle === "minimal"
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 4
+
+                Text {
+                    text: Qt.formatDateTime(root.nowDate, root.use12hClock ? "hh" : "HH")
+                    font.family: root.fontMono
+                    font.pixelSize: Math.round(depthClockLayer.depthPx * 0.78)
+                    font.weight: Font.Medium
+                    color: depthClockLayer.hourTint
+                }
+
+                Text {
+                    text: ":"
+                    font.family: root.fontMono
+                    font.pixelSize: Math.round(depthClockLayer.depthPx * 0.68)
+                    font.weight: Font.Light
+                    color: root.cPrimary
+                    Layout.bottomMargin: Math.round(depthClockLayer.depthPx * 0.06)
+                }
+
+                Text {
+                    text: Qt.formatDateTime(root.nowDate, "mm")
+                    font.family: root.fontMono
+                    font.pixelSize: Math.round(depthClockLayer.depthPx * 0.78)
+                    font.weight: Font.Light
+                    color: depthClockLayer.minTint
+                }
+            }
+
+            // Stacked Giant Depth Clock
+            ColumnLayout {
+                visible: root.clockStyle === "stacked"
+                Layout.alignment: Qt.AlignHCenter
+                spacing: -Math.round(depthClockLayer.depthPx * 0.24)
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Qt.formatDateTime(root.nowDate, root.use12hClock ? "hh" : "HH")
+                    font.family: root.fontUi
+                    font.pixelSize: Math.round(depthClockLayer.depthPx * 0.88)
+                    font.weight: Font.Black
+                    color: depthClockLayer.hourTint
+                }
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: Qt.formatDateTime(root.nowDate, "mm")
+                    font.family: root.fontUi
+                    font.pixelSize: Math.round(depthClockLayer.depthPx * 0.88)
+                    font.weight: Font.Black
+                    color: depthClockLayer.minTint
+                }
+            }
+
+            // Optional greeting
+            Text {
+                visible: root.greetingText.length > 0
+                Layout.alignment: Qt.AlignHCenter
+                text: root.greetingText
+                font.family: root.fontUi
+                font.pixelSize: 15
+                font.weight: Font.Medium
+                color: Qt.rgba(1.0, 1.0, 1.0, 0.88)
+                style: Text.Raised
+                styleColor: Qt.rgba(0, 0, 0, 0.35)
+            }
+        }
+
+        // Layer 2: Pre-computed Foreground Wallpaper Cutout (exact 0.00px alignment with bgWall!)
+        Image {
+            id: depthFgImg
+            z: 2
+            visible: root.depthActive
+            anchors.fill: parent
+            source: root.depthActive ? Qt.resolvedUrl(root.depthMaskFile) : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            smooth: true
+            sourceSize.width: 1920
+            sourceSize.height: 1080
+        }
     }
 
-    // ---- Soft Tinted Scrim for Guaranteed Contrast ----
+    // ---- Soft Tinted Scrim for Guaranteed Contrast (Classic Mode) ----
     Rectangle {
         id: dimScrim
+        visible: !root.depthReady
         anchors.fill: parent
         readonly property real baseDim: root.dimAmount
         opacity: root.shown ? 1.0 : 0.0
@@ -492,18 +657,20 @@ Rectangle {
         }
     }
 
-    // ---- Main Center Lock/Login Column (matches Kova LockScreen.qml 1:1) ----
+    // ---- Main Lock/Login Column (Classic centered OR sleek bottom-center Auth Card in Depth Mode) ----
     ColumnLayout {
         id: mainCol
         readonly property int clockPx: root.clockSize
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.clockPosition === "top"
-            ? Math.max(76, Math.round(parent.height * 0.11))
-            : (root.clockPosition === "bottom"
-                ? Math.max(76, Math.round(parent.height - height - Math.max(82, parent.height * 0.10)))
-                : Math.max(64, Math.round((parent.height - height) / 2)))
-        width: 420
-        spacing: 18
+        y: root.depthReady
+            ? Math.max(64, Math.round(parent.height - height - 28))
+            : (root.clockPosition === "top"
+                ? Math.max(76, Math.round(parent.height * 0.11))
+                : (root.clockPosition === "bottom"
+                    ? Math.max(76, Math.round(parent.height - height - Math.max(82, parent.height * 0.10)))
+                    : Math.max(64, Math.round((parent.height - height) / 2))))
+        width: root.depthReady ? 396 : 420
+        spacing: root.depthReady ? 10 : 18
         z: 20
 
         opacity: root.shown ? 1.0 : 0.0
@@ -515,8 +682,9 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: root.unlocking ? 170 : 320; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: root.unlocking ? 180 : 420; easing.type: Easing.OutExpo } }
 
-        // Date Pill
+        // Date Pill (Classic Mode)
         Rectangle {
+            visible: !root.depthReady
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: dateLbl.implicitWidth + 32
             implicitHeight: 34
@@ -536,9 +704,9 @@ Rectangle {
             }
         }
 
-        // Huge Hero Clock — Horizontal or Minimal
+        // Huge Hero Clock — Horizontal or Minimal (Classic Mode)
         RowLayout {
-            visible: root.clockStyle === "horizontal" || root.clockStyle === "minimal"
+            visible: !root.depthReady && (root.clockStyle === "horizontal" || root.clockStyle === "minimal")
             Layout.alignment: Qt.AlignHCenter
             spacing: root.clockStyle === "minimal" ? 2 : 4
 
@@ -568,9 +736,9 @@ Rectangle {
             }
         }
 
-        // Huge Hero Clock — Android 15 Stacked Giant
+        // Huge Hero Clock — Android 15 Stacked Giant (Classic Mode)
         ColumnLayout {
-            visible: root.clockStyle === "stacked"
+            visible: !root.depthReady && root.clockStyle === "stacked"
             Layout.alignment: Qt.AlignHCenter
             spacing: -Math.round(mainCol.clockPx * 0.21)
 
@@ -593,9 +761,9 @@ Rectangle {
             }
         }
 
-        // Optional Greeting
+        // Optional Greeting (Classic Mode)
         Text {
-            visible: root.greetingText.length > 0
+            visible: !root.depthReady && root.greetingText.length > 0
             Layout.alignment: Qt.AlignHCenter
             text: root.greetingText
             font.family: root.fontUi
@@ -609,8 +777,8 @@ Rectangle {
         Rectangle {
             id: authCard
             Layout.fillWidth: true
-            implicitHeight: authCol.implicitHeight + 34
-            radius: 26
+            implicitHeight: authCol.implicitHeight + (root.depthReady ? 26 : 34)
+            radius: root.depthReady ? 24 : 26
             color: root.cPanelBg
             border.width: 1
             border.color: root.cHairline
@@ -637,8 +805,8 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 17
-                spacing: 12
+                anchors.margins: root.depthReady ? 13 : 17
+                spacing: root.depthReady ? 10 : 12
 
                 // User Avatar + Name + Switcher Row
                 RowLayout {

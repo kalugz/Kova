@@ -147,7 +147,7 @@ def clean_val(v, fallback=""):
     return s if s else fallback
 
 
-def build_theme_conf(user_home, wall_filename, avatar_filename):
+def build_theme_conf(user_home, wall_filename, avatar_filename, depth_filename=""):
     qs_dir = os.path.join(user_home, ".config/quickshell")
     colors = read_json_safe(os.path.join(qs_dir, "colors.json"))
     state = read_json_safe(os.path.join(qs_dir, "state.json"))
@@ -190,6 +190,15 @@ def build_theme_conf(user_home, wall_filename, avatar_filename):
 
     use_12h = "true" if bool(state.get("use12hClock", False)) else "false"
     show_avatar = "true" if bool(state.get("lockShowAvatar", True)) else "false"
+    depth_enabled = "true" if (bool(state.get("lockDepthEnabled", False)) and bool(depth_filename)) else "false"
+    try:
+        depth_y = max(0.04, min(0.42, float(state.get("lockDepthClockY", 0.14))))
+    except Exception:
+        depth_y = 0.14
+    try:
+        depth_sz = max(110, min(260, int(round(float(state.get("lockDepthClockSize", 196))))))
+    except Exception:
+        depth_sz = 196
     greeting = clean_val(state.get("lockGreeting", ""), "")
     font_ui = clean_val(state.get("fontUiFamily", "Inter"), "Inter")
     font_mono = clean_val(state.get("fontMonoFamily", "JetBrainsMono Nerd Font"), "JetBrainsMono Nerd Font")
@@ -197,6 +206,10 @@ def build_theme_conf(user_home, wall_filename, avatar_filename):
     lines = [
         "[General]",
         f"wallpaper={wall_filename}",
+        f"depthMask={depth_filename}",
+        f"depthEnabled={depth_enabled}",
+        f"depthClockY={depth_y:.2f}",
+        f"depthClockSize={depth_sz}",
         f"avatar={avatar_filename}",
         f"mode={mode}",
         f"distroName={clean_val(distro_name, 'Linux')}",
@@ -239,8 +252,12 @@ def stage_theme(user_home, repo_dir, dest_dir):
     for fname in ("Main.qml", "metadata.desktop"):
         shutil.copy2(os.path.join(src_dir, fname), os.path.join(dest_dir, fname))
 
-    # Remove stale wallpaper/avatar copies in dest_dir
-    for old in glob.glob(os.path.join(dest_dir, "wallpaper.*")) + glob.glob(os.path.join(dest_dir, "avatar.*")):
+    # Remove stale wallpaper/avatar/depth copies in dest_dir
+    for old in (
+        glob.glob(os.path.join(dest_dir, "wallpaper.*"))
+        + glob.glob(os.path.join(dest_dir, "avatar.*"))
+        + glob.glob(os.path.join(dest_dir, "depth.*"))
+    ):
         try:
             os.remove(old)
         except OSError:
@@ -249,6 +266,7 @@ def stage_theme(user_home, repo_dir, dest_dir):
     state = read_json_safe(os.path.join(user_home, ".config/quickshell/state.json"))
     wall_src = resolve_wallpaper(user_home, state)
     wall_filename = ""
+    depth_filename = ""
     if wall_src:
         ext = os.path.splitext(wall_src)[1].lower()
         if ext not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
@@ -256,13 +274,39 @@ def stage_theme(user_home, repo_dir, dest_dir):
         wall_filename = "wallpaper" + ext
         shutil.copy2(wall_src, os.path.join(dest_dir, wall_filename))
 
+        # Sync foreground depth cutout PNG into SDDM theme when Depth Lockscreen is enabled
+        if bool(state.get("lockDepthEnabled", False)):
+            depth_bin = os.path.join(repo_dir, "local/bin/qs-depth")
+            if not os.path.isfile(depth_bin):
+                depth_bin = os.path.join(user_home, ".local/bin/qs-depth")
+            if os.path.isfile(depth_bin):
+                try:
+                    sens = float(state.get("lockDepthSensitivity", 0.55))
+                except Exception:
+                    sens = 0.55
+                eng = str(state.get("lockDepthEngine", "auto") or "auto")
+                try:
+                    r = subprocess.run(
+                        [sys.executable, depth_bin, "generate", wall_src, "--sensitivity", f"{sens:.2f}", "--engine", eng],
+                        capture_output=True, text=True, timeout=30,
+                        env={**os.environ, "HOME": user_home},
+                    )
+                    if r.returncode == 0 and r.stdout.strip():
+                        dobj = json.loads(r.stdout.strip())
+                        mp = str(dobj.get("maskPath", "") or "")
+                        if dobj.get("ok") and mp and os.path.isfile(mp):
+                            depth_filename = "depth.png"
+                            shutil.copy2(mp, os.path.join(dest_dir, depth_filename))
+                except Exception:
+                    pass
+
     avatar_src = os.path.join(user_home, ".face")
     avatar_filename = ""
     if os.path.isfile(avatar_src):
         avatar_filename = "avatar.png"
         shutil.copy2(avatar_src, os.path.join(dest_dir, avatar_filename))
 
-    conf_text, state = build_theme_conf(user_home, wall_filename, avatar_filename)
+    conf_text, state = build_theme_conf(user_home, wall_filename, avatar_filename, depth_filename)
     with open(os.path.join(dest_dir, "theme.conf"), "w", encoding="utf-8") as f:
         f.write(conf_text)
 
