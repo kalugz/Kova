@@ -13,10 +13,26 @@ Scope {
     property string passText: ""
     property string pendingPassword: ""
     property bool authenticating: false
+    property bool unlocking: false
     property string errorText: ""
     property int shakeTick: 0
 
     readonly property string userName: Quickshell.env("USER") || "user"
+    readonly property string avatarPath: {
+        const home = Quickshell.env("HOME") || "";
+        return home ? ("file://" + home + "/.face") : "";
+    }
+
+    function formatLockDate(d) {
+        if (!d) return "";
+        const fmt = ShellState.lockDateFormat || "full";
+        if (fmt === "iso") return Qt.formatDateTime(d, "yyyy-MM-dd");
+        if (fmt === "numeric") return Qt.formatDateTime(d, "dd/MM/yyyy");
+        const wd = I18n.weekdays[(d.getDay() + 6) % 7] || "";
+        const mn = I18n.months[d.getMonth()] || "";
+        if (fmt === "short") return d.getDate() + " " + mn + " " + d.getFullYear();
+        return wd + ", " + d.getDate() + " " + mn;
+    }
 
     function submitPassword() {
         if (authenticating || passText.length === 0) return;
@@ -36,12 +52,21 @@ Scope {
         function onLockScreenOpenChanged() {
             if (!ShellState.lockScreenOpen) {
                 if (pam.active) pam.abort();
+                unlockFinishTimer.stop();
                 lockRoot.passText = "";
                 lockRoot.pendingPassword = "";
                 lockRoot.authenticating = false;
+                lockRoot.unlocking = false;
                 lockRoot.errorText = "";
             }
         }
+    }
+
+    Timer {
+        id: unlockFinishTimer
+        interval: Math.max(10, ShellState.animMs(190))
+        repeat: false
+        onTriggered: ShellState.unlockScreen()
     }
 
     PamContext {
@@ -62,7 +87,8 @@ Scope {
             if (result === PamResult.Success) {
                 lockRoot.passText = "";
                 lockRoot.errorText = "";
-                ShellState.unlockScreen();
+                lockRoot.unlocking = true;
+                unlockFinishTimer.restart();
             } else {
                 lockRoot.passText = "";
                 lockRoot.errorText = I18n.t("lockWrongPass");
@@ -91,36 +117,65 @@ Scope {
             id: lockSurface
             color: Theme.surface
 
-            // Full-screen blurred wallpaper background (per-monitor aware, bounded sourceSize for low RAM)
-            Image {
-                id: bgWall
+            property bool entered: false
+            readonly property bool shown: entered && !lockRoot.unlocking
+            readonly property string screenWallPath: {
+                const sName = (lockSurface.screen && lockSurface.screen.name) ? String(lockSurface.screen.name) : "";
+                return ShellState.wallpaperForScreen(sName) || ShellState.currentWallpaper || "";
+            }
+            readonly property url screenWallUrl: screenWallPath ? ("file://" + encodeURI(screenWallPath)) : ""
+            readonly property bool useBlur: ShellState.lockBlurStrength > 0.02
+
+            Component.onCompleted: Qt.callLater(() => {
+                lockSurface.entered = true;
+                passField.forceActiveFocus();
+            })
+
+            // Full-screen wallpaper background (per-monitor aware, bounded sourceSize for low RAM)
+            Item {
+                id: bgStage
                 anchors.fill: parent
-                readonly property string monWall: ShellState.wallpaperForScreen(lockSurface.screen ? lockSurface.screen.name : "")
-                source: monWall ? ("file://" + monWall) : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: false
-                sourceSize.width: 1280
-                sourceSize.height: 720
-                visible: false
+                opacity: (bgWall.status === Image.Ready && lockSurface.shown) ? 1.0 : 0.0
+                scale: lockSurface.shown ? 1.0 : (lockRoot.unlocking ? 1.03 : 1.055)
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 380); easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 480); easing.type: Easing.OutExpo } }
+
+                Image {
+                    id: bgWall
+                    anchors.fill: parent
+                    source: lockSurface.screenWallUrl
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: 1280
+                    sourceSize.height: 720
+                    visible: !lockSurface.useBlur
+                    layer.enabled: lockSurface.useBlur
+                    layer.smooth: true
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: bgWall
+                    visible: lockSurface.useBlur && bgWall.status === Image.Ready
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blur: lockSurface.shown ? Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength)) : 0.0
+                    blurMax: 48
+                    Behavior on blur { NumberAnimation { duration: ShellState.animMs(440); easing.type: Easing.OutCubic } }
+                }
             }
 
-            MultiEffect {
-                anchors.fill: parent
-                source: bgWall
-                blurEnabled: ShellState.lockBlurStrength > 0.02
-                blur: Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength))
-                blurMax: 48
-                visible: bgWall.status === Image.Ready
-            }
-
-            // Soft tinted scrim for guaranteed legibility (customizable dim intensity)
+            // Soft tinted scrim for guaranteed legibility (fixed explicit id so alpha is never NaN!)
             Rectangle {
+                id: dimScrim
                 anchors.fill: parent
                 readonly property real baseDim: Math.max(0.10, Math.min(0.78, ShellState.lockDimAmount))
+                opacity: lockSurface.shown ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 320); easing.type: Easing.OutCubic } }
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.max(0.08, parent.baseDim - 0.10)) }
-                    GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.min(0.86, parent.baseDim + 0.14)) }
+                    GradientStop { position: 0.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.max(0.08, dimScrim.baseDim - 0.10)) }
+                    GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.min(0.84, dimScrim.baseDim + 0.14)) }
                 }
             }
 
@@ -130,13 +185,30 @@ Scope {
                 onClicked: passField.forceActiveFocus()
             }
 
-            // Main centered Kova M3 lock column
+            // Main Kova M3 lock column (positionable: top | center | bottom, smooth M3 entrance)
             ColumnLayout {
-                anchors.centerIn: parent
+                id: mainLockCol
+                readonly property int clockPx: Math.max(64, Math.min(144, ShellState.lockClockSize || 96))
+                readonly property string posMode: ShellState.lockClockPosition || "center"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: posMode === "top"
+                    ? Math.max(48, Math.round(parent.height * 0.11))
+                    : (posMode === "bottom"
+                        ? Math.max(48, Math.round(parent.height - height - Math.max(76, parent.height * 0.11)))
+                        : Math.max(32, Math.round((parent.height - height) / 2)))
                 width: 420
                 spacing: 18
 
-                // Date + Weather pill
+                opacity: lockSurface.shown ? 1.0 : 0.0
+                scale: lockSurface.shown ? 1.0 : (lockRoot.unlocking ? 0.96 : 0.93)
+                transform: Translate {
+                    y: lockSurface.shown ? 0 : (lockRoot.unlocking ? -14 : 24)
+                    Behavior on y { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 420); easing.type: Easing.OutExpo } }
+                }
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 170 : 320); easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: ShellState.animMs(lockRoot.unlocking ? 180 : 420); easing.type: Easing.OutExpo } }
+
+                // Date + Weather + Battery pill
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     implicitWidth: topMetaRow.implicitWidth + 28
@@ -150,19 +222,14 @@ Scope {
                         spacing: 10
 
                         Text {
-                            text: {
-                                const d = lockClock.date;
-                                const wd = I18n.weekdays[(d.getDay() + 6) % 7] || "";
-                                const mn = I18n.months[d.getMonth()] || "";
-                                return wd + ", " + d.getDate() + " " + mn;
-                            }
+                            text: lockRoot.formatLockDate(lockClock.date)
                             font.family: Theme.fontUi
                             font.pixelSize: 13
                             font.weight: Font.Medium
                             color: Theme.fgSurface
                         }
 
-                        Rectangle { visible: ShellState.lockShowWeather; width: 4; height: 4; radius: 2; color: Theme.primary }
+                        Rectangle { visible: ShellState.lockShowWeather; implicitWidth: 4; implicitHeight: 4; radius: 2; color: Theme.primary }
 
                         RowLayout {
                             visible: ShellState.lockShowWeather
@@ -181,37 +248,60 @@ Scope {
                                 color: Theme.tertiary
                             }
                         }
+
+                        Rectangle {
+                            visible: ShellState.lockShowBattery && PowerService.hasBattery
+                            implicitWidth: 4; implicitHeight: 4; radius: 2; color: Theme.primary
+                        }
+
+                        RowLayout {
+                            visible: ShellState.lockShowBattery && PowerService.hasBattery
+                            spacing: 4
+                            Text {
+                                text: PowerService.batteryIcon
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 14
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Theme.primary
+                            }
+                            Text {
+                                text: PowerService.batteryPercent + "%"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Theme.fgSurface
+                            }
+                        }
                     }
                 }
 
-                // Huge Hero Clock (Horizontal OR Android 15 Stacked Giant)
+                // Huge Hero Clock (Horizontal OR Minimal Mono OR Android 15 Stacked Giant)
                 RowLayout {
-                    visible: ShellState.lockClockStyle !== "stacked"
+                    visible: ShellState.lockClockStyle === "horizontal" || ShellState.lockClockStyle === "minimal"
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 4
+                    spacing: ShellState.lockClockStyle === "minimal" ? 2 : 4
 
                     Text {
                         text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
-                        font.family: Theme.fontUi
-                        font.pixelSize: 96
-                        font.weight: Font.Bold
+                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(mainLockCol.clockPx * 0.78) : mainLockCol.clockPx
+                        font.weight: ShellState.lockClockStyle === "minimal" ? Font.Medium : Font.Bold
                         color: Theme.fgSurface
                     }
 
                     Text {
                         text: ":"
-                        font.family: Theme.fontUi
-                        font.pixelSize: 84
+                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.pixelSize: Math.round((ShellState.lockClockStyle === "minimal" ? mainLockCol.clockPx * 0.72 : mainLockCol.clockPx) * 0.88)
                         font.weight: Font.Bold
                         color: Theme.primary
-                        Layout.bottomMargin: 8
+                        Layout.bottomMargin: ShellState.lockClockStyle === "minimal" ? 4 : 8
                     }
 
                     Text {
                         text: Qt.formatDateTime(lockClock.date, "mm")
-                        font.family: Theme.fontUi
-                        font.pixelSize: 96
-                        font.weight: Font.Light
+                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(mainLockCol.clockPx * 0.78) : mainLockCol.clockPx
+                        font.weight: ShellState.lockClockStyle === "minimal" ? Font.Light : Font.Light
                         color: Theme.fgSurface
                     }
                 }
@@ -219,13 +309,13 @@ Scope {
                 ColumnLayout {
                     visible: ShellState.lockClockStyle === "stacked"
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: -20
+                    spacing: -Math.round(mainLockCol.clockPx * 0.21)
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
                         font.family: Theme.fontUi
-                        font.pixelSize: 108
+                        font.pixelSize: Math.round(mainLockCol.clockPx * 1.12)
                         font.weight: Font.Black
                         color: Theme.fgSurface
                     }
@@ -234,7 +324,7 @@ Scope {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(lockClock.date, "mm")
                         font.family: Theme.fontUi
-                        font.pixelSize: 108
+                        font.pixelSize: Math.round(mainLockCol.clockPx * 1.12)
                         font.weight: Font.Black
                         color: Theme.primary
                     }
@@ -375,16 +465,36 @@ Scope {
                         anchors.margins: 16
                         spacing: 12
 
-                        // User & Distro badge
+                        // User Avatar & Distro badge (toggleable; loads ~/.face if present, else Material You badge)
                         RowLayout {
+                            visible: ShellState.lockShowAvatar
                             Layout.alignment: Qt.AlignHCenter
-                            spacing: 10
+                            spacing: 12
 
-                            Text {
-                                text: ShellState.distroIcon
-                                font.family: Theme.fontIcon
-                                font.pixelSize: 24
-                                color: Theme.primary
+                            Rectangle {
+                                implicitWidth: 44
+                                implicitHeight: 44
+                                radius: 22
+                                color: Theme.primaryContainer
+                                clip: true
+
+                                RoundedImage {
+                                    id: lockAvatarImg
+                                    anchors.fill: parent
+                                    radius: 22
+                                    sourceWidth: 120
+                                    sourceHeight: 120
+                                    source: lockRoot.avatarPath
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: ShellState.distroIcon
+                                    font.family: Theme.fontIcon
+                                    font.pixelSize: 22
+                                    color: Theme.fgPrimaryContainer
+                                    visible: lockAvatarImg.status !== Image.Ready
+                                }
                             }
 
                             ColumnLayout {
@@ -494,29 +604,41 @@ Scope {
                 }
             }
 
-            // Bottom-right quick power buttons
+            // Bottom-right quick power buttons (with smooth entrance & tactile hover/press physics)
             RowLayout {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 24
                 spacing: 8
+                opacity: lockSurface.shown ? 1.0 : 0.0
+                transform: Translate {
+                    y: lockSurface.shown ? 0 : 14
+                    Behavior on y { NumberAnimation { duration: ShellState.animMs(360); easing.type: Easing.OutExpo } }
+                }
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(280); easing.type: Easing.OutCubic } }
 
                 GlassPill {
                     implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    scale: pSuspM.pressed ? 0.90 : (pSuspM.containsMouse ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰒲"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.fgSurface }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl suspend || loginctl suspend"]) }
+                    MouseArea { id: pSuspM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl suspend || loginctl suspend"]) }
                 }
 
                 GlassPill {
                     implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    scale: pRebM.pressed ? 0.90 : (pRebM.containsMouse ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰜉"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.fgSurface }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl reboot || loginctl reboot"]) }
+                    MouseArea { id: pRebM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl reboot || loginctl reboot"]) }
                 }
 
                 GlassPill {
                     implicitWidth: 38; implicitHeight: 38; cornerRadius: 19; interactive: true
+                    scale: pOffM.pressed ? 0.90 : (pOffM.containsMouse ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰐥"; font.family: Theme.fontIcon; font.pixelSize: 17; color: Theme.errorColor }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl poweroff || loginctl poweroff"]) }
+                    MouseArea { id: pOffM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["sh", "-c", "[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl poweroff || loginctl poweroff"]) }
                 }
             }
         }

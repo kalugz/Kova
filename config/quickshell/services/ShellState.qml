@@ -365,8 +365,13 @@ QtObject {
     property alias notifSound: stateAdapter.notifSound
     property alias notifMutedAppsCsv: stateAdapter.notifMutedAppsCsv
     property alias lockClockStyle: stateAdapter.lockClockStyle
+    property alias lockClockSize: stateAdapter.lockClockSize
+    property alias lockClockPosition: stateAdapter.lockClockPosition
+    property alias lockDateFormat: stateAdapter.lockDateFormat
     property alias lockShowMedia: stateAdapter.lockShowMedia
     property alias lockShowWeather: stateAdapter.lockShowWeather
+    property alias lockShowBattery: stateAdapter.lockShowBattery
+    property alias lockShowAvatar: stateAdapter.lockShowAvatar
     property alias lockGreeting: stateAdapter.lockGreeting
     property alias lockBlurStrength: stateAdapter.lockBlurStrength
     property alias lockDimAmount: stateAdapter.lockDimAmount
@@ -2647,8 +2652,13 @@ QtObject {
             property bool notifSound: false
             property string notifMutedAppsCsv: ""
             property string lockClockStyle: "horizontal"
+            property int lockClockSize: 96
+            property string lockClockPosition: "center"
+            property string lockDateFormat: "full"
             property bool lockShowMedia: true
             property bool lockShowWeather: true
+            property bool lockShowBattery: true
+            property bool lockShowAvatar: true
             property string lockGreeting: ""
             property real lockBlurStrength: 0.72
             property real lockDimAmount: 0.42

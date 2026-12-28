@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -160,7 +161,7 @@ PanelWindow {
         { idx: 11, grp: "work",   icon: "󰖲", label: I18n.t("setTabWindows"), kw: "windows borders thickness angle shadows tiling dwindle master focus follows mouse touchpad sensitivity window rules opacity float workspace" },
         { idx: 12, grp: "work",   icon: "󰂚", label: I18n.t("setTabNotifications"), kw: "notifications toast alerts position timeout compact privacy sound mute app dnd" },
         { idx: 13, grp: "work",   icon: "󰌌", label: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys super bind exec dispatch hyprland custom editor" },
-        { idx: 14, grp: "appear", icon: "󰌾", label: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal media weather blur dim greeting" },
+        { idx: 14, grp: "appear", icon: "󰌾", label: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position top center bottom date format battery avatar media weather blur dim greeting" },
         { idx: 15, grp: "appear", icon: "󰆍", label: I18n.t("setTabFastfetch"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs image matugen preview" }
     ]
 
@@ -169,7 +170,7 @@ PanelWindow {
         { tab: 11, sub: -1, icon: "󰖲", label: I18n.t("winCardStyle") + " & " + I18n.t("winCardRules"), subLbl: I18n.t("setTabWindows"), kw: "windows borders shadow range dwindle master focus mouse touchpad window rule float opacity workspace" },
         { tab: 12, sub: -1, icon: "󰂚", label: I18n.t("notifCardPos") + " & " + I18n.t("notifCardMuted"), subLbl: I18n.t("setTabNotifications"), kw: "notifications toast position top bottom center timeout compact privacy sound mute app" },
         { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("kbCardAdd"), subLbl: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys custom bind editor super shift ctrl alt" },
-        { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal media weather blur dim greeting" },
+        { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position date format battery avatar media weather blur dim greeting" },
         { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch"), subLbl: I18n.t("setGrpAppear"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs custom image matugen preview" },
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
@@ -226,7 +227,7 @@ PanelWindow {
             case 11: return ShellState.windowLayout.toUpperCase() + "  ·  " + ShellState.userWindowRules.length + " rules";
             case 12: return ShellState.notifPosition.toUpperCase() + "  ·  " + ShellState.notifTimeoutSec + "s";
             case 13: return ShellState.userKeybinds.length + " custom";
-            case 14: return ShellState.lockClockStyle.toUpperCase();
+            case 14: return ShellState.lockClockStyle.toUpperCase() + "  ·  " + ShellState.lockClockSize + "px";
             case 15: return ShellState.fastfetchPreset.toUpperCase() + (ShellState.fastfetchUseMatugen ? "  ·  MATUGEN" : "");
             default: return "";
         }
@@ -5685,6 +5686,120 @@ PanelWindow {
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.lockScreen() }
                                     }
 
+                                    // Lightweight live Lockscreen composition preview
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 176
+                                        radius: Theme.rMd
+                                        color: Theme.tonalMid
+                                        clip: true
+
+                                        Image {
+                                            id: lockPrevBgImg
+                                            anchors.fill: parent
+                                            source: ShellState.currentWallpaper ? ("file://" + encodeURI(ShellState.currentWallpaper)) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            cache: false
+                                            sourceSize.width: 540
+                                            sourceSize.height: 240
+                                            visible: ShellState.lockBlurStrength <= 0.02
+                                            layer.enabled: ShellState.lockBlurStrength > 0.02
+                                            layer.smooth: true
+                                        }
+
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            source: lockPrevBgImg
+                                            visible: ShellState.lockBlurStrength > 0.02 && lockPrevBgImg.status === Image.Ready
+                                            autoPaddingEnabled: false
+                                            blurEnabled: true
+                                            blur: Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength))
+                                            blurMax: 24
+                                        }
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: Theme.rMd
+                                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.max(0.18, Math.min(0.84, ShellState.lockDimAmount + 0.08)))
+                                        }
+
+                                        ColumnLayout {
+                                            readonly property real sc: Math.max(0.65, Math.min(1.45, (ShellState.lockClockSize || 96) / 96.0))
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            y: ShellState.lockClockPosition === "top"
+                                                ? 10
+                                                : (ShellState.lockClockPosition === "bottom"
+                                                    ? Math.max(10, parent.height - height - 10)
+                                                    : Math.max(10, Math.round((parent.height - height) / 2)))
+                                            spacing: 5
+
+                                            // Date + Weather + Battery mini pill
+                                            Rectangle {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                implicitWidth: lpMeta.implicitWidth + 16
+                                                implicitHeight: 20
+                                                radius: 10
+                                                color: Theme.panelBg
+                                                RowLayout {
+                                                    id: lpMeta
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    Text {
+                                                        text: {
+                                                            const f = ShellState.lockDateFormat || "full";
+                                                            if (f === "iso") return "2026-12-28";
+                                                            if (f === "numeric") return "28/12/2026";
+                                                            if (f === "short") return "28 Dec 2026";
+                                                            return "Mon, 28 Dec";
+                                                        }
+                                                        font.family: Theme.fontUi; font.pixelSize: 9; color: Theme.fgSurface
+                                                    }
+                                                    Text { visible: ShellState.lockShowWeather; text: "· " + WeatherService.tempC + "°C"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.tertiary }
+                                                    Text { visible: ShellState.lockShowBattery; text: "· 󰁹 " + PowerService.batteryPercent + "%"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.primary; opacity: PowerService.hasBattery ? 1.0 : 0.55 }
+                                                }
+                                            }
+
+                                            // Mini Clock Preview
+                                            Text {
+                                                visible: ShellState.lockClockStyle !== "stacked"
+                                                Layout.alignment: Qt.AlignHCenter
+                                                text: "12:48"
+                                                font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                                                font.pixelSize: Math.round((ShellState.lockClockStyle === "minimal" ? 26 : 34) * parent.sc)
+                                                font.weight: ShellState.lockClockStyle === "minimal" ? Font.Medium : Font.Bold
+                                                color: Theme.fgSurface
+                                            }
+                                            ColumnLayout {
+                                                visible: ShellState.lockClockStyle === "stacked"
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: -8
+                                                Text { Layout.alignment: Qt.AlignHCenter; text: "12"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.fgSurface }
+                                                Text { Layout.alignment: Qt.AlignHCenter; text: "48"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.primary }
+                                            }
+
+                                            // Mini Media + Avatar + Password indicator
+                                            RowLayout {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: 6
+                                                Rectangle {
+                                                    visible: ShellState.lockShowAvatar
+                                                    implicitWidth: 20; implicitHeight: 20; radius: 10; color: Theme.primaryContainer
+                                                    Text { anchors.centerIn: parent; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.fgPrimaryContainer }
+                                                }
+                                                Rectangle {
+                                                    implicitWidth: 96; implicitHeight: 20; radius: 10; color: Theme.panelBg
+                                                    Text { anchors.centerIn: parent; text: "●●●●●●●●"; font.family: Theme.fontUi; font.pixelSize: 8; color: Theme.fgSurfaceVariant }
+                                                }
+                                                Rectangle {
+                                                    visible: ShellState.lockShowMedia
+                                                    implicitWidth: 20; implicitHeight: 20; radius: 10; color: Theme.panelBg
+                                                    Text { anchors.centerIn: parent; text: "󰝚"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.primary }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 5
@@ -5693,10 +5808,53 @@ PanelWindow {
                                             compact: true
                                             model: [
                                                 { id: "horizontal", icon: "󰥔", label: I18n.t("lockClockHoriz") },
-                                                { id: "stacked",    icon: "󰘖", label: I18n.t("lockClockStack") }
+                                                { id: "stacked",    icon: "󰘖", label: I18n.t("lockClockStack") },
+                                                { id: "minimal",    icon: "󰆍", label: I18n.t("lockClockMin") }
                                             ]
                                             currentValue: ShellState.lockClockStyle
                                             onSelected: id => ShellState.setSetting("lockClockStyle", id)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 5
+                                        Text { text: I18n.t("lockClockPosLbl"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        SegmentedControl {
+                                            compact: true
+                                            model: [
+                                                { id: "top",    icon: "󰁝", label: I18n.t("lockPosTop") },
+                                                { id: "center", icon: "󰘖", label: I18n.t("lockPosCenter") },
+                                                { id: "bottom", icon: "󰁅", label: I18n.t("lockPosBottom") }
+                                            ]
+                                            currentValue: ShellState.lockClockPosition
+                                            onSelected: id => ShellState.setSetting("lockClockPosition", id)
+                                        }
+                                    }
+
+                                    SettingSlider {
+                                        Layout.fillWidth: true
+                                        icon: "󰥔"
+                                        label: I18n.t("lockClockSizeLbl")
+                                        from: 64; to: 144; step: 4; suffix: " px"
+                                        value: ShellState.lockClockSize
+                                        onChangedValue: v => ShellState.setSetting("lockClockSize", Math.round(v))
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 5
+                                        Text { text: I18n.t("lockDateFmtLbl"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        SegmentedControl {
+                                            compact: true
+                                            model: [
+                                                { id: "full",    label: I18n.t("lockDateFull") },
+                                                { id: "short",   label: I18n.t("lockDateShort") },
+                                                { id: "iso",     label: "YYYY-MM-DD" },
+                                                { id: "numeric", label: "DD/MM/YYYY" }
+                                            ]
+                                            currentValue: ShellState.lockDateFormat
+                                            onSelected: id => ShellState.setSetting("lockDateFormat", id)
                                         }
                                     }
 
@@ -5718,19 +5876,46 @@ PanelWindow {
                                         onChangedValue: v => ShellState.setSetting("lockDimAmount", v)
                                     }
 
-                                    VitrumToggle {
-                                        icon: "󰝚"
-                                        title: I18n.t("lockShowMediaLbl")
-                                        checked: ShellState.lockShowMedia
-                                        onToggled: ShellState.setSetting("lockShowMedia", !ShellState.lockShowMedia)
-                                    }
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: 4
+                                        columnSpacing: 8
 
-                                    VitrumToggle {
-                                        icon: "󰖐"
-                                        accentColor: Theme.tertiary
-                                        title: I18n.t("lockShowWeatherLbl")
-                                        checked: ShellState.lockShowWeather
-                                        onToggled: ShellState.setSetting("lockShowWeather", !ShellState.lockShowWeather)
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰝚"
+                                            title: I18n.t("lockShowMediaLbl")
+                                            checked: ShellState.lockShowMedia
+                                            onToggled: ShellState.setSetting("lockShowMedia", !ShellState.lockShowMedia)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰖐"
+                                            accentColor: Theme.tertiary
+                                            title: I18n.t("lockShowWeatherLbl")
+                                            checked: ShellState.lockShowWeather
+                                            onToggled: ShellState.setSetting("lockShowWeather", !ShellState.lockShowWeather)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰁹"
+                                            accentColor: Theme.primary
+                                            title: I18n.t("lockShowBatteryLbl")
+                                            checked: ShellState.lockShowBattery
+                                            onToggled: ShellState.setSetting("lockShowBattery", !ShellState.lockShowBattery)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰀄"
+                                            accentColor: Theme.secondary
+                                            title: I18n.t("lockShowAvatarLbl")
+                                            checked: ShellState.lockShowAvatar
+                                            onToggled: ShellState.setSetting("lockShowAvatar", !ShellState.lockShowAvatar)
+                                        }
                                     }
 
                                     ColumnLayout {
@@ -5939,8 +6124,8 @@ PanelWindow {
                                                         sourceWidth: 120
                                                         sourceHeight: 120
                                                         source: {
-                                                            const p = win.fastfetchImageResolved || ShellState.fastfetchCustomImage || ShellState.wallpaper;
-                                                            return p ? ("file://" + p) : "";
+                                                            const p = win.fastfetchImageResolved || ShellState.fastfetchCustomImage || ShellState.currentWallpaper;
+                                                            return p ? ("file://" + encodeURI(p)) : "";
                                                         }
                                                     }
 
@@ -6011,7 +6196,7 @@ PanelWindow {
                                                             MouseArea {
                                                                 anchors.fill: parent
                                                                 cursorShape: Qt.PointingHandCursor
-                                                                onClicked: win.applyFastfetchChoice("image", ShellState.fastfetchUseMatugen, ShellState.wallpaper || "")
+                                                                onClicked: win.applyFastfetchChoice("image", ShellState.fastfetchUseMatugen, ShellState.currentWallpaper || "")
                                                             }
                                                         }
 
