@@ -25,9 +25,11 @@ PanelWindow {
     property string searchQuery: ""
     property bool searchExpanded: false
     property string profileNameDraft: ""
+    property string studioBackupPathDraft: "~/kova-profile.json"
     property string ruleClassDraft: ""
     property bool ruleFloatDraft: true
     property bool ruleCenterDraft: true
+    property bool ruleNoBlurDraft: false
     property real ruleOpacityDraft: 0.0
     property int ruleWsDraft: 0
     property bool kbModSuper: true
@@ -4691,6 +4693,82 @@ PanelWindow {
                                     }
                                 }
 
+                                // Full Kova Studio Backup (.json file export/import with safe missing-file fallback)
+                                SettingsCard {
+                                    title: I18n.t("profBackupCardTitle")
+                                    subtitle: I18n.t("profBackupCardSub")
+                                    icon: "󰈇"
+                                    accentColor: Theme.secondary
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: Theme.tonalMid
+                                            border.width: profPathIn.activeFocus ? 1.5 : 0
+                                            border.color: Theme.primary
+
+                                            TextInput {
+                                                id: profPathIn
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                                clip: true
+                                                text: win.studioBackupPathDraft
+                                                onTextChanged: win.studioBackupPathDraft = text
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: expJsonRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: Theme.primary
+                                            RowLayout {
+                                                id: expJsonRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰈇"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.contrastInk(Theme.primary) }
+                                                Text { text: I18n.t("profExportFile"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.exportStudioProfileFile(win.studioBackupPathDraft)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: impJsonRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: impJsonM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            RowLayout {
+                                                id: impJsonRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰋺"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.tertiary }
+                                                Text { text: I18n.t("profImportFile"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                                            }
+                                            MouseArea {
+                                                id: impJsonM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.importStudioProfileFile(win.studioBackupPathDraft)
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // YOUR PROFILES Micro-Header
                                 Text {
                                     text: I18n.t("profYourHeader")
@@ -5096,16 +5174,48 @@ PanelWindow {
                                         }
 
                                         Rectangle {
+                                            implicitWidth: rNbTxt.implicitWidth + 20; implicitHeight: 36; radius: Theme.rPill
+                                            color: win.ruleNoBlurDraft ? Theme.tertiary : Theme.tonalMid
+                                            Text { id: rNbTxt; anchors.centerIn: parent; text: I18n.t("winRuleNoBlur"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: win.ruleNoBlurDraft ? Font.Bold : Font.Medium; color: win.ruleNoBlurDraft ? Theme.contrastInk(Theme.tertiary) : Theme.fgSurface }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.ruleNoBlurDraft = !win.ruleNoBlurDraft }
+                                        }
+
+                                        Rectangle {
                                             implicitWidth: addWrTxt.implicitWidth + 26; implicitHeight: 36; radius: Theme.rPill
                                             color: Theme.primary
                                             Text { id: addWrTxt; anchors.centerIn: parent; text: "+ " + I18n.t("winRuleAdd"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    if (ShellState.addWindowRule(win.ruleClassDraft, win.ruleFloatDraft, win.ruleCenterDraft, win.ruleOpacityDraft, win.ruleWsDraft)) {
-                                                        win.ruleClassDraft = ""; ruleClsIn.text = ""; win.ruleOpacityDraft = 0.0; win.ruleWsDraft = 0;
+                                                    if (ShellState.addWindowRule(win.ruleClassDraft, win.ruleFloatDraft, win.ruleCenterDraft, win.ruleOpacityDraft, win.ruleWsDraft, win.ruleNoBlurDraft)) {
+                                                        win.ruleClassDraft = ""; ruleClsIn.text = ""; win.ruleOpacityDraft = 0.0; win.ruleWsDraft = 0; win.ruleNoBlurDraft = false;
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    // Quick per-app active window toggle hint (SUPER + F3)
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 34
+                                        radius: Theme.rSm
+                                        color: Theme.tonalLow
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            spacing: 8
+                                            Text { text: "󰆢"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.tertiary }
+                                            Text {
+                                                text: I18n.t("winQuickOpaqueHint")
+                                                font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant
+                                                Layout.fillWidth: true; elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                implicitWidth: f3KeyTxt.implicitWidth + 12; implicitHeight: 20; radius: Theme.rXs
+                                                color: Theme.primaryContainer
+                                                Text { id: f3KeyTxt; anchors.centerIn: parent; text: "SUPER + F3"; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.fgPrimaryContainer }
                                             }
                                         }
                                     }
@@ -5186,6 +5296,7 @@ PanelWindow {
                                                         const tags = [];
                                                         if (wrItem.modelData.floating) tags.push("FLOAT");
                                                         if (wrItem.modelData.center) tags.push("CENTER");
+                                                        if (wrItem.modelData.noBlur) tags.push("NO BLUR");
                                                         if (wrItem.modelData.opacity > 0) tags.push(Math.round(wrItem.modelData.opacity * 100) + "%");
                                                         if (wrItem.modelData.workspace > 0) tags.push("WS " + wrItem.modelData.workspace);
                                                         return tags.join(" · ");
@@ -5644,6 +5755,7 @@ PanelWindow {
                                             { k: "SUPER + Tab",     d: I18n.t("kbOverview") },
                                             { k: "SUPER + F1",      d: I18n.t("kbGame") },
                                             { k: "SUPER + F2",      d: I18n.t("kbGlass") },
+                                            { k: "SUPER + F3",      d: I18n.t("kbAppOpaque") },
                                             { k: "SUPER + /",       d: I18n.t("kbSheet") }
                                         ]
                                         RowLayout {

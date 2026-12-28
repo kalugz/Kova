@@ -64,6 +64,9 @@ hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
 -- Toggle Frosted Blur (Kawase) <-> Solid Matte synced with Kova
 hl.bind(mainMod .. " + F2", hl.dsp.exec_cmd("qs ipc call shell toggleLiquidGlass"))
 
+-- Quick per-app 100% Opaque + No-Blur toggle for the active window (saved to user_rules.lua)
+hl.bind(mainMod .. " + F3", hl.dsp.exec_cmd("qs ipc call shell toggleActiveWindowSurface"))
+
 -- Focus navigation
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))

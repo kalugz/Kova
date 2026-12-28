@@ -103,10 +103,12 @@ def sync_rules():
             body.append("    center = true,")
         if it.get("pin"):
             body.append("    pin = true,")
+        if it.get("noBlur"):
+            body.append("    no_blur = true,")
         try:
             op = float(it.get("opacity", 0))
             if 0.2 <= op <= 1.0:
-                inact = max(0.2, round(op - 0.06, 2))
+                inact = 1.0 if op >= 0.995 else max(0.2, round(op - 0.06, 2))
                 body.append(f'    opacity = "{op:.2f} override {inact:.2f} override",')
         except Exception:
             pass
@@ -391,6 +393,81 @@ def sync_animations():
     os.replace(tmp, ANIMS_LUA)
 
 
+def toggle_active_surface():
+    if not shutil.which("hyprctl"):
+        print(json.dumps({"ok": False, "error": "no_hyprctl"}))
+        return
+    try:
+        raw = subprocess.check_output(["hyprctl", "activewindow", "-j"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+        win = json.loads(raw)
+    except Exception:
+        print(json.dumps({"ok": False, "error": "no_window"}))
+        return
+
+    cls = str(win.get("class") or win.get("initialClass") or "").strip()
+    if not cls:
+        print(json.dumps({"ok": False, "error": "no_window"}))
+        return
+
+    items = load_items(RULES_JSON)
+    match_idx = -1
+    for i, it in enumerate(items):
+        if isinstance(it, dict) and str(it.get("matchClass", "")).strip().lower() == cls.lower():
+            match_idx = i
+            break
+
+    now_solid = True
+    if match_idx >= 0:
+        cur = dict(items[match_idx])
+        already_solid = bool(cur.get("enabled", True)) and bool(cur.get("noBlur", False)) and float(cur.get("opacity", 0) or 0) >= 0.99
+        if already_solid:
+            now_solid = False
+            # If this rule only controlled solid opacity/noBlur, disable it cleanly; else clear opacity/noBlur
+            if not cur.get("floating") and not cur.get("center") and not cur.get("pin") and not cur.get("workspace"):
+                cur["enabled"] = False
+            else:
+                cur["noBlur"] = False
+                cur["opacity"] = 0.0
+        else:
+            now_solid = True
+            cur["enabled"] = True
+            cur["noBlur"] = True
+            cur["opacity"] = 1.0
+        items[match_idx] = cur
+    else:
+        items.insert(0, {
+            "id": f"wr_app_{cls.lower()}",
+            "matchClass": cls,
+            "floating": False,
+            "center": False,
+            "pin": False,
+            "noBlur": True,
+            "opacity": 1.0,
+            "workspace": 0,
+            "enabled": True,
+        })
+
+    os.makedirs(QS_DIR, exist_ok=True)
+    if os.path.isfile(RULES_JSON):
+        try:
+            shutil.copy2(RULES_JSON, RULES_JSON + ".bak")
+        except OSError:
+            pass
+    tmp = RULES_JSON + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"itemsJson": json.dumps(items, ensure_ascii=False)}, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, RULES_JSON)
+
+    sync_rules()
+    try:
+        subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+    except Exception:
+        pass
+
+    print(json.dumps({"ok": True, "class": cls, "solid": now_solid}, ensure_ascii=False))
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
     if mode == "list-cursors":
@@ -401,6 +478,9 @@ def main():
         theme = pos[0] if len(pos) >= 1 else None
         size = pos[1] if len(pos) >= 2 else None
         sync_cursor(theme, size, apply_live=("--no-apply" not in sys.argv))
+        return
+    if mode == "toggle-active-surface":
+        toggle_active_surface()
         return
     if mode in ("all", "binds"):
         sync_binds()

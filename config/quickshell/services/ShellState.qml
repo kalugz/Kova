@@ -2023,7 +2023,7 @@ QtObject {
     }
 
     // --- Kova Studio Window Rules Editor (synced to ~/.config/hypr/modules/user_rules.lua) ---
-    function addWindowRule(matchClass, floating, center, opacityVal, workspaceNum) {
+    function addWindowRule(matchClass, floating, center, opacityVal, workspaceNum, noBlurVal) {
         const cleanCls = String(matchClass || "").trim();
         if (!cleanCls) return false;
         const list = userWindowRules.slice();
@@ -2033,6 +2033,7 @@ QtObject {
             floating: !!floating,
             center: !!center,
             pin: false,
+            noBlur: !!noBlurVal,
             opacity: Number(opacityVal || 0),
             workspace: parseInt(workspaceNum || 0, 10) || 0,
             enabled: true
@@ -2041,6 +2042,97 @@ QtObject {
         userRulesFile.writeAdapter();
         syncUserHypr("rules");
         return true;
+    }
+
+    function toggleActiveWindowSurface() {
+        if (activeSurfaceProc.running) return;
+        activeSurfaceProc.running = true;
+    }
+
+    property Process activeSurfaceProc: Process {
+        id: activeSurfaceProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "toggle-active-surface"]
+        stdout: StdioCollector {
+            id: activeSurfCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(activeSurfCollector.text || "{}").trim());
+                    if (d.ok && d.class) {
+                        userRulesFile.reload();
+                        root.showStatusOsd(
+                            d.solid ? "󰆢" : "󰂵",
+                            d.class,
+                            d.solid ? "100% Opaque · No Blur" : "Default Frosted Restored",
+                            !!d.solid
+                        );
+                    } else {
+                        root.showStatusOsd("󰖲", "No Active Window", "Focus an app window first", false);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    function exportStudioProfileFile(filePath) {
+        if (studioExportProc.running) return;
+        const p = String(filePath || "~/kova-profile.json").trim() || "~/kova-profile.json";
+        studioExportProc.command = [Quickshell.env("HOME") + "/.local/bin/kova-ctl", "export-profile", p, "--json"];
+        studioExportProc.running = true;
+    }
+
+    function importStudioProfileFile(filePath) {
+        if (studioImportProc.running) return;
+        const p = String(filePath || "~/kova-profile.json").trim() || "~/kova-profile.json";
+        studioImportProc.command = [Quickshell.env("HOME") + "/.local/bin/kova-ctl", "import-profile", p, "--json"];
+        studioImportProc.running = true;
+    }
+
+    property Process studioExportProc: Process {
+        id: studioExportProc
+        stdout: StdioCollector {
+            id: studioExpCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(studioExpCollector.text || "{}").trim());
+                    if (d.ok) {
+                        root.showProfileStatus(I18n.t("profFileExported").replace("{path}", d.path || "kova-profile.json"));
+                    } else {
+                        root.showProfileStatus(I18n.t("profFileWriteErr"));
+                    }
+                } catch (e) {
+                    root.showProfileStatus(I18n.t("profFileWriteErr"));
+                }
+            }
+        }
+    }
+
+    property Process studioImportProc: Process {
+        id: studioImportProc
+        stdout: StdioCollector {
+            id: studioImpCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(studioImpCollector.text || "{}").trim());
+                    if (d.ok) {
+                        stateFile.reload();
+                        profilesFile.reload();
+                        userKeybindsFile.reload();
+                        userRulesFile.reload();
+                        Qt.callLater(() => root.applyHyprAppearance());
+                        root.showProfileStatus(I18n.t("profFileImported").replace("{count}", String(d.keys || 0)));
+                    } else if (d.error === "not_found") {
+                        root.showProfileStatus(I18n.t("profFileMissing").replace("{path}", d.path || ""));
+                    } else {
+                        root.showProfileStatus(I18n.t("profImportErr"));
+                    }
+                } catch (e) {
+                    root.showProfileStatus(I18n.t("profImportErr"));
+                }
+            }
+        }
     }
 
     function toggleWindowRule(id) {
