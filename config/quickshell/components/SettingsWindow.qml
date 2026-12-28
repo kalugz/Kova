@@ -2480,7 +2480,7 @@ PanelWindow {
                                             }
                                         }
 
-                                        VitrumToggle { compact: true; icon: "󰲸"; title: I18n.t("setShowBarLyrics"); checked: ShellState.showBarLyrics; onToggled: ShellState.setSetting("showBarLyrics", !ShellState.showBarLyrics) }
+                                        VitrumToggle { compact: true; icon: "󰲸"; title: I18n.t("setShowBarLyrics"); subtitle: I18n.t("setShowBarLyricsSub"); checked: ShellState.showBarLyrics; onToggled: ShellState.setSetting("showBarLyrics", !ShellState.showBarLyrics) }
                                         VitrumToggle { compact: true; icon: "󰥔"; title: I18n.t("setShowSec"); checked: ShellState.showClockSeconds; onToggled: ShellState.setSetting("showClockSeconds", !ShellState.showClockSeconds) }
                                         VitrumToggle { compact: true; icon: "󰔠"; title: I18n.t("setClock12h"); checked: ShellState.use12hClock; onToggled: ShellState.setSetting("use12hClock", !ShellState.use12hClock) }
                                     }
