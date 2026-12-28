@@ -127,6 +127,12 @@ PanelWindow {
             } else if (event.key === Qt.Key_M) {
                 ShellState.setSetting("ambientAllScreens", !ShellState.ambientAllScreens);
                 event.accepted = true;
+            } else if (event.key === Qt.Key_G) {
+                ShellState.setSetting("lyricsGlow", !ShellState.lyricsGlow);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_F) {
+                ShellState.cycleLyricsRefreshRate();
+                event.accepted = true;
             } else if (event.key === Qt.Key_D) {
                 ShellState.setSetting("ambientNightDim", !ShellState.ambientNightDim);
                 event.accepted = true;
@@ -327,6 +333,32 @@ PanelWindow {
                         }
                     }
                 }
+            }
+
+            // Active Lyrics Glow toggle (G)
+            Rectangle {
+                implicitWidth: 38; implicitHeight: 38; radius: 19
+                color: ShellState.lyricsGlow ? Theme.primaryContainer : (glowM.containsMouse ? Theme.tonalHigh : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.72))
+                Text { anchors.centerIn: parent; text: "󰔎"; font.family: Theme.fontIcon; font.pixelSize: 16; color: ShellState.lyricsGlow ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                MouseArea { id: glowM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { ambWin.wakeChrome(); ShellState.setSetting("lyricsGlow", !ShellState.lyricsGlow); } }
+            }
+
+            // Lyrics Refresh Rate pill (F: Auto / 15Hz / 30Hz / 60Hz)
+            Rectangle {
+                implicitWidth: fpsPillTxt.implicitWidth + 20; implicitHeight: 38; radius: 19
+                color: fpsM.containsMouse ? Theme.tonalHigh : Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, 0.72)
+                Text {
+                    id: fpsPillTxt
+                    anchors.centerIn: parent
+                    text: ShellState.lyricsRefreshRate === "auto"
+                        ? ("AUTO · " + MediaService.effectiveLyricsHz + "Hz")
+                        : (ShellState.lyricsRefreshRate + "Hz")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.primary
+                }
+                MouseArea { id: fpsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { ambWin.wakeChrome(); ShellState.cycleLyricsRefreshRate(); } }
             }
 
             // Multi-monitor toggle (M) — only shown when >1 screen is connected
@@ -671,7 +703,7 @@ PanelWindow {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    clip: true
+                    clip: false
 
                     // Synced Lyrics View (prev + active KaraokeLine + next 2 lines, clickable to seek!)
                     Column {
@@ -730,7 +762,7 @@ PanelWindow {
                             }
                         }
 
-                        // Active Karaoke Sweep Line
+                        // Active Karaoke Sweep Line (with optional Apple Music Sing single-pass bloom)
                         KaraokeLine {
                             width: lyricsCol.width
                             maxWidth: lyricsCol.width
@@ -740,6 +772,8 @@ PanelWindow {
                             progress: MediaService.currentLineProgress
                             activeColor: Theme.primary
                             dimColor: Theme.fgSurface
+                            glowEnabled: ShellState.lyricsGlow
+                            glowStrength: 0.92
                         }
 
                         // Next line +1
@@ -1089,6 +1123,8 @@ PanelWindow {
                         progress: MediaService.currentLineProgress
                         activeColor: Theme.primary
                         dimColor: Theme.fgSurface
+                        glowEnabled: ShellState.lyricsGlow
+                        glowStrength: 0.80
                     }
                 }
 

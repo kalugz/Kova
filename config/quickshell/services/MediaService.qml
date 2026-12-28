@@ -240,8 +240,18 @@ QtObject {
         }
     }
 
+    // Adaptive lyrics ticker: Auto uses 60 Hz inside Ambient StandBy / Media Hub and 20 Hz on the compact bar
+    // (0 Hz & 0% GPU whenever paused, silent, un-synced, or in Game Mode)
+    readonly property int effectiveLyricsHz: {
+        const pref = String(ShellState.lyricsRefreshRate || "auto");
+        if (pref === "15") return 15;
+        if (pref === "30") return 30;
+        if (pref === "60") return 60;
+        return (ShellState.ambientOpen || ShellState.mediaPopupOpen) ? 60 : 20;
+    }
+
     property Timer smoothTicker: Timer {
-        interval: 100
+        interval: Math.max(16, Math.round(1000 / Math.max(10, root.effectiveLyricsHz)))
         repeat: true
         running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen)
         onTriggered: {

@@ -689,6 +689,8 @@ QtObject {
     property alias checkKovaUpdates: stateAdapter.checkKovaUpdates
     property alias showBarStats: stateAdapter.showBarStats
     property alias showBarLyrics: stateAdapter.showBarLyrics
+    property alias lyricsGlow: stateAdapter.lyricsGlow
+    property alias lyricsRefreshRate: stateAdapter.lyricsRefreshRate
     property alias showClockSeconds: stateAdapter.showClockSeconds
     property alias use12hClock: stateAdapter.use12hClock
     property alias showDesktopWidgets: stateAdapter.showDesktopWidgets
@@ -1212,6 +1214,15 @@ QtObject {
 
     function closeAmbient() {
         ambientOpen = false;
+    }
+
+    function cycleLyricsRefreshRate() {
+        const order = ["auto", "15", "30", "60"];
+        const cur = String(stateAdapter.lyricsRefreshRate || "auto");
+        const idx = order.indexOf(cur);
+        const next = order[(idx + 1) % order.length];
+        stateAdapter.lyricsRefreshRate = next;
+        stateFile.writeAdapter();
     }
 
     function showStatusOsd(iconStr, titleStr, subStr, accentOn) {
@@ -2838,6 +2849,8 @@ QtObject {
             property bool checkKovaUpdates: true
             property bool showBarStats: true
             property bool showBarLyrics: true
+            property bool lyricsGlow: true
+            property string lyricsRefreshRate: "auto"
             property bool showClockSeconds: false
             property bool use12hClock: false
             property bool showDesktopWidgets: true

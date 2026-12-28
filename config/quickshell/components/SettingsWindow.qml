@@ -3382,6 +3382,24 @@ PanelWindow {
                                         }
 
                                         VitrumToggle { compact: true; icon: "󰲸"; title: I18n.t("setShowBarLyrics"); subtitle: I18n.t("setShowBarLyricsSub"); checked: ShellState.showBarLyrics; onToggled: ShellState.setSetting("showBarLyrics", !ShellState.showBarLyrics) }
+                                        VitrumToggle { compact: true; icon: "󰔎"; accentColor: Theme.primary; title: I18n.t("setLyricsGlow"); subtitle: I18n.t("setLyricsGlowSub"); checked: ShellState.lyricsGlow; onToggled: ShellState.setSetting("lyricsGlow", !ShellState.lyricsGlow) }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Text { text: I18n.t("setLyricsFps"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                            SegmentedControl {
+                                                compact: true
+                                                Layout.fillWidth: true
+                                                model: [
+                                                    { id: "auto", label: I18n.t("lyricsFpsAuto") },
+                                                    { id: "15",   label: I18n.t("lyricsFps15") },
+                                                    { id: "30",   label: I18n.t("lyricsFps30") },
+                                                    { id: "60",   label: I18n.t("lyricsFps60") }
+                                                ]
+                                                currentValue: ShellState.lyricsRefreshRate
+                                                onSelected: val => ShellState.setSetting("lyricsRefreshRate", val)
+                                            }
+                                        }
                                         VitrumToggle { compact: true; icon: "󰥔"; title: I18n.t("setShowSec"); checked: ShellState.showClockSeconds; onToggled: ShellState.setSetting("showClockSeconds", !ShellState.showClockSeconds) }
                                         VitrumToggle { compact: true; icon: "󰔠"; title: I18n.t("setClock12h"); checked: ShellState.use12hClock; onToggled: ShellState.setSetting("use12hClock", !ShellState.use12hClock) }
                                     }

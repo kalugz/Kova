@@ -1,7 +1,9 @@
 import QtQuick
+import QtQuick.Effects
 import "../services"
 
-// Apple Music Sing-style word-by-word karaoke sweep line (supports single-line bar mode & wrapped popup mode)
+// Apple Music Sing-style word-by-word karaoke sweep line (single-line bar mode & wrapped StandBy/popup mode)
+// Optional single-pass MultiEffect bloom glow strictly on the active revealed words (0% extra GPU when off/paused/Solid/GameMode).
 Item {
     id: root
 
@@ -12,6 +14,10 @@ Item {
     property real maxWidth: 290
     property color activeColor: Theme.primary
     property color dimColor: Theme.fgSurface
+    property bool glowEnabled: false
+    property real glowStrength: 0.85
+
+    readonly property bool glowActive: glowEnabled && text.length > 0 && !ShellState.gameMode && ShellState.glassMode !== "solid"
 
     property real enterOffsetY: 0
     property real enterOpacity: 1.0
@@ -52,58 +58,100 @@ Item {
     }
 
     implicitWidth: singleLine
-        ? Math.min(maxWidth, singleRow.implicitWidth + 2)
-        : flowWrap.implicitWidth
+        ? Math.min(maxWidth, singleDimRow.implicitWidth + 2)
+        : flowDimWrap.implicitWidth
     implicitHeight: singleLine
-        ? (singleRow.implicitHeight + 4)
-        : (flowWrap.implicitHeight + 4)
-    clip: singleLine
+        ? (singleDimRow.implicitHeight + 4)
+        : (flowDimWrap.implicitHeight + 4)
+    clip: singleLine && !glowActive
 
-    // Single-line horizontal ticker mode (for Top Bar Dynamic Island)
+    readonly property real singlePanX: {
+        if (!root.singleLine || singleDimRow.implicitWidth <= root.width) return 0;
+        const overflow = singleDimRow.implicitWidth - root.width;
+        const pan = Math.max(0.0, Math.min(1.0, (root.progress - 0.18) / 0.64));
+        return -overflow * pan;
+    }
+
+    // =========================================================================
+    // SINGLE-LINE MODE (Bar / Sidebar / Vinyl Subtitle)
+    // =========================================================================
     Row {
-        id: singleRow
+        id: singleDimRow
         visible: root.singleLine
         spacing: 4
+        x: root.singlePanX
         y: 2 + root.enterOffsetY
         opacity: root.enterOpacity
-        x: {
-            if (!root.singleLine || implicitWidth <= root.width) return 0;
-            const overflow = implicitWidth - root.width;
-            const pan = Math.max(0.0, Math.min(1.0, (root.progress - 0.18) / 0.64));
-            return -overflow * pan;
-        }
 
         Repeater {
             model: root.singleLine ? root.wordsModel : []
-
             delegate: Item {
-                id: sWord
+                id: sdWord
                 required property var modelData
                 readonly property real wp: Math.max(0.0, Math.min(1.0, (root.progress - modelData.start) / Math.max(0.01, modelData.end - modelData.start)))
                 readonly property real lift: (wp > 0.0 && wp < 1.0) ? (-1.6 * Math.sin(wp * Math.PI)) : 0.0
-
-                width: sBase.implicitWidth
-                height: sBase.implicitHeight
+                width: sdTxt.implicitWidth
+                height: sdTxt.implicitHeight
 
                 Text {
-                    id: sBase
-                    y: sWord.lift
-                    text: sWord.modelData.word
+                    id: sdTxt
+                    y: sdWord.lift
+                    text: sdWord.modelData.word
                     font.family: Theme.fontUi
                     font.pixelSize: root.pixelSize
                     font.weight: Font.DemiBold
                     color: root.dimColor
                     opacity: 0.38
                 }
+            }
+        }
+    }
+
+    // Single-pass lazy bloom halo strictly behind revealed single-line active words
+    Loader {
+        active: root.singleLine && root.glowActive
+        anchors.fill: singleActiveRow
+        z: 1
+        sourceComponent: MultiEffect {
+            source: singleActiveRow
+            autoPaddingEnabled: true
+            paddingRect: Qt.rect(20, 16, 20, 16)
+            blurEnabled: true
+            blur: 0.78
+            blurMax: 24
+            brightness: 0.25
+            opacity: root.glowStrength
+        }
+    }
+
+    Row {
+        id: singleActiveRow
+        visible: root.singleLine
+        z: 2
+        spacing: 4
+        x: root.singlePanX
+        y: 2 + root.enterOffsetY
+        opacity: root.enterOpacity
+
+        Repeater {
+            model: root.singleLine ? root.wordsModel : []
+            delegate: Item {
+                id: saWord
+                required property var modelData
+                readonly property real wp: Math.max(0.0, Math.min(1.0, (root.progress - modelData.start) / Math.max(0.01, modelData.end - modelData.start)))
+                readonly property real lift: (wp > 0.0 && wp < 1.0) ? (-1.6 * Math.sin(wp * Math.PI)) : 0.0
+                width: saTxt.implicitWidth
+                height: saTxt.implicitHeight
 
                 Item {
-                    y: sWord.lift
-                    width: sBase.implicitWidth * sWord.wp
-                    height: sBase.implicitHeight
+                    y: saWord.lift
+                    width: saTxt.implicitWidth * saWord.wp
+                    height: saTxt.implicitHeight
                     clip: true
 
                     Text {
-                        text: sWord.modelData.word
+                        id: saTxt
+                        text: saWord.modelData.word
                         font.family: Theme.fontUi
                         font.pixelSize: root.pixelSize
                         font.weight: Font.DemiBold
@@ -114,45 +162,84 @@ Item {
         }
     }
 
-    // Multi-line wrapped karaoke mode (for expanded Dynamic Island MediaPopup)
+    // =========================================================================
+    // MULTI-LINE WRAPPED MODE (Ambient StandBy & Media Hub)
+    // =========================================================================
     Flow {
-        id: flowWrap
+        id: flowDimWrap
         visible: !root.singleLine
         width: root.width
-        spacing: 5
+        spacing: Math.max(5, Math.round(root.pixelSize * 0.20))
         y: 2
 
         Repeater {
             model: !root.singleLine ? root.wordsModel : []
-
             delegate: Item {
-                id: fWord
+                id: fdWord
                 required property var modelData
                 readonly property real wp: Math.max(0.0, Math.min(1.0, (root.progress - modelData.start) / Math.max(0.01, modelData.end - modelData.start)))
-                readonly property real lift: (wp > 0.0 && wp < 1.0) ? (-2.0 * Math.sin(wp * Math.PI)) : 0.0
-
-                width: fBase.implicitWidth
-                height: fBase.implicitHeight
+                readonly property real lift: (wp > 0.0 && wp < 1.0) ? (-2.2 * Math.sin(wp * Math.PI)) : 0.0
+                width: fdTxt.implicitWidth
+                height: fdTxt.implicitHeight
 
                 Text {
-                    id: fBase
-                    y: fWord.lift
-                    text: fWord.modelData.word
+                    id: fdTxt
+                    y: fdWord.lift
+                    text: fdWord.modelData.word
                     font.family: Theme.fontUi
                     font.pixelSize: root.pixelSize
                     font.weight: Font.Bold
                     color: root.dimColor
                     opacity: 0.34
                 }
+            }
+        }
+    }
+
+    // Single-pass lazy Apple Music Sing bloom strictly on illuminated active words
+    Loader {
+        active: !root.singleLine && root.glowActive
+        anchors.fill: flowActiveWrap
+        z: 1
+        sourceComponent: MultiEffect {
+            source: flowActiveWrap
+            autoPaddingEnabled: true
+            paddingRect: Qt.rect(24, 20, 24, 20)
+            blurEnabled: true
+            blur: 0.82
+            blurMax: 28
+            brightness: 0.28
+            opacity: root.glowStrength
+        }
+    }
+
+    Flow {
+        id: flowActiveWrap
+        visible: !root.singleLine
+        z: 2
+        width: root.width
+        spacing: Math.max(5, Math.round(root.pixelSize * 0.20))
+        y: 2
+
+        Repeater {
+            model: !root.singleLine ? root.wordsModel : []
+            delegate: Item {
+                id: faWord
+                required property var modelData
+                readonly property real wp: Math.max(0.0, Math.min(1.0, (root.progress - modelData.start) / Math.max(0.01, modelData.end - modelData.start)))
+                readonly property real lift: (wp > 0.0 && wp < 1.0) ? (-2.2 * Math.sin(wp * Math.PI)) : 0.0
+                width: faTxt.implicitWidth
+                height: faTxt.implicitHeight
 
                 Item {
-                    y: fWord.lift
-                    width: fBase.implicitWidth * fWord.wp
-                    height: fBase.implicitHeight
+                    y: faWord.lift
+                    width: faTxt.implicitWidth * faWord.wp
+                    height: faTxt.implicitHeight
                     clip: true
 
                     Text {
-                        text: fWord.modelData.word
+                        id: faTxt
+                        text: faWord.modelData.word
                         font.family: Theme.fontUi
                         font.pixelSize: root.pixelSize
                         font.weight: Font.Bold

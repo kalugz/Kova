@@ -775,6 +775,8 @@ Item {
                                                 progress: MediaService.currentLineProgress
                                                 activeColor: Theme.primary
                                                 dimColor: Theme.fgSurface
+                                                glowEnabled: ShellState.lyricsGlow
+                                                glowStrength: 0.60
                                             }
 
                                             Text {

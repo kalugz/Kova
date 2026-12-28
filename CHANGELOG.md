@@ -1,3 +1,18 @@
+# Kova v4.4.1
+
+**Apple Music Sing-Style Active Lyrics Glow & Adaptive 60 Hz Lyrics Refresh Rate (Community Feedback Polish)**
+
+### What's New in v4.4.1
+- **Active Lyrics Bloom Glow (`KaraokeLine.qml` + `AmbientStandby.qml` + `MediaPopup.qml`):**
+  - Split dim and revealed active karaoke words into dedicated sibling layers with a **lazy-loaded single-pass `MultiEffect` bloom** rendered strictly behind illuminated active words (zero per-word shaders, **0% extra GPU** when disabled, paused, in Solid Mode, or in Game Mode).
+  - Toggleable live inside Ambient StandBy via the sparkle pill or **`G`** key, and persisted via `Kova Studio → Panel & Dock`.
+- **Configurable & Adaptive Lyrics Refresh Rate (`Auto / 15 Hz Eco / 30 Hz / 60 Hz Ultra`):**
+  - Replaced the fixed `100 ms` (10 Hz) karaoke ticker in `MediaService.qml` with a configurable refresh rate (`lyricsRefreshRate`).
+  - Default **`Auto`** runs an ultra-light `20 Hz` on the compact bar and automatically bumps to silky-smooth **`60 Hz` (`16 ms`)** whenever Ambient StandBy or Media Hub is open (dropping to `0 Hz` when paused or in Game Mode).
+  - Switchable live right inside Ambient StandBy via the HUD pill or **`F`** key, and configurable in `Kova Studio → Panel & Dock`.
+
+---
+
 # Kova v4.4.0
 
 **Kova SDDM Qt6 Theme (Matugen Sync), Multi-Monitor Ambient / Music StandBy Mode, Display Studio v2 (Monitor Profiles & Workspace Pinning), System Icon Theme Picker, Flatpak System Tray Fix & Recorder Hardening**
