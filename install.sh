@@ -58,7 +58,10 @@ DRY_RUN=false
 SKIP_DEPS=false
 SKIP_CHSH=false
 AUTO_YES=false
+NO_TUI=false
+FORCE_TUI=false
 GENTOO_BINPKG=false
+ORIG_ARGS=("$@")
 DEVICE_TYPE=""
 GPU_MODE=""
 BACKUP_CREATED=false
@@ -93,6 +96,8 @@ Options:
   --skip-gpu     Skip automatic GPU driver detection/installation in deps.sh
   --binpkg       Gentoo only: pass --getbinpkg to emerge in deps.sh
   --no-chsh      Skip prompting to change default login shell to Zsh
+  --tui          Launch the full-screen interactive Kova TUI installer (default on TTY)
+  --no-tui       Use the classic non-TUI text installer
   -h, --help     Show this help message
 EOF
 }
@@ -115,6 +120,8 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --no-chsh)                  SKIP_CHSH=true; shift ;;
+        --tui)                      FORCE_TUI=true; shift ;;
+        --no-tui)                   NO_TUI=true; shift ;;
         -h|--help)                  usage; exit 0 ;;
         *)                          err "Unknown option: $1"; usage; exit 1 ;;
     esac
@@ -123,6 +130,13 @@ done
 if [[ "$EUID" -eq 0 ]]; then
     err "Do not run this script as root or with sudo/doas. Run it as your normal user."
     exit 1
+fi
+
+# Launch the interactive full-screen Kova TUI installer by default on interactive terminals
+if ! $NO_TUI && ($FORCE_TUI || (! $AUTO_YES && [[ -t 0 && -t 1 ]])); then
+    if command -v python3 >/dev/null 2>&1 && [[ -f "$REPO_DIR/scripts/kova-tui-installer.py" ]]; then
+        exec python3 "$REPO_DIR/scripts/kova-tui-installer.py" "${ORIG_ARGS[@]}"
+    fi
 fi
 
 detect_pretty_os() {
