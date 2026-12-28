@@ -1,9 +1,11 @@
 -- Environment variables (Wayland, Qt6, GTK, Firefox, cursors)
 
-hl.env("XCURSOR_THEME", "Vimix-cursors")
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_THEME", "Vimix-cursors")
-hl.env("HYPRCURSOR_SIZE", "24")
+if not pcall(require, "modules.user_cursor") then
+    hl.env("XCURSOR_THEME", "Vimix-cursors")
+    hl.env("XCURSOR_SIZE", "24")
+    hl.env("HYPRCURSOR_THEME", "Vimix-cursors")
+    hl.env("HYPRCURSOR_SIZE", "24")
+end
 
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")

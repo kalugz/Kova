@@ -146,7 +146,7 @@ PanelWindow {
     }
 
     readonly property var navItems: [
-        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains popup attached floating motion animation spring stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
+        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
         { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached island notch height workspace launcher dock apps pin control center side sheet actions lyrics clock" },
         { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
@@ -172,6 +172,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
+        { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size hyprcursor xcursor vimix adwaita kursor" },
         { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
         { tab: 0, sub: -1, icon: "󰊴", label: I18n.t("setAutoGameMode"), subLbl: I18n.t("setTabGlass"), kw: "game mode auto fullscreen gamescope fps" },
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
@@ -229,10 +230,35 @@ PanelWindow {
     }
 
     property var detectedThemeApps: ({ firefox: true, spicetify: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
+    property var cursorThemes: []
+    property bool cursorThemesLoaded: false
 
     function refreshDetectedApps() {
         detectAppsProc.running = false;
         detectAppsProc.running = true;
+    }
+
+    function refreshCursorThemes() {
+        cursorListProc.running = false;
+        cursorListProc.running = true;
+    }
+
+    Process {
+        id: cursorListProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-cursors"]
+        stdout: StdioCollector {
+            id: cursorListCollector
+            waitForEnd: true
+            onStreamFinished: {
+                win.cursorThemesLoaded = true;
+                try {
+                    const arr = JSON.parse(String(cursorListCollector.text || "[]").trim());
+                    win.cursorThemes = Array.isArray(arr) ? arr : [];
+                } catch (e) {
+                    win.cursorThemes = [];
+                }
+            }
+        }
     }
 
     Process {
@@ -251,7 +277,8 @@ PanelWindow {
 
     Component.onCompleted: {
         Qt.callLater(() => { entered = true; });
-        if (ShellState.settingsTab === 1) refreshDetectedApps();
+        if (ShellState.settingsTab === 0) refreshCursorThemes();
+        else if (ShellState.settingsTab === 1) refreshDetectedApps();
         else if (ShellState.settingsTab === 6) refreshDisplays();
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
@@ -264,7 +291,8 @@ PanelWindow {
         function onSettingsTabChanged() {
             tabRevealAnim.restart();
             settingsFlick.contentY = 0;
-            if (ShellState.settingsTab === 1) win.refreshDetectedApps();
+            if (ShellState.settingsTab === 0 && !win.cursorThemesLoaded) win.refreshCursorThemes();
+            else if (ShellState.settingsTab === 1) win.refreshDetectedApps();
             else if (ShellState.settingsTab === 6) win.refreshDisplays();
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
@@ -1612,7 +1640,227 @@ PanelWindow {
                                     }
                                 }
 
-                                // Card 4: Layout, Hyprland Geometry & Power Tools
+                                // Card 4: Cursor Customisation (live hyprctl setcursor + persistent Hyprland Lua)
+                                SettingsCard {
+                                    title: I18n.t("setCardCursor")
+                                    subtitle: I18n.t("setCardCursorSub")
+                                    icon: "󰇀"
+                                    accentColor: Theme.primary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            implicitWidth: rescanCurLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rescanCurM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rescanCurLbl
+                                                anchors.centerIn: parent
+                                                text: "󰑐 " + I18n.t("cursorRescan")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                id: rescanCurM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.refreshCursorThemes()
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: rstCurLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rstCurM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rstCurLbl
+                                                anchors.centerIn: parent
+                                                text: I18n.t("setReset")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                id: rstCurM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.applyCursor("Vimix-cursors", 24)
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("setCursorTheme") + " (" + win.cursorThemes.length + ")"
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fgSurfaceVariant
+                                    }
+
+                                    Text {
+                                        visible: win.cursorThemesLoaded && win.cursorThemes.length === 0
+                                        text: I18n.t("cursorEmptyHint")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.78
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: win.cursorThemes
+
+                                            delegate: Rectangle {
+                                                id: curChip
+                                                required property var modelData
+                                                readonly property bool isCur: ShellState.cursorTheme === modelData.id
+                                                implicitWidth: curChipRow.implicitWidth + 18
+                                                implicitHeight: 32
+                                                radius: Theme.rSm
+                                                color: isCur ? Theme.primary : (curChipM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                                                RowLayout {
+                                                    id: curChipRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+
+                                                    Text {
+                                                        text: "󰇀"
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 12
+                                                        color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.primary
+                                                    }
+
+                                                    Text {
+                                                        text: curChip.modelData.name || curChip.modelData.id
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: 11
+                                                        font.weight: curChip.isCur ? Font.Bold : Font.Medium
+                                                        color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: curChip.modelData.hyprcursor === true
+                                                        implicitWidth: hcTxt.implicitWidth + 8
+                                                        implicitHeight: 16
+                                                        radius: 4
+                                                        color: curChip.isCur
+                                                            ? Qt.rgba(Theme.contrastInk(Theme.primary).r, Theme.contrastInk(Theme.primary).g, Theme.contrastInk(Theme.primary).b, 0.18)
+                                                            : Theme.tonalHigh
+                                                        Text {
+                                                            id: hcTxt
+                                                            anchors.centerIn: parent
+                                                            text: "Hypr"
+                                                            font.family: Theme.fontMono
+                                                            font.pixelSize: 8
+                                                            font.bold: true
+                                                            color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.tertiary
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: curChipM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyCursor(curChip.modelData.id, ShellState.cursorSize)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        SettingSlider {
+                                            Layout.fillWidth: true
+                                            label: I18n.t("setCursorSize")
+                                            from: 16; to: 48; step: 2; suffix: " px"
+                                            value: ShellState.cursorSize
+                                            onChangedValue: v => ShellState.applyCursor(ShellState.cursorTheme, Math.round(v))
+                                        }
+
+                                        // Scaled live visual size preview badge
+                                        Rectangle {
+                                            implicitWidth: 56
+                                            implicitHeight: 56
+                                            radius: Theme.rMd
+                                            color: Theme.tonalLow
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "󰇀"
+                                                font.family: Theme.fontIcon
+                                                font.pixelSize: Math.max(16, Math.min(44, ShellState.cursorSize))
+                                                color: Theme.primary
+                                                Behavior on font.pixelSize { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: [16, 24, 32, 40, 48]
+
+                                            delegate: Rectangle {
+                                                id: szChip
+                                                required property int modelData
+                                                readonly property bool isCur: ShellState.cursorSize === modelData
+                                                implicitWidth: 46
+                                                implicitHeight: 26
+                                                radius: Theme.rSm
+                                                color: isCur ? Theme.primaryContainer : (szChipM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: szChip.modelData + "px"
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    font.bold: szChip.isCur
+                                                    color: szChip.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                }
+                                                MouseArea {
+                                                    id: szChipM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyCursor(ShellState.cursorTheme, szChip.modelData)
+                                                }
+                                            }
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("cursorPersistHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                // Card 5: Layout, Hyprland Geometry & Power Tools
                                 SettingsCard {
                                     title: I18n.t("setCardGeometry")
                                     icon: "󰖲"

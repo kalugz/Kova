@@ -293,6 +293,8 @@ QtObject {
     property alias screenFrame: stateAdapter.screenFrame // concave architectural screen-edge corners on Sculpted/Attached bar
     property alias fontUiFamily: stateAdapter.fontUiFamily
     property alias fontMonoFamily: stateAdapter.fontMonoFamily
+    property alias cursorTheme: stateAdapter.cursorTheme
+    property alias cursorSize: stateAdapter.cursorSize
     property alias customAccent: stateAdapter.customAccent // "" or "#RRGGBB"
     property alias accentVibrancy: stateAdapter.accentVibrancy // 0.65 .. 1.35
     property alias popupStyle: stateAdapter.popupStyle // "attached" | "floating"
@@ -1410,6 +1412,30 @@ QtObject {
         stateFile.writeAdapter();
     }
 
+    function applyCursor(themeName, sizePx) {
+        const cleanTheme = String(themeName || stateAdapter.cursorTheme || "Vimix-cursors").trim();
+        const clampedSize = Math.max(16, Math.min(48, Math.round(Number(sizePx) || stateAdapter.cursorSize || 24)));
+        if (!cleanTheme) return;
+        stateAdapter.cursorTheme = cleanTheme;
+        stateAdapter.cursorSize = clampedSize;
+        stateFile.writeAdapter();
+        Quickshell.execDetached(["hyprctl", "setcursor", cleanTheme, String(clampedSize)]);
+        cursorSyncTimer.restart();
+    }
+
+    property Timer cursorSyncTimer: Timer {
+        id: cursorSyncTimer
+        interval: 180
+        repeat: false
+        onTriggered: Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync",
+            "cursor",
+            String(stateAdapter.cursorTheme || "Vimix-cursors"),
+            String(stateAdapter.cursorSize || 24),
+            "--no-apply"
+        ])
+    }
+
     function setWidgetPos(key, nx, ny) {
         const cx = Math.max(0.0, Math.min(1.0, Math.round(nx * 1000) / 1000));
         const cy = Math.max(0.0, Math.min(1.0, Math.round(ny * 1000) / 1000));
@@ -2504,6 +2530,8 @@ QtObject {
             property bool screenFrame: true
             property string fontUiFamily: "Inter"
             property string fontMonoFamily: "JetBrainsMono Nerd Font"
+            property string cursorTheme: "Vimix-cursors"
+            property int cursorSize: 24
             property string customAccent: ""
             property real accentVibrancy: 1.0
             property string popupStyle: "attached"
