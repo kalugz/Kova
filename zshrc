@@ -37,9 +37,11 @@ zle -N down-line-or-beginning-search
 bindkey '^[[A' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
 
-# Zsh plugins (multi-distro paths: Arch, CachyOS, Fedora, Debian/Ubuntu, openSUSE, Void)
+# Zsh plugins (multi-distro paths: Arch, CachyOS, Gentoo, Fedora, Debian/Ubuntu, openSUSE, Void)
 for _zplug in \
     /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh/site-functions/zsh-autosuggestions.zsh \
+    /usr/share/zsh/site-contrib/zsh-autosuggestions/zsh-autosuggestions.zsh \
     /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
     /usr/local/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
     if [[ -f "$_zplug" ]]; then
@@ -50,6 +52,8 @@ done
 
 for _zplug in \
     /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/site-functions/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/site-contrib/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
     /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
     /usr/local/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
     if [[ -f "$_zplug" ]]; then
