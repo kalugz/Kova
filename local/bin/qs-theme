@@ -23,6 +23,8 @@ DEFAULT_THEME_APPS = {
     "qt6": True,
     "firefox": True,
     "spicetify": True,
+    "discord": True,
+    "vscode": True,
     "btop": True,
     "cava": True,
 }
@@ -563,6 +565,367 @@ def _find_spotify_dir() -> str | None:
     return None
 
 
+COLORS_JSON = os.path.join(HOME, ".config/quickshell/colors.json")
+DISCORD_THEME_FILE = "kova-matugen.theme.css"
+
+DISCORD_CLIENT_ROOTS = (
+    os.path.join(HOME, ".config/vesktop"),
+    os.path.join(HOME, ".var/app/dev.vencord.Vesktop/config/vesktop"),
+    os.path.join(HOME, ".config/Vencord"),
+    os.path.join(HOME, ".config/equibop"),
+    os.path.join(HOME, ".var/app/io.github.equicord.equibop/config/equibop"),
+    os.path.join(HOME, ".config/Equicord"),
+    os.path.join(HOME, ".config/BetterDiscord"),
+    os.path.join(HOME, ".config/legcord"),
+    os.path.join(HOME, ".config/dorion"),
+)
+
+VSCODE_USER_DIRS = (
+    os.path.join(HOME, ".config/Code/User"),
+    os.path.join(HOME, ".config/Code - OSS/User"),
+    os.path.join(HOME, ".config/VSCodium/User"),
+    os.path.join(HOME, ".config/Code - Insiders/User"),
+    os.path.join(HOME, ".var/app/com.visualstudio.code/config/Code/User"),
+    os.path.join(HOME, ".var/app/com.vscodium.codium/config/VSCodium/User"),
+)
+
+
+def _load_active_colors() -> dict[str, str]:
+    defaults = {
+        "mode": "dark",
+        "primary": "#c4c0ff",
+        "fgPrimary": "#2c2960",
+        "primaryContainer": "#434078",
+        "fgPrimaryContainer": "#e3dfff",
+        "secondary": "#c7c4dc",
+        "fgSecondary": "#2f2e42",
+        "secondaryContainer": "#464559",
+        "fgSecondaryContainer": "#e3e0f9",
+        "tertiary": "#eab8d1",
+        "fgTertiary": "#472539",
+        "surface": "#141318",
+        "surfaceDim": "#141318",
+        "surfaceBright": "#3a383e",
+        "surfaceContainerLowest": "#0e0d13",
+        "surfaceContainerLow": "#1c1b20",
+        "surfaceContainer": "#201f25",
+        "surfaceContainerHigh": "#2b2930",
+        "surfaceContainerHighest": "#35343a",
+        "fgSurface": "#e6e1e9",
+        "fgSurfaceVariant": "#c9c5d0",
+        "outline": "#928f9a",
+        "outlineVariant": "#48454f",
+        "errorColor": "#ffb4ab",
+        "fgError": "#690005",
+    }
+    if not os.path.isfile(COLORS_JSON):
+        return defaults
+    try:
+        with open(COLORS_JSON, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if isinstance(raw, dict):
+            for k in defaults:
+                v = str(raw.get(k, "") or "").strip()
+                if v:
+                    defaults[k] = v
+    except Exception:
+        pass
+    return defaults
+
+
+def _hex_with_alpha(hex_col: str, alpha_hex: str) -> str:
+    h = hex_col.strip()
+    if re.match(r"^#[0-9a-fA-F]{6}$", h):
+        return f"{h}{alpha_hex}"
+    return h
+
+
+def _strip_jsonc(text: str) -> str:
+    """Remove // and /* */ comments outside JSON strings plus trailing commas."""
+    out = []
+    i = 0
+    n = len(text)
+    in_str = False
+    esc = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    cleaned = "".join(out)
+    cleaned = re.sub(r",(\s*[}\]])", r"\1", cleaned)
+    return cleaned
+
+
+def _build_discord_css(c: dict[str, str]) -> str:
+    return f"""/**
+ * @name Kova Material You
+ * @description Auto-synced Material 3 Expressive theme from Kova Shell (Matugen v4 & presets).
+ * @author Kova Shell
+ * @version 4.5.0
+ */
+
+:root,
+.theme-dark,
+.theme-light,
+.visual-refresh {{
+    /* Modern Discord Visual Refresh surface hierarchy */
+    --bg-base-primary: {c['surface']} !important;
+    --bg-base-secondary: {c['surfaceContainerLow']} !important;
+    --bg-base-tertiary: {c['surfaceContainerLowest']} !important;
+    --background-base-low: {c['surface']} !important;
+    --background-base-lower: {c['surfaceContainerLow']} !important;
+    --background-base-lowest: {c['surfaceContainerLowest']} !important;
+    --background-surface-high: {c['surfaceContainerHigh']} !important;
+    --background-surface-higher: {c['surfaceContainerHighest']} !important;
+    --background-surface-highest: {c['surfaceBright']} !important;
+    --chat-background-default: {c['surface']} !important;
+    --bg-overlay-floating: {c['surfaceContainerHigh']} !important;
+    --card-primary-bg: {c['surfaceContainer']} !important;
+    --card-secondary-bg: {c['surfaceContainerHigh']} !important;
+    --channeltextarea-background: {c['surfaceContainer']} !important;
+    --input-background: {c['surfaceContainerHigh']} !important;
+
+    /* Classic Discord surface & interactive tokens */
+    --background-primary: {c['surface']} !important;
+    --background-secondary: {c['surfaceContainerLow']} !important;
+    --background-secondary-alt: {c['surfaceContainer']} !important;
+    --background-tertiary: {c['surfaceContainerLowest']} !important;
+    --background-floating: {c['surfaceContainerHigh']} !important;
+    --background-accent: {c['primaryContainer']} !important;
+    --background-modifier-hover: {_hex_with_alpha(c['fgSurface'], '12')} !important;
+    --background-modifier-active: {_hex_with_alpha(c['primary'], '24')} !important;
+    --background-modifier-selected: {_hex_with_alpha(c['primaryContainer'], '88')} !important;
+    --background-modifier-accent: {_hex_with_alpha(c['outlineVariant'], '66')} !important;
+
+    /* Material You Brand & Accent */
+    --brand-500: {c['primary']} !important;
+    --brand-560: {c['primaryContainer']} !important;
+    --brand-600: {c['primaryContainer']} !important;
+    --bg-brand: {c['primary']} !important;
+    --control-brand-foreground: {c['primary']} !important;
+    --mention-foreground: {c['fgPrimaryContainer']} !important;
+    --mention-background: {_hex_with_alpha(c['primaryContainer'], '66')} !important;
+    --background-mentioned: {_hex_with_alpha(c['primary'], '18')} !important;
+    --background-mentioned-hover: {_hex_with_alpha(c['primary'], '24')} !important;
+
+    /* Typography & Borders */
+    --header-primary: {c['fgSurface']} !important;
+    --header-secondary: {c['fgSurfaceVariant']} !important;
+    --text-normal: {c['fgSurface']} !important;
+    --text-default: {c['fgSurface']} !important;
+    --text-muted: {c['fgSurfaceVariant']} !important;
+    --text-link: {c['primary']} !important;
+    --interactive-normal: {c['fgSurfaceVariant']} !important;
+    --interactive-hover: {c['fgSurface']} !important;
+    --interactive-active: {c['primary']} !important;
+    --channels-default: {c['fgSurfaceVariant']} !important;
+    --border-subtle: {_hex_with_alpha(c['outlineVariant'], '55')} !important;
+    --border-normal: {_hex_with_alpha(c['outlineVariant'], '88')} !important;
+    --status-danger: {c['errorColor']} !important;
+    --scrollbar-thin-thumb: {_hex_with_alpha(c['primary'], '55')} !important;
+    --scrollbar-auto-thumb: {_hex_with_alpha(c['primary'], '55')} !important;
+    --scrollbar-auto-track: transparent !important;
+}}
+
+/* Material 3 Expressive rounded inputs, buttons & channel pills */
+[class*="channelTextArea_"] [class*="scrollableContainer_"],
+[class*="searchBar_"] {{
+    border-radius: 16px !important;
+    background-color: {c['surfaceContainer']} !important;
+}}
+"""
+
+
+def _sync_discord_theme(c: dict[str, str], enabled: bool) -> None:
+    css_body = _build_discord_css(c) if enabled else ""
+    for root_dir in DISCORD_CLIENT_ROOTS:
+        if not os.path.isdir(root_dir):
+            continue
+        themes_dir = os.path.join(root_dir, "themes")
+        theme_path = os.path.join(themes_dir, DISCORD_THEME_FILE)
+        try:
+            if enabled:
+                os.makedirs(themes_dir, exist_ok=True)
+                with open(theme_path, "w", encoding="utf-8") as f:
+                    f.write(css_body)
+            elif os.path.exists(theme_path):
+                os.remove(theme_path)
+        except Exception:
+            pass
+
+        # Auto-enable/disable theme inside Vesktop/Vencord/Equibop settings.json (with safe .bak!)
+        for rel in ("settings/settings.json", "settings.json"):
+            sp = os.path.join(root_dir, rel)
+            if not os.path.isfile(sp):
+                continue
+            try:
+                raw = open(sp, "r", encoding="utf-8").read()
+                data = json.loads(_strip_jsonc(raw)) if raw.strip() else {}
+                if not isinstance(data, dict):
+                    continue
+                if "enabledThemes" not in data and rel == "settings.json" and os.path.isfile(os.path.join(root_dir, "settings/settings.json")):
+                    continue
+                cur = data.get("enabledThemes")
+                if not isinstance(cur, list):
+                    if not enabled:
+                        continue
+                    cur = []
+                changed = False
+                if enabled and DISCORD_THEME_FILE not in cur:
+                    cur.append(DISCORD_THEME_FILE)
+                    data["enabledThemes"] = cur
+                    changed = True
+                elif not enabled and DISCORD_THEME_FILE in cur:
+                    data["enabledThemes"] = [x for x in cur if x != DISCORD_THEME_FILE]
+                    changed = True
+                if changed:
+                    bak = sp + ".bak"
+                    if not os.path.exists(bak):
+                        shutil.copy2(sp, bak)
+                    with open(sp, "w", encoding="utf-8") as f:
+                        json.dump(data, f, indent=4)
+                        f.write("\n")
+            except Exception:
+                pass
+
+
+def _build_vscode_color_map(c: dict[str, str]) -> dict[str, str]:
+    return {
+        "editor.background": c["surface"],
+        "editor.foreground": c["fgSurface"],
+        "editorGutter.background": c["surface"],
+        "editorLineNumber.foreground": c["outline"],
+        "editorLineNumber.activeForeground": c["primary"],
+        "editorCursor.foreground": c["primary"],
+        "editor.lineHighlightBackground": _hex_with_alpha(c["surfaceContainerHigh"], "77"),
+        "editor.selectionBackground": _hex_with_alpha(c["primaryContainer"], "aa"),
+        "sideBar.background": c["surfaceContainerLow"],
+        "sideBar.foreground": c["fgSurface"],
+        "sideBar.border": _hex_with_alpha(c["outlineVariant"], "55"),
+        "sideBarSectionHeader.background": c["surfaceContainer"],
+        "sideBarSectionHeader.foreground": c["fgSurfaceVariant"],
+        "activityBar.background": c["surfaceContainerLowest"],
+        "activityBar.foreground": c["fgSurface"],
+        "activityBar.inactiveForeground": c["fgSurfaceVariant"],
+        "activityBar.activeBorder": c["primary"],
+        "activityBarBadge.background": c["primary"],
+        "activityBarBadge.foreground": c["fgPrimary"],
+        "titleBar.activeBackground": c["surfaceContainerLowest"],
+        "titleBar.activeForeground": c["fgSurface"],
+        "titleBar.inactiveBackground": c["surfaceContainerLowest"],
+        "titleBar.inactiveForeground": c["fgSurfaceVariant"],
+        "statusBar.background": c["surfaceContainerLow"],
+        "statusBar.foreground": c["fgSurface"],
+        "statusBar.noFolderBackground": c["surfaceContainerLow"],
+        "statusBar.border": _hex_with_alpha(c["outlineVariant"], "55"),
+        "statusBarItem.remoteBackground": c["primaryContainer"],
+        "statusBarItem.remoteForeground": c["fgPrimaryContainer"],
+        "editorGroupHeader.tabsBackground": c["surfaceContainerLow"],
+        "tab.activeBackground": c["surface"],
+        "tab.activeForeground": c["fgSurface"],
+        "tab.inactiveBackground": c["surfaceContainerLow"],
+        "tab.inactiveForeground": c["fgSurfaceVariant"],
+        "tab.activeBorderTop": c["primary"],
+        "tab.border": _hex_with_alpha(c["outlineVariant"], "33"),
+        "panel.background": c["surfaceContainerLow"],
+        "panel.border": _hex_with_alpha(c["outlineVariant"], "66"),
+        "panelTitle.activeBorder": c["primary"],
+        "panelTitle.activeForeground": c["fgSurface"],
+        "terminal.background": c["surfaceContainerLow"],
+        "terminal.foreground": c["fgSurface"],
+        "input.background": c["surfaceContainer"],
+        "input.foreground": c["fgSurface"],
+        "input.border": _hex_with_alpha(c["outlineVariant"], "88"),
+        "focusBorder": c["primary"],
+        "button.background": c["primary"],
+        "button.foreground": c["fgPrimary"],
+        "badge.background": c["primaryContainer"],
+        "badge.foreground": c["fgPrimaryContainer"],
+        "list.activeSelectionBackground": c["primaryContainer"],
+        "list.activeSelectionForeground": c["fgPrimaryContainer"],
+        "list.hoverBackground": _hex_with_alpha(c["surfaceContainerHigh"], "99"),
+        "scrollbarSlider.background": _hex_with_alpha(c["primary"], "38"),
+        "scrollbarSlider.hoverBackground": _hex_with_alpha(c["primary"], "66"),
+    }
+
+
+def _sync_vscode_theme(c: dict[str, str], enabled: bool) -> None:
+    color_map = _build_vscode_color_map(c)
+    for user_dir in VSCODE_USER_DIRS:
+        if not os.path.isdir(user_dir):
+            continue
+        sp = os.path.join(user_dir, "settings.json")
+        if not os.path.isfile(sp) and not enabled:
+            continue
+        try:
+            data = {}
+            if os.path.isfile(sp):
+                raw = open(sp, "r", encoding="utf-8").read()
+                if raw.strip():
+                    data = json.loads(_strip_jsonc(raw))
+                if not isinstance(data, dict):
+                    continue
+            wc = data.get("workbench.colorCustomizations")
+            if not isinstance(wc, dict):
+                if not enabled:
+                    continue
+                wc = {}
+            changed = False
+            if enabled:
+                for k, v in color_map.items():
+                    if wc.get(k) != v:
+                        wc[k] = v
+                        changed = True
+                if changed or "workbench.colorCustomizations" not in data:
+                    data["workbench.colorCustomizations"] = wc
+                    changed = True
+            else:
+                for k in color_map:
+                    if k in wc:
+                        del wc[k]
+                        changed = True
+                if changed:
+                    if wc:
+                        data["workbench.colorCustomizations"] = wc
+                    else:
+                        data.pop("workbench.colorCustomizations", None)
+            if changed:
+                if os.path.isfile(sp):
+                    bak = sp + ".bak"
+                    if not os.path.exists(bak):
+                        shutil.copy2(sp, bak)
+                os.makedirs(user_dir, exist_ok=True)
+                with open(sp, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=4)
+                    f.write("\n")
+        except Exception:
+            pass
+
+
 def detect_installed_apps() -> dict[str, bool]:
     has_ff = bool(
         shutil.which("firefox")
@@ -570,9 +933,19 @@ def detect_installed_apps() -> dict[str, bool]:
         or os.path.isdir(os.path.join(HOME, ".mozilla/firefox"))
         or os.path.isdir(os.path.join(HOME, ".config/mozilla/firefox"))
     )
+    has_discord = bool(
+        any(os.path.isdir(d) for d in DISCORD_CLIENT_ROOTS)
+        or any(shutil.which(b) for b in ("vesktop", "equibop", "legcord", "dorion", "discord"))
+    )
+    has_vscode = bool(
+        any(os.path.isdir(d) for d in VSCODE_USER_DIRS)
+        or any(shutil.which(b) for b in ("code", "codium", "code-oss", "code-insiders"))
+    )
     return {
         "firefox": has_ff,
         "spicetify": _find_spicetify() is not None,
+        "discord": has_discord,
+        "vscode": has_vscode,
         "kitty": shutil.which("kitty") is not None,
         "gtk": bool(shutil.which("gsettings") or os.path.isdir(os.path.join(HOME, ".config/gtk-3.0"))),
         "qt6": shutil.which("qt6ct") is not None,
@@ -651,7 +1024,12 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
         except Exception:
             pass
 
-    # 4. Fastfetch Studio (re-sync truecolor Matugen palette when enabled in Kova Studio)
+    # 4. Discord (Vesktop / Vencord / Equibop / BetterDiscord / Flatpak) & VS Code / VSCodium
+    active_colors = _load_active_colors()
+    _sync_discord_theme(active_colors, bool(apps.get("discord", True)))
+    _sync_vscode_theme(active_colors, bool(apps.get("vscode", True)))
+
+    # 5. Fastfetch Studio (re-sync truecolor Matugen palette when enabled in Kova Studio)
     ff_sync = os.path.join(HOME, ".local/bin/qs-fastfetch")
     if os.path.isfile(ff_sync) and os.access(ff_sync, os.X_OK):
         try:

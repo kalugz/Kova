@@ -244,7 +244,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
         { tab: 1, sub: -1, icon: "󰈊", label: I18n.t("setCustomAccent") + " & " + I18n.t("setAccentVibrancy"), subLbl: I18n.t("setTabTheme"), kw: "custom accent color hex picker swatch vibrancy saturation" },
         { tab: 1, sub: -1, icon: "󰏘", label: I18n.t("setCardPresets"), subLbl: I18n.t("setTabTheme"), kw: "theme color preset matugen catppuccin tokyo nord gruvbox dracula dark light" },
-        { tab: 1, sub: -1, icon: "󰀻", label: I18n.t("setCardAppTheming"), subLbl: I18n.t("setTabTheme"), kw: "app theming matugen firefox spicetify spotify kitty neovim nvim gtk qt6 hyprland btop cava toggle enable disable detect" },
+        { tab: 1, sub: -1, icon: "󰀻", label: I18n.t("setCardAppTheming"), subLbl: I18n.t("setTabTheme"), kw: "app theming matugen firefox spicetify spotify discord vesktop vencord equibop vscode vscodium code kitty neovim nvim gtk qt6 hyprland btop cava toggle enable disable detect" },
         { tab: 1, sub: -1, icon: "󰸉", label: I18n.t("setCardWallpaper"), subLbl: I18n.t("setTabTheme"), kw: "wallpaper slideshow carousel wallhaven schedule day night transition awww swww ripple grow wave wipe outer fade fps 240hz cursor angle" },
         { tab: 2, sub: 0,  icon: "󰘔", label: I18n.t("setCardBarSlots"), subLbl: I18n.t("setTabBar"), kw: "bar module order slot left center right reorder sculpted pills floating attached" },
         { tab: 2, sub: 1,  icon: "󱂬", label: I18n.t("subTabDock"), subLbl: I18n.t("setTabBar"), kw: "dock autohide icon size pin apps monitors" },
@@ -297,7 +297,7 @@ PanelWindow {
         }
     }
 
-    property var detectedThemeApps: ({ firefox: true, spicetify: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
+    property var detectedThemeApps: ({ firefox: true, spicetify: false, discord: false, vscode: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
     property var cursorThemes: []
     property bool cursorThemesLoaded: false
     property var iconThemes: []
@@ -2837,6 +2837,8 @@ PanelWindow {
                                                 const det = win.detectedThemeApps || {};
                                                 const all = [
                                                     { id: "spicetify", icon: "󰓇", title: "Spicetify (Spotify)", sub: I18n.t("setAppSpicetifySub") },
+                                                    { id: "discord",   icon: "󰙯", title: "Discord / Vesktop",   sub: I18n.t("setAppDiscordSub") },
+                                                    { id: "vscode",    icon: "󰨞", title: "VS Code / VSCodium",  sub: I18n.t("setAppVscodeSub") },
                                                     { id: "firefox",   icon: "󰈹", title: "Firefox",             sub: I18n.t("setAppFirefoxSub") },
                                                     { id: "kitty",     icon: "󰆍", title: "Kitty",               sub: I18n.t("setAppKittySub") },
                                                     { id: "gtk",       icon: "󰉋", title: "GTK 3 & 4",           sub: I18n.t("setAppGtkSub") },

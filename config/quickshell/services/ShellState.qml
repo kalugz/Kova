@@ -253,7 +253,7 @@ QtObject {
     property alias themeAppsJson: stateAdapter.themeAppsJson
 
     readonly property var themeApps: {
-        const defaults = { hyprland: true, kitty: true, nvim: true, gtk: true, qt6: true, firefox: true, spicetify: true, btop: true, cava: true };
+        const defaults = { hyprland: true, kitty: true, nvim: true, gtk: true, qt6: true, firefox: true, spicetify: true, discord: true, vscode: true, btop: true, cava: true };
         if (!themeAppsJson || themeAppsJson.trim().length === 0) return defaults;
         try {
             const parsed = JSON.parse(themeAppsJson);
@@ -3002,7 +3002,7 @@ QtObject {
             property string mode: "dark"
             property string scheme: "scheme-tonal-spot"
             property string colorPreset: "matugen"
-            property string themeAppsJson: "{\"hyprland\":true,\"kitty\":true,\"nvim\":true,\"gtk\":true,\"qt6\":true,\"firefox\":true,\"spicetify\":true,\"btop\":true,\"cava\":true}"
+            property string themeAppsJson: "{\"hyprland\":true,\"kitty\":true,\"nvim\":true,\"gtk\":true,\"qt6\":true,\"firefox\":true,\"spicetify\":true,\"discord\":true,\"vscode\":true,\"btop\":true,\"cava\":true}"
             property string wallpaper: "/usr/share/hypr/wall0.png"
             property bool liquidGlass: false
             property string glassMode: "frosted"
