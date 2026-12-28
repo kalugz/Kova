@@ -222,7 +222,7 @@ QtObject {
     property Timer posTimer: Timer {
         interval: 500
         repeat: true
-        running: root.hasPlayer && (root.isPlaying || ShellState.mediaPopupOpen)
+        running: root.hasPlayer && (root.isPlaying || ShellState.mediaPopupOpen || ShellState.ambientOpen)
         triggeredOnStart: true
         onTriggered: {
             if (root.activePlayer) {
@@ -243,7 +243,7 @@ QtObject {
     property Timer smoothTicker: Timer {
         interval: 100
         repeat: true
-        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen)
+        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen)
         onTriggered: {
             if (root.syncAnchorMs > 0) {
                 const nextPos = root.syncAnchorPos + (Date.now() - root.syncAnchorMs) / 1000.0;

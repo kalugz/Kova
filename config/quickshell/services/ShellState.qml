@@ -26,6 +26,7 @@ QtObject {
     property bool notesOpen: false
     property bool welcomeOpen: false
     property bool dashboardOpen: false
+    property bool ambientOpen: false
     property bool zenMode: false
     property bool statusOsdVisible: false
     property bool statusOsdOpen: false
@@ -296,6 +297,9 @@ QtObject {
     property alias cursorTheme: stateAdapter.cursorTheme
     property alias cursorSize: stateAdapter.cursorSize
     property alias iconTheme: stateAdapter.iconTheme
+    property alias ambientLayout: stateAdapter.ambientLayout
+    property alias ambientNightDim: stateAdapter.ambientNightDim
+    property alias ambientAllScreens: stateAdapter.ambientAllScreens
     property alias fastfetchPreset: stateAdapter.fastfetchPreset
     property alias fastfetchUseMatugen: stateAdapter.fastfetchUseMatugen
     property alias fastfetchCustomImage: stateAdapter.fastfetchCustomImage
@@ -950,6 +954,7 @@ QtObject {
         notesOpen = false;
         welcomeOpen = false;
         dashboardOpen = false;
+        ambientOpen = false;
         altTabOpen = false;
         desktopMenuOpen = false;
         prismWheelOpen = false;
@@ -1192,6 +1197,21 @@ QtObject {
         const next = !dashboardOpen;
         closeModals();
         dashboardOpen = next;
+    }
+
+    function toggleAmbient() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        const next = !ambientOpen;
+        closeModals();
+        ambientOpen = next;
+    }
+
+    function closeAmbient() {
+        ambientOpen = false;
     }
 
     function showStatusOsd(iconStr, titleStr, subStr, accentOn) {
@@ -2688,6 +2708,9 @@ QtObject {
             property string cursorTheme: "Vimix-cursors"
             property int cursorSize: 24
             property string iconTheme: "Adwaita"
+            property string ambientLayout: "music"
+            property bool ambientNightDim: false
+            property bool ambientAllScreens: true
             property string fastfetchPreset: "compact"
             property bool fastfetchUseMatugen: false
             property string fastfetchCustomImage: ""

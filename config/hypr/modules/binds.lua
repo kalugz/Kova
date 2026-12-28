@@ -38,6 +38,7 @@ hl.bind(mainMod .. " + Z",                 hl.dsp.exec_cmd("qs ipc call shell to
 hl.bind(mainMod .. " + SHIFT + W",         hl.dsp.exec_cmd("qs ipc call shell openWelcome"))
 hl.bind(mainMod .. " + CTRL + ALT + L",    hl.dsp.exec_cmd("qs ipc call shell toggleLang"))
 hl.bind(mainMod .. " + A",                 hl.dsp.exec_cmd("qs ipc call shell toggleMediaPopup"))
+hl.bind(mainMod .. " + SHIFT + A",         hl.dsp.exec_cmd("qs ipc call shell toggleAmbient"))
 hl.bind(mainMod .. " + W",                 hl.dsp.exec_cmd("qs ipc call shell toggleWallpaperPicker"))
 hl.bind(mainMod .. " + SHIFT + T",         hl.dsp.exec_cmd("qs ipc call shell toggleMode"))
 

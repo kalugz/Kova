@@ -648,13 +648,12 @@ Rectangle {
 
                     Item { Layout.fillWidth: true }
 
-                    // Circular Avatar (synced ~/.face -> userModel.icon -> Material You monogram/distro icon)
+                    // Circular Avatar (smooth anti-aliased circular mask via MultiEffect; ~/.face -> userModel.icon -> monogram)
                     Rectangle {
                         implicitWidth: 46
                         implicitHeight: 46
                         radius: 23
                         color: root.cPrimaryContainer
-                        clip: true
 
                         Image {
                             id: avatarImg
@@ -666,7 +665,27 @@ Rectangle {
                             sourceSize.width: 120
                             sourceSize.height: 120
                             asynchronous: true
-                            visible: status === Image.Ready
+                            visible: false
+                        }
+
+                        Rectangle {
+                            id: avatarMask
+                            anchors.fill: parent
+                            radius: 23
+                            color: "#ffffff"
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                        }
+
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: avatarImg
+                            maskEnabled: true
+                            maskSource: avatarMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                            visible: avatarImg.status === Image.Ready
                         }
 
                         Text {

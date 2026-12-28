@@ -13,6 +13,7 @@ Usage:
   kova-ctl gamemode [toggle]                Toggle synced Hyprland + Quickshell Game Mode
   kova-ctl zen                              Toggle Zen Mode (hide bar, dock & widgets)
   kova-ctl dashboard                        Toggle Kova Bento Dashboard (SUPER + H)
+  kova-ctl ambient                          Toggle Kova Ambient / Music StandBy (SUPER + SHIFT + A)
   kova-ctl monitor <list|save|...>          Manage Hyprland monitors & Hz (qs-display)
   kova-ctl eq <status|on|off|export|target> Manage 10-band PipeWire Equalizer
   kova-ctl sddm <status|preview|install|sync|uninstall> Manage Kova SDDM login theme
@@ -489,6 +490,8 @@ def main():
         qs_ipc("toggleZenMode")
     elif cmd in ("dashboard", "home"):
         qs_ipc("toggleDashboard")
+    elif cmd in ("ambient", "standby"):
+        qs_ipc("toggleAmbient")
     elif cmd == "monitor":
         os.execv(os.path.join(BIN_DIR, "qs-display"), ["qs-display", *args[1:]])
     elif cmd == "eq":
