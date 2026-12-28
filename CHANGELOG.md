@@ -1,3 +1,36 @@
+# Kova v4.3.0
+
+**Gentoo OpenRC & systemd First-Class Support, Fastfetch & Cursor Studios, Custom Cubic Bézier Editor, Expanded Lockscreen Studio, Vertical Sidebar Lyrics, Release Notifications, Intel Telemetry Hardening & Studio Backup QoL**
+
+### What's New in v4.3.0
+- **Full Gentoo Linux Support (OpenRC + elogind & systemd):**
+  - Automated Portage setup in `deps.sh`: enables & syncs `guru` and `hyproverlay`, applies `*/*::hyproverlay ~amd64`, writes `/etc/portage/package.use/kova` (including `media-video/pipewire` with `sound-server bluetooth dbus pipewire-alsa echo-cancel extra`), bootstraps `dev-lang/rust-bin` before Pass 2 (`matugen`, `awww`, `satty`), adds `--binpkg` (`--getbinpkg`) flag, and supports graceful Polkit agent fallbacks (`lxqt-base/lxqt-policykit` / `polkit-kde-agent` / `polkit-gnome`).
+  - OpenRC post-install integration: checks/enables `dbus`, `bluetooth`, `elogind`, and `display-manager`, configures user (`wheel,video,render,audio,input,plugdev`) and `sddm` (`video,render`) groups, and offers optional `/etc/polkit-1/rules.d/50-elogind-power.rules` so shutdown/reboot actions work without `"challenge"` prompts.
+  - Non-systemd runtime portability: universal `systemctl || loginctl` power actions in `PowerMenu.qml` and `LockScreen.qml`, automatic `exec gentoo-pipewire-launcher` session startup in `autostart.lua` with PipeWire EQ restore wait, fixed Hyprland 0.57+ Lua DPMS commands in `hypridle.conf`, Gentoo single-quoted `/etc/os-release` parsing (`AboutPopup`, `ShellState`, `kova-ctl`), and Portage + `doas` support in `qs-updates`.
+- **Intel & AMD CPU/GPU Telemetry Hardening:**
+  - Rebuilt thermal probing in `SystemStatsService.qml` with a 3-tier sensor priority (`coretemp` / `k10temp` / `zenpower` by `_label` → `x86_pkg_temp` thermal zone → `acpitz`), strict numeric/range (`1–130 °C`) validation, and automatic re-probe recovery so Intel laptops/desktops no longer hit bogus readings or stutter.
+  - Added native Intel `i915` / `xe` sysfs GPU telemetry and Optimus runtime-suspended NVIDIA guards in `qs-sysmon`, non-overlapping async refreshes in `SystemMonitorPopup.qml`, and sysfs-first backlight reads in `PowerService.qml`.
+- **Lightweight GitHub Release Notifications:**
+  - Added repository `VERSION` tracking (`config/quickshell/VERSION -> ../../VERSION`) and a one-shot `StdioCollector` GitHub Releases check (~30s after startup) in `UpdateService.qml` with zero background polling and graceful offline/`curl`-missing fallbacks.
+  - Integrated a live update badge directly inside the `Update Kova Shell` action button in `Kova Studio → System`, alongside an enable/disable toggle and an expandable Markdown changelog preview.
+- **Vertical Sidebar Live Lyrics:**
+  - Added a lazy-loaded (`Loader`), 90°-rotated in-rail karaoke lyrics capsule inside `VerticalBar.qml` that flows cleanly top-to-bottom within `barW` (**0 px screen intrusion**) across all vertical bar styles, controlled via an independent `Show live lyrics on bar` toggle in `Kova Studio → Panel & Dock`.
+- **Cursor Customisation Studio (`Kova Studio → Appearance`):**
+  - Added icon pack scanning across `/usr/share/icons`, `~/.local/share/icons`, and `~/.icons` (`qs-hypr-sync list-cursors`), live theme & size (`16–48 px`) switching via `hyprctl setcursor` + `gsettings`, and persistent Hyprland Lua output in `~/.config/hypr/modules/user_cursor.lua` (with automatic `.bak` backup).
+- **Fastfetch Studio (`Kova Studio → Fastfetch` — Tab 15):**
+  - Added `qs-fastfetch` and a dedicated Studio tab featuring 5 presets (**Minimal**, **Compact**, **Kova Branded**, **Full Specs**, **Custom Image**), automatic `.bak` backup & 1-click restore, optional **Matugen truecolor ANSI sync** hooked into `qs-theme`, and a full-color dark terminal preview rendered directly in QML.
+- **Custom Cubic Bézier Animation Editor (`Kova Studio → Appearance`):**
+  - Added a **Curve Engine** switcher (**Physics Springs** vs **Custom Bézier**) with an interactive 2D `Canvas` curve visualizer, `X1 / Y1 / X2 / Y2` sliders, 4 one-click curve presets, and an `Easing.BezierSpline` preview sandbox.
+  - Generates a clean standalone `~/.config/hypr/modules/user_animations.lua` module (with `.bak` backup & live `hyprctl reload`) sourced via `pcall` from `appearance.lua`.
+- **Expanded Lockscreen Studio & Smooth M3 Animations (`Kova Studio → Lockscreen`):**
+  - Added **Minimal** clock style (alongside Horizontal & Stacked), configurable clock size (`64–144 px`), vertical position (`Top / Center / Bottom`), 4 date formats (`Full`, `Short`, `YYYY-MM-DD`, `DD/MM/YYYY`), battery pill & `~/.face` avatar toggles, and a live blurred mini-preview.
+  - Fixed an opaque `dimScrim` `NaN` alpha bug and wallpaper binding in `LockScreen.qml` that hid the blurred wallpaper, and added smooth M3 lock/unlock transitions while preserving OpenRC `loginctl` power controls.
+- **Studio Backup & Active-Window Surface QoL:**
+  - **Full Kova Studio `.json` Export / Import:** Save or restore `state.json`, `profiles.json`, `user_keybinds.json`, and `user_rules.json` in one bundle via `Kova Studio → Profiles` or `kova-ctl export-profile` / `import-profile` (with automatic `.bak` backups and safe missing/invalid-file fallbacks).
+  - **Per-App Opaque / No-Blur Toggle (`SUPER + F3` / `kova-ctl opaque`):** Instantly toggles `opacity 1.0` + `no_blur = true` for the active window's app class, persists cleanly to `user_rules.lua`, and exposes a `No Blur` rule chip in `Kova Studio → Windows`.
+
+---
+
 # Kova v4.2.0
 
 **The Mega Studio Release — Sculpted Island (Notch) Bar, All-in-One Side Control Center, Visual Profiles, Motion Engine, Keybind Editor, Window Rules, Notifications & Lockscreen Studios + Launcher v2**

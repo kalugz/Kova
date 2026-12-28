@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""qs-hypr-sync — Generates Hyprland 0.57+ Lua user_binds.lua & user_rules.lua from Kova Studio JSON."""
+"""qs-hypr-sync — Generates Hyprland 0.57+ Lua user_binds, user_rules, user_cursor & user_animations modules."""
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
 QS_DIR = os.path.expanduser("~/.config/quickshell")
 HYPR_MOD_DIR = os.path.expanduser("~/.config/hypr/modules")
+STATE_JSON = os.path.join(QS_DIR, "state.json")
 BINDS_JSON = os.path.join(QS_DIR, "user_keybinds.json")
 RULES_JSON = os.path.join(QS_DIR, "user_rules.json")
 BINDS_LUA = os.path.join(HYPR_MOD_DIR, "user_binds.lua")
 RULES_LUA = os.path.join(HYPR_MOD_DIR, "user_rules.lua")
+CURSOR_LUA = os.path.join(HYPR_MOD_DIR, "user_cursor.lua")
+ANIMS_LUA = os.path.join(HYPR_MOD_DIR, "user_animations.lua")
 
 
 def lua_escape(s: str) -> str:
@@ -99,10 +103,12 @@ def sync_rules():
             body.append("    center = true,")
         if it.get("pin"):
             body.append("    pin = true,")
+        if it.get("noBlur"):
+            body.append("    no_blur = true,")
         try:
             op = float(it.get("opacity", 0))
             if 0.2 <= op <= 1.0:
-                inact = max(0.2, round(op - 0.06, 2))
+                inact = 1.0 if op >= 0.995 else max(0.2, round(op - 0.06, 2))
                 body.append(f'    opacity = "{op:.2f} override {inact:.2f} override",')
         except Exception:
             pass
@@ -120,12 +126,368 @@ def sync_rules():
         f.write("\n".join(lines) + "\n")
 
 
+def _read_index_theme_name(theme_dir: str, fallback: str) -> str:
+    idx = os.path.join(theme_dir, "index.theme")
+    if not os.path.isfile(idx):
+        return fallback
+    try:
+        in_section = False
+        with open(idx, encoding="utf-8", errors="ignore") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("["):
+                    in_section = line.lower() == "[icon theme]"
+                    continue
+                if in_section and line.startswith("Name="):
+                    val = line.split("=", 1)[1].strip()
+                    if val:
+                        return val
+    except OSError:
+        pass
+    return fallback
+
+
+def list_cursor_themes():
+    search_roots = [
+        ("/usr/share/icons", "system"),
+        (os.path.expanduser("~/.local/share/icons"), "user"),
+        (os.path.expanduser("~/.icons"), "user"),
+    ]
+    found = {}
+    for base, source in search_roots:
+        if not os.path.isdir(base):
+            continue
+        try:
+            entries = sorted(os.listdir(base))
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry or entry.startswith(".") or entry.lower() == "default":
+                continue
+            tdir = os.path.join(base, entry)
+            cdir = os.path.join(tdir, "cursors")
+            if not os.path.isdir(cdir):
+                continue
+            try:
+                if not any(os.scandir(cdir)):
+                    continue
+            except OSError:
+                continue
+            has_hypr = os.path.isdir(os.path.join(tdir, "hyprcursors"))
+            disp_name = _read_index_theme_name(tdir, entry)
+            prev = found.get(entry)
+            if prev is None or (prev["source"] == "system" and source == "user"):
+                found[entry] = {
+                    "id": entry,
+                    "name": disp_name,
+                    "source": source,
+                    "hyprcursor": has_hypr or (prev["hyprcursor"] if prev else False),
+                }
+            elif has_hypr:
+                prev["hyprcursor"] = True
+    return sorted(found.values(), key=lambda x: (x["name"].lower(), x["id"].lower()))
+
+
+def _load_cursor_from_state():
+    theme, size = "Vimix-cursors", 24
+    if os.path.isfile(STATE_JSON):
+        try:
+            with open(STATE_JSON, encoding="utf-8", errors="ignore") as f:
+                st = json.load(f)
+            if isinstance(st, dict):
+                t = str(st.get("cursorTheme", "")).strip()
+                if t:
+                    theme = t
+                try:
+                    size = int(st.get("cursorSize", 24))
+                except Exception:
+                    size = 24
+        except Exception:
+            pass
+    return theme, max(16, min(48, size))
+
+
+def sync_cursor(theme=None, size=None, apply_live=True):
+    st_theme, st_size = _load_cursor_from_state()
+    theme = str(theme if theme is not None else st_theme).strip() or "Vimix-cursors"
+    theme = re.sub(r"[\r\n\t]", "", theme)
+    try:
+        size = int(size if size is not None else st_size)
+    except Exception:
+        size = 24
+    size = max(16, min(48, size))
+
+    os.makedirs(HYPR_MOD_DIR, exist_ok=True)
+    if os.path.isfile(CURSOR_LUA):
+        try:
+            shutil.copy2(CURSOR_LUA, CURSOR_LUA + ".bak")
+        except OSError:
+            pass
+
+    esc_theme = lua_escape(theme)
+    lines = [
+        "-- Auto-generated by Kova Studio Cursor Customisation",
+        "-- Do not edit manually; manage via Kova Studio -> Appearance -> Cursor.",
+        "",
+        f'hl.env("XCURSOR_THEME", "{esc_theme}")',
+        f'hl.env("XCURSOR_SIZE", "{size}")',
+        f'hl.env("HYPRCURSOR_THEME", "{esc_theme}")',
+        f'hl.env("HYPRCURSOR_SIZE", "{size}")',
+        "",
+    ]
+    tmp = CURSOR_LUA + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    os.replace(tmp, CURSOR_LUA)
+
+    if apply_live and shutil.which("hyprctl"):
+        try:
+            subprocess.run(
+                ["hyprctl", "setcursor", theme, str(size)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+        except Exception:
+            pass
+
+    if shutil.which("gsettings"):
+        for args in (
+            ["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme],
+            ["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size)],
+        ):
+            try:
+                subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+            except Exception:
+                pass
+
+
+def sync_animations():
+    st = {}
+    if os.path.isfile(STATE_JSON):
+        try:
+            with open(STATE_JSON, encoding="utf-8", errors="ignore") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                st = raw
+        except Exception:
+            pass
+
+    anim_speed = str(st.get("animSpeed", "snappy") or "snappy").lower()
+    if anim_speed not in ("instant", "snappy", "smooth", "bouncy", "minimal", "relaxed"):
+        anim_speed = "snappy"
+    anim_enabled = anim_speed != "instant"
+
+    def clamp_f(val, lo, hi, default):
+        try:
+            return max(lo, min(hi, float(val)))
+        except Exception:
+            return default
+
+    def clamp_i(val, lo, hi, default):
+        try:
+            return max(lo, min(hi, int(round(float(val)))))
+        except Exception:
+            return default
+
+    anim_scale = clamp_f(st.get("animDurationScale", 1.0), 0.40, 1.80, 1.0)
+    is_smooth = anim_speed in ("smooth", "relaxed")
+    is_bouncy = anim_speed == "bouncy"
+    is_minimal = anim_speed == "minimal"
+    base_mult = 0.92 if is_smooth else (0.86 if is_bouncy else (0.72 if is_minimal else 0.62))
+    anim_mult = base_mult * anim_scale
+
+    def_stiff = 300 if is_smooth else (390 if is_bouncy else (360 if is_minimal else 420))
+    def_damp = 26 if is_smooth else (20 if is_bouncy else (36 if is_minimal else 31))
+    spring_stiff = clamp_i(st.get("springStiffness", def_stiff), 200, 550, def_stiff)
+    spring_damp = clamp_i(st.get("springDamping", def_damp), 16, 42, def_damp)
+    snappy_damp = max(14, spring_damp + (-2 if is_bouncy else 2))
+
+    use_bezier = bool(st.get("animUseBezier", False))
+    bx1 = round(clamp_f(st.get("bezierX1", 0.22), 0.0, 1.0, 0.22), 2)
+    by1 = round(clamp_f(st.get("bezierY1", 1.00), -0.40, 1.60, 1.00), 2)
+    bx2 = round(clamp_f(st.get("bezierX2", 0.36), 0.0, 1.0, 0.36), 2)
+    by2 = round(clamp_f(st.get("bezierY2", 1.00), -0.40, 1.60, 1.00), 2)
+
+    win_key = str(st.get("animWindowStyle", "fade" if is_minimal else "popin") or "popin")
+    ws_key = str(st.get("animWorkspaceStyle", "slide") or "slide")
+    lyr_key = str(st.get("animLayerStyle", "fade" if is_minimal else "popin") or "popin")
+
+    win_on = anim_enabled and bool(st.get("animWindowsEnabled", True))
+    ws_on = anim_enabled and bool(st.get("animWorkspacesEnabled", True))
+    lyr_on = anim_enabled and bool(st.get("animLayersEnabled", True))
+    brd_on = anim_enabled and bool(st.get("animBorderEnabled", True))
+
+    win_in = {"slide": "slide", "gnomed": "gnomed", "fade": "popin 98%"}.get(win_key, "popin 88%")
+    win_out = {"slide": "slide", "gnomed": "gnomed", "fade": "popin 98%"}.get(win_key, "popin 90%")
+    ws_style = {"slidevert": "slidevert", "slidefade": "slidefade 18%", "fade": "fade"}.get(ws_key, "slide")
+    lyr_in = {"slide": "slide", "fade": "fade"}.get(lyr_key, "popin 94%")
+
+    def aspd(v):
+        return f"{max(0.6, round(v * anim_mult, 1)):.1f}"
+
+    def bstr(b):
+        return "true" if b else "false"
+
+    def motion_arg(spring_name, fallback_bezier):
+        if use_bezier:
+            return 'bezier = "kovaCustom"'
+        if is_minimal:
+            return f'bezier = "{fallback_bezier}"'
+        return f'spring = "{spring_name}"'
+
+    global_curve = "kovaCustom" if use_bezier else ("m3Expressive" if is_bouncy else "easeOutQuint")
+    out_curve = "kovaCustom" if use_bezier else "easeOutExpo"
+
+    os.makedirs(HYPR_MOD_DIR, exist_ok=True)
+    if os.path.isfile(ANIMS_LUA):
+        try:
+            shutil.copy2(ANIMS_LUA, ANIMS_LUA + ".bak")
+        except OSError:
+            pass
+
+    mode_desc = f"bezier({bx1:.2f}, {by1:.2f}, {bx2:.2f}, {by2:.2f})" if use_bezier else f"spring(stiffness={spring_stiff}, damping={spring_damp})"
+    lines = [
+        "-- Auto-generated by Kova Motion & Animations Studio",
+        f"-- Preset: {anim_speed} | Engine: {mode_desc} | Scale: {anim_scale:.2f}x",
+        "-- Do not edit manually; manage via Kova Studio -> Appearance -> Motion & Animations.",
+        "",
+        "hl.config({",
+        "    animations = {",
+        f"        enabled = {bstr(anim_enabled)},",
+        "    },",
+        "})",
+        "",
+        f'hl.curve("kovaCustom",   {{ type = "bezier", points = {{ {{ {bx1:.2f}, {by1:.2f} }}, {{ {bx2:.2f}, {by2:.2f} }} }} }})',
+        'hl.curve("easeOutQuint", { type = "bezier", points = { { 0.22, 1.00 }, { 0.36, 1.00 } } })',
+        'hl.curve("easeOutExpo",  { type = "bezier", points = { { 0.16, 1.00 }, { 0.30, 1.00 } } })',
+        'hl.curve("m3Expressive", { type = "bezier", points = { { 0.34, 1.32 }, { 0.64, 1.00 } } })',
+        'hl.curve("almostLinear", { type = "bezier", points = { { 0.50, 0.50 }, { 0.75, 1.00 } } })',
+        'hl.curve("quick",        { type = "bezier", points = { { 0.15, 0.00 }, { 0.10, 1.00 } } })',
+        f'hl.curve("fluidSpring",  {{ type = "spring", mass = 1, stiffness = {spring_stiff}, damping = {spring_damp} }})',
+        f'hl.curve("snappySpring", {{ type = "spring", mass = 1, stiffness = {spring_stiff + 50}, damping = {snappy_damp} }})',
+        "",
+        f'hl.animation({{ leaf = "global",           enabled = {bstr(anim_enabled)}, speed = {aspd(9.0)}, bezier = "{global_curve}" }})',
+        f'hl.animation({{ leaf = "border",           enabled = {bstr(brd_on)},       speed = {aspd(4.2)}, bezier = "{global_curve}" }})',
+        f'hl.animation({{ leaf = "windows",          enabled = {bstr(win_on)},       speed = {aspd(4.0)}, {motion_arg("fluidSpring", "easeOutQuint")} }})',
+        f'hl.animation({{ leaf = "windowsIn",        enabled = {bstr(win_on)},       speed = {aspd(3.4)}, {motion_arg("snappySpring", "easeOutExpo")}, style = "{win_in}" }})',
+        f'hl.animation({{ leaf = "windowsOut",       enabled = {bstr(win_on)},       speed = {aspd(1.9)}, bezier = "{out_curve}", style = "{win_out}" }})',
+        f'hl.animation({{ leaf = "windowsMove",      enabled = {bstr(win_on)},       speed = {aspd(3.6)}, {motion_arg("fluidSpring", "easeOutQuint")} }})',
+        f'hl.animation({{ leaf = "fadeIn",           enabled = {bstr(anim_enabled)}, speed = {aspd(1.6)}, bezier = "almostLinear" }})',
+        f'hl.animation({{ leaf = "fadeOut",          enabled = {bstr(anim_enabled)}, speed = {aspd(1.4)}, bezier = "almostLinear" }})',
+        f'hl.animation({{ leaf = "fade",             enabled = {bstr(anim_enabled)}, speed = {aspd(2.4)}, bezier = "quick" }})',
+        f'hl.animation({{ leaf = "layers",           enabled = {bstr(lyr_on)},       speed = {aspd(2.8)}, bezier = "{out_curve}" }})',
+        f'hl.animation({{ leaf = "layersIn",         enabled = {bstr(lyr_on)},       speed = {aspd(2.6)}, {motion_arg("snappySpring", "easeOutExpo")}, style = "{lyr_in}" }})',
+        f'hl.animation({{ leaf = "layersOut",        enabled = {bstr(lyr_on)},       speed = {aspd(1.6)}, bezier = "{out_curve}", style = "fade" }})',
+        f'hl.animation({{ leaf = "workspaces",       enabled = {bstr(ws_on)},        speed = {aspd(2.6)}, {motion_arg("snappySpring", "easeOutQuint")}, style = "{ws_style}" }})',
+        f'hl.animation({{ leaf = "specialWorkspace", enabled = {bstr(ws_on)},        speed = {aspd(2.8)}, {motion_arg("fluidSpring", "easeOutQuint")}, style = "slidevert" }})',
+        f'hl.animation({{ leaf = "zoomFactor",       enabled = {bstr(anim_enabled)}, speed = {aspd(5.0)}, bezier = "quick" }})',
+        "",
+    ]
+
+    tmp = ANIMS_LUA + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    os.replace(tmp, ANIMS_LUA)
+
+
+def toggle_active_surface():
+    if not shutil.which("hyprctl"):
+        print(json.dumps({"ok": False, "error": "no_hyprctl"}))
+        return
+    try:
+        raw = subprocess.check_output(["hyprctl", "activewindow", "-j"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+        win = json.loads(raw)
+    except Exception:
+        print(json.dumps({"ok": False, "error": "no_window"}))
+        return
+
+    cls = str(win.get("class") or win.get("initialClass") or "").strip()
+    if not cls:
+        print(json.dumps({"ok": False, "error": "no_window"}))
+        return
+
+    items = load_items(RULES_JSON)
+    match_idx = -1
+    for i, it in enumerate(items):
+        if isinstance(it, dict) and str(it.get("matchClass", "")).strip().lower() == cls.lower():
+            match_idx = i
+            break
+
+    now_solid = True
+    if match_idx >= 0:
+        cur = dict(items[match_idx])
+        already_solid = bool(cur.get("enabled", True)) and bool(cur.get("noBlur", False)) and float(cur.get("opacity", 0) or 0) >= 0.99
+        if already_solid:
+            now_solid = False
+            # If this rule only controlled solid opacity/noBlur, disable it cleanly; else clear opacity/noBlur
+            if not cur.get("floating") and not cur.get("center") and not cur.get("pin") and not cur.get("workspace"):
+                cur["enabled"] = False
+            else:
+                cur["noBlur"] = False
+                cur["opacity"] = 0.0
+        else:
+            now_solid = True
+            cur["enabled"] = True
+            cur["noBlur"] = True
+            cur["opacity"] = 1.0
+        items[match_idx] = cur
+    else:
+        items.insert(0, {
+            "id": f"wr_app_{cls.lower()}",
+            "matchClass": cls,
+            "floating": False,
+            "center": False,
+            "pin": False,
+            "noBlur": True,
+            "opacity": 1.0,
+            "workspace": 0,
+            "enabled": True,
+        })
+
+    os.makedirs(QS_DIR, exist_ok=True)
+    if os.path.isfile(RULES_JSON):
+        try:
+            shutil.copy2(RULES_JSON, RULES_JSON + ".bak")
+        except OSError:
+            pass
+    tmp = RULES_JSON + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"itemsJson": json.dumps(items, ensure_ascii=False)}, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, RULES_JSON)
+
+    sync_rules()
+    try:
+        subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+    except Exception:
+        pass
+
+    print(json.dumps({"ok": True, "class": cls, "solid": now_solid}, ensure_ascii=False))
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if mode == "list-cursors":
+        print(json.dumps(list_cursor_themes(), ensure_ascii=False))
+        return
+    if mode == "cursor":
+        pos = [a for a in sys.argv[2:] if not a.startswith("--")]
+        theme = pos[0] if len(pos) >= 1 else None
+        size = pos[1] if len(pos) >= 2 else None
+        sync_cursor(theme, size, apply_live=("--no-apply" not in sys.argv))
+        return
+    if mode == "toggle-active-surface":
+        toggle_active_surface()
+        return
     if mode in ("all", "binds"):
         sync_binds()
     if mode in ("all", "rules"):
         sync_rules()
+    if mode in ("all", "animations", "anims"):
+        sync_animations()
     if "--no-reload" not in sys.argv:
         try:
             subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)

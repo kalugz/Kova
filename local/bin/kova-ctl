@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""kova-ctl — Lightweight CLI control & diagnostic doctor for Kova Shell (v4.0).
+"""kova-ctl — Lightweight CLI control & diagnostic doctor for Kova Shell (v4.3).
 Usage:
   kova-ctl --doctor [--copy]                Generate GitHub Issue diagnostic report
   kova-ctl surface <frosted|solid|toggle>   Switch Frosted Kawase Blur <-> Solid Matte
+  kova-ctl opaque                           Toggle 100% opaque + no-blur for active app (SUPER + F3)
+  kova-ctl export-profile [path.json]       Export full Kova Studio config to JSON file
+  kova-ctl import-profile [path.json]       Import full Kova Studio config from JSON file (safe .bak)
   kova-ctl bar <crown|attached|floating|pills|island>
   kova-ctl pos <top|bottom|left|right>      Move bar edge live
   kova-ctl theme <preset|list>              Switch Matugen or built-in color theme
@@ -65,10 +68,11 @@ def qs_ipc(*args):
 def read_os_release():
     name = platform.system()
     try:
-        for line in open("/etc/os-release", encoding="utf-8"):
-            if line.startswith("PRETTY_NAME="):
-                name = line.split("=", 1)[1].strip().strip('"')
-                break
+        with open("/etc/os-release", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    name = line.split("=", 1)[1].strip().strip("\"'")
+                    break
     except OSError:
         pass
     return name
@@ -91,13 +95,65 @@ def get_quickshell_mem():
         return f"running (PID {pid})"
 
 
+def get_cpu_summary():
+    model = "unknown"
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.lower().startswith("model name"):
+                    model = line.split(":", 1)[1].strip()
+                    break
+    except OSError:
+        pass
+
+    sensors = []
+    for nf in sorted(glob.glob("/sys/class/hwmon/hwmon*/name")):
+        try:
+            with open(nf, encoding="utf-8", errors="ignore") as f:
+                nm = f.read().strip()
+            if nm in ("coretemp", "k10temp", "zenpower", "zenpower3", "cpu_thermal", "thinkpad", "acpitz"):
+                sensors.append(nm)
+        except OSError:
+            pass
+    for tz in sorted(glob.glob("/sys/class/thermal/thermal_zone*/type")):
+        try:
+            with open(tz, encoding="utf-8", errors="ignore") as f:
+                tt = f.read().strip()
+            if tt == "x86_pkg_temp":
+                sensors.append("x86_pkg_temp")
+                break
+        except OSError:
+            pass
+    sensor_str = ", ".join(dict.fromkeys(sensors)) if sensors else "none"
+    return f"{model} (sensors: `{sensor_str}`)"
+
+
 def get_gpu_busy():
     vals = []
     for p in sorted(glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")):
         try:
-            vals.append(open(p).read().strip() + "%")
+            with open(p, encoding="utf-8", errors="ignore") as f:
+                vals.append(f.read().strip() + "%")
         except OSError:
             pass
+    if not vals:
+        for card in sorted(glob.glob("/sys/class/drm/card[0-9]")):
+            vp = os.path.join(card, "device/vendor")
+            try:
+                with open(vp, encoding="utf-8", errors="ignore") as f:
+                    if f.read().strip().lower() != "0x8086":
+                        continue
+            except OSError:
+                continue
+            for fp in ("gt_act_freq_mhz", "gt_cur_freq_mhz", "gt/gt0/rps_act_freq_mhz"):
+                p = os.path.join(card, fp)
+                if os.path.exists(p):
+                    try:
+                        with open(p, encoding="utf-8", errors="ignore") as f:
+                            vals.append(f"Intel {f.read().strip()} MHz")
+                            break
+                    except OSError:
+                        pass
     return ", ".join(vals) if vals else "n/a"
 
 
@@ -125,6 +181,7 @@ def cmd_doctor(copy_clip=False):
     mat_v = check_version(["matugen", "--version"])
     pw_v = check_version(["pipewire", "--version"])
     qs_mem = get_quickshell_mem()
+    cpu_info = get_cpu_summary()
     gpu_busy = get_gpu_busy()
 
     mon_lines = []
@@ -177,9 +234,10 @@ def cmd_doctor(copy_clip=False):
     has_inter = any(l.strip().lower() in ("inter", "inter variable") for l in fonts_out.splitlines())
 
     report = "\n".join([
-        "### Kova v4.0 Doctor Diagnostic Report",
+        "### Kova v4.3 Doctor Diagnostic Report",
         "",
         f"- **Distro / Kernel:** {distro} (`{kernel}`)",
+        f"- **CPU:** {cpu_info}",
         f"- **Hyprland:** {hypr_v}",
         f"- **Quickshell:** {qs_v} — {qs_mem}",
         f"- **Matugen:** {mat_v}",
@@ -203,6 +261,136 @@ def cmd_doctor(copy_clip=False):
             print("\n[Copied diagnostic report to clipboard]", file=sys.stderr)
         except Exception:
             pass
+
+
+def _load_json_safe(path, default):
+    if not os.path.isfile(path):
+        return default
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def _write_json_atomic(path, obj, make_bak=True):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if make_bak and os.path.isfile(path):
+        try:
+            shutil.copy2(path, path + ".bak")
+        except OSError:
+            pass
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def cmd_export_profile(out_path=None, as_json=False):
+    import datetime
+    qs_dir = os.path.expanduser("~/.config/quickshell")
+    target = os.path.expanduser(out_path or "~/kova-profile.json")
+    if not target.endswith(".json"):
+        target += ".json"
+
+    state = _load_json_safe(os.path.join(qs_dir, "state.json"), {})
+    profiles = _load_json_safe(os.path.join(qs_dir, "profiles.json"), {})
+    keybinds = _load_json_safe(os.path.join(qs_dir, "user_keybinds.json"), {})
+    rules = _load_json_safe(os.path.join(qs_dir, "user_rules.json"), {})
+
+    ver_file = os.path.join(qs_dir, "VERSION")
+    kova_ver = "4.3.0"
+    if os.path.isfile(ver_file):
+        try:
+            with open(ver_file, encoding="utf-8", errors="ignore") as f:
+                kova_ver = f.read().strip() or kova_ver
+        except OSError:
+            pass
+
+    bundle = {
+        "kovaSchema": 1,
+        "kovaVersion": kova_ver,
+        "exportedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "state": state if isinstance(state, dict) else {},
+        "profiles": profiles if isinstance(profiles, dict) else {},
+        "userKeybinds": keybinds if isinstance(keybinds, dict) else {},
+        "userRules": rules if isinstance(rules, dict) else {},
+    }
+    try:
+        _write_json_atomic(target, bundle, make_bak=True)
+    except OSError as e:
+        res = {"ok": False, "error": "write_failed", "message": str(e), "path": target}
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False))
+        else:
+            print(f"Error exporting profile to {target}: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    res = {"ok": True, "path": target, "keys": len(bundle["state"])}
+    if as_json:
+        print(json.dumps(res, ensure_ascii=False))
+    else:
+        print(f"Exported Kova Studio profile ({res['keys']} settings) -> {target}")
+
+
+def cmd_import_profile(in_path=None, as_json=False):
+    qs_dir = os.path.expanduser("~/.config/quickshell")
+    src = os.path.expanduser(in_path or "~/kova-profile.json")
+    if not os.path.isfile(src):
+        res = {"ok": False, "error": "not_found", "path": src}
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False))
+        else:
+            print(f"Profile file not found: {src}", file=sys.stderr)
+        sys.exit(0 if as_json else 1)
+
+    try:
+        with open(src, encoding="utf-8") as f:
+            bundle = json.load(f)
+    except Exception as e:
+        res = {"ok": False, "error": "invalid_json", "message": str(e), "path": src}
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False))
+        else:
+            print(f"Invalid JSON profile ({src}): {e}", file=sys.stderr)
+        sys.exit(0 if as_json else 1)
+
+    if not isinstance(bundle, dict) or (not isinstance(bundle.get("state"), dict) and "glassMode" not in bundle):
+        res = {"ok": False, "error": "invalid_schema", "path": src}
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False))
+        else:
+            print(f"File does not look like a Kova Studio profile: {src}", file=sys.stderr)
+        sys.exit(0 if as_json else 1)
+
+    incoming_state = bundle["state"] if isinstance(bundle.get("state"), dict) else bundle
+    cur_state = _load_json_safe(os.path.join(qs_dir, "state.json"), {})
+    if not isinstance(cur_state, dict):
+        cur_state = {}
+    merged = dict(cur_state)
+    merged.update(incoming_state)
+    _write_json_atomic(os.path.join(qs_dir, "state.json"), merged, make_bak=True)
+
+    for key, fname in (
+        ("profiles", "profiles.json"),
+        ("userKeybinds", "user_keybinds.json"),
+        ("userRules", "user_rules.json"),
+    ):
+        val = bundle.get(key)
+        if isinstance(val, dict) and val:
+            _write_json_atomic(os.path.join(qs_dir, fname), val, make_bak=True)
+
+    sync_bin = os.path.join(BIN_DIR, "qs-hypr-sync")
+    if os.path.isfile(sync_bin) and os.access(sync_bin, os.X_OK):
+        run([sync_bin, "cursor", "--no-apply"], timeout=4)
+        run([sync_bin, "all"], timeout=5)
+
+    res = {"ok": True, "path": src, "keys": len(incoming_state)}
+    if as_json:
+        print(json.dumps(res, ensure_ascii=False))
+    else:
+        print(f"Imported Kova Studio profile ({res['keys']} settings) <- {src}")
 
 
 def cmd_restart():
@@ -242,6 +430,16 @@ def main():
         else:
             print(f"Unknown surface mode '{sub}'. Use: frosted | solid | toggle", file=sys.stderr)
             sys.exit(1)
+    elif cmd in ("opaque", "toggle-window-opaque"):
+        qs_ipc("toggleActiveWindowSurface")
+    elif cmd == "export-profile":
+        as_json = "--json" in args
+        pos = [a for a in args[1:] if not a.startswith("--")]
+        cmd_export_profile(pos[0] if pos else None, as_json=as_json)
+    elif cmd == "import-profile":
+        as_json = "--json" in args
+        pos = [a for a in args[1:] if not a.startswith("--")]
+        cmd_import_profile(pos[0] if pos else None, as_json=as_json)
     elif cmd == "bar":
         sub = args[1] if len(args) >= 2 else ""
         if sub in ("crown", "attached", "floating", "pills", "island"):

@@ -34,6 +34,8 @@ PanelWindow {
     readonly property bool isThisScreenActive: ShellState.resolvedActiveScreen === "" || (screen && ShellState.resolvedActiveScreen === screen.name)
     readonly property bool hasActiveDrawer: isThisScreenActive && (ShellState.controlCenterVisible || ShellState.mediaPopupVisible || ShellState.audioPopupVisible || ShellState.sysMonVisible)
     readonly property Item activeDrawerItem: ccDrawerLoader.item || mediaDrawerLoader.item || audioDrawerLoader.item || sysDrawerLoader.item
+    readonly property bool showSidebarLyrics: ShellState.showBarLyrics && !ShellState.gameMode && MediaService.hasPlayer && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
+    readonly property int maxLyricH: Math.max(0, Math.min(220, Math.round(railInner.height - topSec.implicitHeight - botSec.implicitHeight - 196)))
 
     anchors {
         left: !isRight
@@ -286,6 +288,7 @@ PanelWindow {
         height: vbar.height - vbar.vertPad * 2
 
         Item {
+            id: railInner
             anchors.fill: parent
             anchors.topMargin: vbar.isPills ? 0 : 8
             anchors.bottomMargin: vbar.isPills ? 0 : 8
@@ -294,6 +297,7 @@ PanelWindow {
             // TOP SECTION: Distro Launcher + Workspaces/Clock + Micro-Meters
             // ======================================================
             ColumnLayout {
+                id: topSec
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -516,7 +520,8 @@ PanelWindow {
                 id: vIsland
                 visible: ShellState.barShowCenter && !vbar.wsCenter
                 flat: !vbar.isPills
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(topSec.implicitHeight + 8 + Math.max(0, (railInner.height - topSec.implicitHeight - botSec.implicitHeight - 16 - height) / 2))
                 width: parent.width
                 implicitHeight: Math.max(66, centerCol.implicitHeight + 18)
                 height: implicitHeight
@@ -525,11 +530,21 @@ PanelWindow {
                 active: ShellState.mediaPopupOpen
 
                 Behavior on implicitHeight { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
 
                 MouseArea {
                     anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: ShellState.toggleMediaPopup()
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton && MediaService.hasPlayer) MediaService.playPause();
+                        else ShellState.toggleMediaPopup();
+                    }
+                    onWheel: wheel => {
+                        if (!MediaService.hasPlayer) return;
+                        if (wheel.angleDelta.y > 0) MediaService.previous();
+                        else if (wheel.angleDelta.y < 0) MediaService.next();
+                    }
                 }
 
                 ColumnLayout {
@@ -658,6 +673,41 @@ PanelWindow {
                         }
                         MouseArea { id: vPlayMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.playPause() }
                     }
+
+                    // In-rail vertical Live Lyrics (flows top -> bottom inside barW, 0px screen intrusion)
+                    Item {
+                        id: vLyricSlot
+                        visible: vbar.showSidebarLyrics && vbar.maxLyricH >= 52
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 3
+                        readonly property int slotH: visible
+                            ? Math.min(vbar.maxLyricH, Math.max(52, (vLyricLoader.item ? Math.ceil(vLyricLoader.item.implicitWidth) : 52) + 8))
+                            : 0
+                        implicitWidth: Math.min(24, vbar.barW - 10)
+                        implicitHeight: slotH
+                        clip: true
+
+                        Behavior on implicitHeight { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+
+                        Loader {
+                            id: vLyricLoader
+                            anchors.centerIn: parent
+                            active: vLyricSlot.visible
+                            rotation: 90
+                            width: vLyricSlot.slotH
+                            height: vLyricSlot.implicitWidth
+                            sourceComponent: KaraokeLine {
+                                anchors.centerIn: parent
+                                singleLine: true
+                                maxWidth: Math.max(46, vbar.maxLyricH - 8)
+                                pixelSize: 11
+                                text: MediaService.currentLyricLine
+                                progress: MediaService.currentLineProgress
+                                activeColor: Theme.primary
+                                dimColor: Theme.fgSurface
+                            }
+                        }
+                    }
                 }
             }
 
@@ -665,6 +715,7 @@ PanelWindow {
             // BOTTOM SECTION: Focus + REC + Game + Updates + Tray + Controls
             // ======================================================
             ColumnLayout {
+                id: botSec
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right

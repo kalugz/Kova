@@ -30,6 +30,9 @@ ShellRoot {
         function toggleLiquidGlass(): void {
             ShellState.toggleLiquidGlass();
         }
+        function toggleActiveWindowSurface(): void {
+            ShellState.toggleActiveWindowSurface();
+        }
 
         function toggleLauncher(): void {
             ShellState.toggleLauncher();

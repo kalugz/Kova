@@ -1,6 +1,12 @@
 .DS_Store
 *.bak
 *.log
+__pycache__/
+*.pyc
 config/matugen/generated/
 config/btop/themes/matugen.theme
 config/qt6ct/colors/matugen.conf
+config/hypr/modules/user_cursor.lua
+config/hypr/modules/user_animations.lua
+config/hypr/modules/user_binds.lua
+config/hypr/modules/user_rules.lua

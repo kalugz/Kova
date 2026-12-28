@@ -8,34 +8,115 @@ import subprocess
 import sys
 
 
-def read_int(path, default=0):
+SYS_ROOT = os.environ.get("KOVA_SYS_ROOT", "/sys")
+
+PRIMARY_CPU_HWMONS = (
+    "coretemp",
+    "k10temp",
+    "zenpower",
+    "zenpower3",
+    "k8temp",
+    "fam15h_power",
+    "cpu_thermal",
+    "soc_thermal",
+)
+FALLBACK_CPU_HWMONS = (
+    "thinkpad",
+    "dell_smm",
+    "asus-ec-sensors",
+    "nct6775",
+    "it87",
+    "acpitz",
+)
+PREFERRED_TEMP_LABELS = ("package", "tctl", "tdie", "core 0", "cpu")
+PREFERRED_TZ_TYPES = ("x86_pkg_temp", "tcpu", "cpu", "b0d4", "soc_thermal", "k10temp")
+
+
+def read_text(path, default=""):
     try:
-        return int(open(path).read().strip())
-    except Exception:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return f.read().strip()
+    except OSError:
         return default
 
 
-def get_cpu_temp():
-    for nf in glob.glob("/sys/class/hwmon/hwmon*/name"):
-        try:
-            name = open(nf).read().strip()
-            if name in ("k10temp", "coretemp", "zenpower", "thinkpad", "acpitz"):
-                val = read_int(nf[:-4] + "temp1_input", 0)
-                if val > 0:
-                    return val // 1000
-        except Exception:
-            pass
+def read_int(path, default=0):
+    raw = read_text(path, "")
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _valid_temp_c(millideg):
+    if 1000 <= millideg <= 130000:
+        return millideg // 1000
     return 0
+
+
+def _pick_hwmon_temp(hwmon_dir, preferred_labels=PREFERRED_TEMP_LABELS):
+    fallback = 0
+    for tf in sorted(glob.glob(os.path.join(hwmon_dir, "temp*_input"))):
+        tc = _valid_temp_c(read_int(tf, 0))
+        if tc <= 0:
+            continue
+        lbl = read_text(tf[:-6] + "_label", "").lower()
+        if lbl and any(lbl.startswith(pref) for pref in preferred_labels):
+            return tc
+        if fallback == 0:
+            fallback = tc
+    return fallback
+
+
+def get_cpu_temp():
+    hwmon_dirs = []
+    for nf in sorted(glob.glob(os.path.join(SYS_ROOT, "class/hwmon/hwmon*/name"))):
+        name = read_text(nf, "").lower()
+        if name:
+            hwmon_dirs.append((name, os.path.dirname(nf)))
+
+    # Tier 1: Direct CPU die/package sensors (Intel coretemp, AMD k10temp/zenpower, etc.)
+    for target in PRIMARY_CPU_HWMONS:
+        for name, hdir in hwmon_dirs:
+            if name == target:
+                tc = _pick_hwmon_temp(hdir)
+                if tc > 0:
+                    return tc
+
+    # Tier 2: Kernel thermal_zone CPU package sensors (Intel x86_pkg_temp, DPTF TCPU/B0D4)
+    tz_fallback = 0
+    for tz in sorted(glob.glob(os.path.join(SYS_ROOT, "class/thermal/thermal_zone*"))):
+        ttype = read_text(os.path.join(tz, "type"), "").lower()
+        tc = _valid_temp_c(read_int(os.path.join(tz, "temp"), 0))
+        if tc <= 0:
+            continue
+        if ttype and any(ttype.startswith(pref) for pref in PREFERRED_TZ_TYPES):
+            return tc
+        if tz_fallback == 0:
+            tz_fallback = tc
+
+    # Tier 3: Laptop EC / motherboard / ACPI hwmon fallback
+    for target in FALLBACK_CPU_HWMONS:
+        for name, hdir in hwmon_dirs:
+            if name == target:
+                tc = _pick_hwmon_temp(hdir)
+                if tc > 0:
+                    return tc
+
+    return tz_fallback
 
 
 def get_mem():
     mem = {}
     try:
-        for line in open("/proc/meminfo"):
-            if ":" in line:
-                k, v = line.split(":", 1)
-                if k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
-                    mem[k] = int(v.strip().split()[0])
+        with open("/proc/meminfo", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    if k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+                        mem[k] = int(v.strip().split()[0])
     except Exception:
         pass
     mt = max(1, mem.get("MemTotal", 1))
@@ -51,19 +132,92 @@ def get_mem():
     )
 
 
+def _nvidia_is_awake():
+    if not os.path.isdir(os.path.join(SYS_ROOT, "module/nvidia")):
+        return False
+    nv_devs = []
+    for vpath in sorted(glob.glob(os.path.join(SYS_ROOT, "bus/pci/devices/*/vendor"))):
+        if read_text(vpath, "").lower() == "0x10de":
+            nv_devs.append(os.path.dirname(vpath))
+    if not nv_devs:
+        return True
+    # Avoid invoking nvidia-smi if every NVIDIA GPU is runtime-suspended (prevents Optimus stutter)
+    for dev in nv_devs:
+        st = read_text(os.path.join(dev, "power/runtime_status"), "").lower()
+        if st != "suspended":
+            return True
+    return False
+
+
+def _intel_gpu_pct(drm_card_dir, dev_dir):
+    busy_path = os.path.join(dev_dir, "gpu_busy_percent")
+    if os.path.exists(busy_path):
+        return max(0, min(100, read_int(busy_path, 0)))
+
+    # Pure non-blocking sysfs frequency-based utilization for Intel i915 & xe GPUs
+    freq_triples = [
+        (
+            os.path.join(drm_card_dir, "gt_act_freq_mhz"),
+            os.path.join(drm_card_dir, "gt_min_freq_mhz"),
+            os.path.join(drm_card_dir, "gt_max_freq_mhz"),
+        ),
+        (
+            os.path.join(drm_card_dir, "gt_cur_freq_mhz"),
+            os.path.join(drm_card_dir, "gt_min_freq_mhz"),
+            os.path.join(drm_card_dir, "gt_max_freq_mhz"),
+        ),
+        (
+            os.path.join(drm_card_dir, "gt/gt0/rps_act_freq_mhz"),
+            os.path.join(drm_card_dir, "gt/gt0/rps_min_freq_mhz"),
+            os.path.join(drm_card_dir, "gt/gt0/rps_max_freq_mhz"),
+        ),
+        (
+            os.path.join(drm_card_dir, "gt/gt0/rps_cur_freq_mhz"),
+            os.path.join(drm_card_dir, "gt/gt0/rps_min_freq_mhz"),
+            os.path.join(drm_card_dir, "gt/gt0/rps_max_freq_mhz"),
+        ),
+        (
+            os.path.join(dev_dir, "tile0/gt0/freq0/act_freq"),
+            os.path.join(dev_dir, "tile0/gt0/freq0/min_freq"),
+            os.path.join(dev_dir, "tile0/gt0/freq0/max_freq"),
+        ),
+        (
+            os.path.join(dev_dir, "tile0/gt0/freq0/cur_freq"),
+            os.path.join(dev_dir, "tile0/gt0/freq0/min_freq"),
+            os.path.join(dev_dir, "tile0/gt0/freq0/max_freq"),
+        ),
+    ]
+    for cur_p, min_p, max_p in freq_triples:
+        if os.path.exists(cur_p) and os.path.exists(max_p):
+            cur = read_int(cur_p, -1)
+            mx = read_int(max_p, 0)
+            mn = read_int(min_p, 0) if os.path.exists(min_p) else 0
+            if cur >= 0 and mx > 0:
+                if cur == 0:
+                    return 0
+                span = max(1, mx - mn) if mx > mn else mx
+                base = mn if mx > mn else 0
+                return max(0, min(100, round((cur - base) * 100.0 / span)))
+    return None
+
+
 def get_gpu():
+    drm_cards = sorted(glob.glob(os.path.join(SYS_ROOT, "class/drm/card[0-9]")))
+
     # 1. AMD / DRM sysfs (amdgpu / radeonsi)
-    for card in sorted(glob.glob("/sys/class/drm/card[0-9]/device")):
+    for drm_card in drm_cards:
+        card = os.path.join(drm_card, "device")
+        vendor = read_text(os.path.join(card, "vendor"), "").lower()
         busy_path = os.path.join(card, "gpu_busy_percent")
         vram_used_p = os.path.join(card, "mem_info_vram_used")
         vram_tot_p = os.path.join(card, "mem_info_vram_total")
-        if os.path.exists(busy_path) or os.path.exists(vram_tot_p):
+        if vendor != "0x8086" and (os.path.exists(busy_path) or os.path.exists(vram_tot_p)):
             busy = read_int(busy_path, 0)
             vused = read_int(vram_used_p, 0) // (1024 * 1024)
             vtot = read_int(vram_tot_p, 0) // (1024 * 1024)
             temp = 0
-            for tf in glob.glob(os.path.join(card, "hwmon/hwmon*/temp1_input")):
-                temp = read_int(tf, 0) // 1000
+            for hdir in sorted(glob.glob(os.path.join(card, "hwmon/hwmon*"))):
+                temp = _pick_hwmon_temp(hdir, ("edge", "junction", "gpu"))
                 if temp > 0:
                     break
             return {
@@ -75,8 +229,8 @@ def get_gpu():
                 "vramPct": round(vused * 100.0 / max(1, vtot)) if vtot > 0 else 0,
             }
 
-    # 2. NVIDIA fallback via nvidia-smi
-    if shutil.which("nvidia-smi"):
+    # 2. NVIDIA fallback via nvidia-smi (only if active — never wake runtime-suspended Optimus dGPU)
+    if shutil.which("nvidia-smi") and _nvidia_is_awake():
         try:
             out = subprocess.check_output(
                 [
@@ -85,15 +239,16 @@ def get_gpu():
                     "--format=csv,noheader,nounits",
                 ],
                 text=True,
-                timeout=2,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
             ).strip()
             if out:
                 parts = [int(x.strip()) for x in out.splitlines()[0].split(",")]
                 if len(parts) >= 4:
                     return {
                         "available": True,
-                        "pct": parts[0],
-                        "temp": parts[1],
+                        "pct": max(0, min(100, parts[0])),
+                        "temp": max(0, min(130, parts[1])),
                         "vramUsedMb": parts[2],
                         "vramTotalMb": parts[3],
                         "vramPct": round(parts[2] * 100.0 / max(1, parts[3])),
@@ -101,12 +256,36 @@ def get_gpu():
         except Exception:
             pass
 
+    # 3. Intel iGPU / Arc (0x8086 — i915 / xe non-blocking sysfs)
+    for drm_card in drm_cards:
+        card = os.path.join(drm_card, "device")
+        if read_text(os.path.join(card, "vendor"), "").lower() != "0x8086":
+            continue
+        pct = _intel_gpu_pct(drm_card, card)
+        temp = 0
+        for hdir in sorted(glob.glob(os.path.join(card, "hwmon/hwmon*"))):
+            temp = _pick_hwmon_temp(hdir, ("gpu", "pkg", "die", "edge"))
+            if temp > 0:
+                break
+        vtot = (read_int(os.path.join(card, "mem_info_vram_total"), 0) or read_int(os.path.join(card, "lmem_total_bytes"), 0)) // (1024 * 1024)
+        vused = read_int(os.path.join(card, "mem_info_vram_used"), 0) // (1024 * 1024)
+        if pct is not None or temp > 0 or vtot > 0:
+            return {
+                "available": True,
+                "pct": pct if pct is not None else 0,
+                "temp": temp,
+                "vramUsedMb": vused,
+                "vramTotalMb": vtot,
+                "vramPct": round(vused * 100.0 / max(1, vtot)) if vtot > 0 else 0,
+            }
+
     return {"available": False, "pct": 0, "temp": 0, "vramUsedMb": 0, "vramTotalMb": 0, "vramPct": 0}
 
 
 def get_uptime():
     try:
-        secs = int(float(open("/proc/uptime").read().split()[0]))
+        with open("/proc/uptime", encoding="utf-8", errors="ignore") as f:
+            secs = int(float(f.read().split()[0]))
         d, rem = divmod(secs, 86400)
         h, rem = divmod(rem, 3600)
         m = rem // 60

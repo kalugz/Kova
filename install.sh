@@ -38,6 +38,7 @@ LINKS=(
     "local/bin/qs-display|$BIN_DIR/qs-display"
     "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
     "local/bin/qs-eq|$BIN_DIR/qs-eq"
+    "local/bin/qs-fastfetch|$BIN_DIR/qs-fastfetch"
     "local/bin/qs-hypr-sync|$BIN_DIR/qs-hypr-sync"
     "local/bin/qs-lyrics|$BIN_DIR/qs-lyrics"
     "local/bin/qs-netbt|$BIN_DIR/qs-netbt"
@@ -207,7 +208,7 @@ print_banner_and_confirm() {
 
     printf "\n"
     printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.2 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.3 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
     printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
     printf "  ${C_DIM}OS      :${C_RESET} %s (${C_DIM}init:${C_RESET} %s)\n" "$os_name" "$init_name"
     printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"

@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""qs-fastfetch — Kova Fastfetch Studio backend.
+Generates 5 curated ~/.config/fastfetch/config.jsonc presets with optional
+Matugen v4 truecolor theming, safe .bak backups, and non-destructive previews.
+"""
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+FASTFETCH_DIR = os.path.join(HOME, ".config/fastfetch")
+FASTFETCH_CONF = os.path.join(FASTFETCH_DIR, "config.jsonc")
+FASTFETCH_BAK = FASTFETCH_CONF + ".bak"
+STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
+COLORS_FILE = os.path.join(HOME, ".config/quickshell/colors.json")
+STUDIO_HEADER = "// Managed by Kova Fastfetch Studio"
+
+VALID_PRESETS = ("minimal", "compact", "kova", "full", "image")
+
+
+def load_json(path):
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def hex_to_ansi(hex_col, fallback="blue"):
+    s = str(hex_col or "").strip().lstrip("#")
+    if len(s) == 6:
+        try:
+            r, g, b = int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+            return f"38;2;{r};{g};{b}"
+        except ValueError:
+            pass
+    return fallback
+
+
+def resolve_palette(use_matugen: bool):
+    if use_matugen:
+        c = load_json(COLORS_FILE)
+        c1 = hex_to_ansi(c.get("primary"), "blue")
+        c2 = hex_to_ansi(c.get("tertiary"), "magenta")
+        c3 = hex_to_ansi(c.get("secondary"), "cyan")
+        dim = hex_to_ansi(c.get("outline"), "bright_black")
+        return c1, c2, c3, dim
+    return "green", "blue", "yellow", "bright_black"
+
+
+def resolve_image_path(custom_image: str) -> str:
+    cand = os.path.expanduser(str(custom_image or "").strip())
+    if cand and os.path.isfile(cand):
+        return cand
+    st = load_json(STATE_FILE)
+    wall = os.path.expanduser(str(st.get("wallpaper", "") or "").strip())
+    if wall and os.path.isfile(wall):
+        return wall
+    return ""
+
+
+def build_config(preset: str, use_matugen: bool, custom_image: str = "", for_pipe_preview: bool = False) -> dict:
+    if preset not in VALID_PRESETS:
+        preset = "compact"
+    c1, c2, c3, dim = resolve_palette(use_matugen)
+
+    # Logo configuration
+    if preset == "full":
+        logo = {
+            "type": "auto",
+            "padding": {"top": 1, "left": 2, "right": 3},
+            "color": {"1": c1, "2": c2},
+        }
+    elif preset == "image":
+        img = resolve_image_path(custom_image)
+        if img and not for_pipe_preview:
+            logo = {
+                "type": "kitty",
+                "source": img,
+                "width": 26,
+                "padding": {"top": 1, "left": 2, "right": 3},
+            }
+        else:
+            logo = {
+                "type": "small",
+                "padding": {"top": 1, "left": 2, "right": 3},
+                "color": {"1": c1, "2": c2},
+            }
+    else:
+        logo = {
+            "type": "small",
+            "padding": {"top": 1, "left": 2, "right": 3},
+            "color": {"1": c1, "2": c2},
+        }
+
+    title_mod = {
+        "type": "title",
+        "format": f"{{#{c1}}}{{user-name}}{{#default}}@{{#{c2}}}{{host-name}}",
+    }
+    sep_mod = {
+        "type": "custom",
+        "format": f"{{#{dim}}}────────────────────────────",
+    }
+
+    if preset == "minimal":
+        modules = [
+            title_mod,
+            {"type": "os", "key": "  OS", "keyColor": c1, "format": "{name}"},
+            {"type": "kernel", "key": "󰌽  Kernel", "keyColor": c2, "format": "{release}"},
+            {"type": "wm", "key": "  WM", "keyColor": c3, "format": "{pretty-name}"},
+            {"type": "shell", "key": "󰆍  Shell", "keyColor": c1, "format": "{pretty-name}"},
+            {"type": "memory", "key": "󰍛  RAM", "keyColor": c2, "format": "{used} / {total}"},
+            {"type": "colors", "symbol": "circle"},
+        ]
+        key_w = 11
+    elif preset == "kova":
+        st = load_json(STATE_FILE)
+        glass = str(st.get("glassMode", "frosted")).capitalize()
+        theme_lbl = str(st.get("colorPreset", "matugen"))
+        if theme_lbl == "matugen":
+            theme_lbl = "Matugen v4"
+        modules = [
+            {
+                "type": "custom",
+                "format": f"{{#{c1}}}◆ KOVA{{#{dim}}}  ·  {{#{c2}}}Material 3 Wayland Shell",
+            },
+            title_mod,
+            sep_mod,
+            {"type": "os", "key": "  OS", "keyColor": c1, "format": "{pretty-name}"},
+            {"type": "kernel", "key": "󰌽  Kernel", "keyColor": c2, "format": "{release}"},
+            {"type": "wm", "key": "  WM", "keyColor": c3, "format": "{pretty-name} {version}"},
+            {"type": "custom", "key": "󰂵  Shell UI", "keyColor": c1, "format": f"Kova ({glass} · {theme_lbl})"},
+            {"type": "cpu", "key": "󰻠  CPU", "keyColor": c2, "format": "{name}"},
+            {"type": "gpu", "key": "󰢮  GPU", "keyColor": c3, "format": "{name}"},
+            {"type": "memory", "key": "󰍛  RAM", "keyColor": c1, "format": "{used} / {total} ({percentage})"},
+            {"type": "uptime", "key": "󰅐  Uptime", "keyColor": c2},
+            "break",
+            {"type": "colors", "symbol": "circle"},
+        ]
+        key_w = 13
+    elif preset == "full":
+        modules = [
+            title_mod,
+            sep_mod,
+            {"type": "os", "key": "  OS", "keyColor": c1, "format": "{pretty-name} ({arch})"},
+            {"type": "host", "key": "󰌢  Host", "keyColor": c2},
+            {"type": "kernel", "key": "󰌽  Kernel", "keyColor": c3, "format": "{release}"},
+            {"type": "uptime", "key": "󰅐  Uptime", "keyColor": c1},
+            {"type": "packages", "key": "󰏖  Pkgs", "keyColor": c2},
+            {"type": "shell", "key": "󰆍  Shell", "keyColor": c3, "format": "{pretty-name} {version}"},
+            {"type": "display", "key": "󰍹  Display", "keyColor": c1, "compactType": "original"},
+            {"type": "wm", "key": "  WM", "keyColor": c2, "format": "{pretty-name} {version}"},
+            {"type": "terminal", "key": "󰄛  Term", "keyColor": c3, "format": "{pretty-name}"},
+            {"type": "cpu", "key": "󰻠  CPU", "keyColor": c1, "format": "{name} ({cores-logical})"},
+            {"type": "gpu", "key": "󰢮  GPU", "keyColor": c2, "format": "{name}"},
+            {"type": "memory", "key": "󰍛  RAM", "keyColor": c3, "format": "{used} / {total} ({percentage})"},
+            {"type": "swap", "key": "󰓡  Swap", "keyColor": c1, "format": "{used} / {total}"},
+            {"type": "disk", "key": "󰋊  Disk /", "keyColor": c2, "folders": "/"},
+            "break",
+            {"type": "colors", "symbol": "block"},
+        ]
+        key_w = 13
+    elif preset == "image":
+        img = resolve_image_path(custom_image)
+        img_name = os.path.basename(img) if img else "Default ASCII"
+        modules = [
+            title_mod,
+            sep_mod,
+            {"type": "os", "key": "  OS", "keyColor": c1, "format": "{pretty-name}"},
+            {"type": "kernel", "key": "󰌽  Kernel", "keyColor": c2, "format": "{release}"},
+            {"type": "wm", "key": "  WM", "keyColor": c3, "format": "{pretty-name} {version}"},
+            {"type": "shell", "key": "󰆍  Shell", "keyColor": c1, "format": "{pretty-name}"},
+            {"type": "terminal", "key": "󰄛  Term", "keyColor": c2, "format": "{pretty-name}"},
+            {"type": "cpu", "key": "󰻠  CPU", "keyColor": c3, "format": "{name}"},
+            {"type": "memory", "key": "󰍛  RAM", "keyColor": c1, "format": "{used} / {total} ({percentage})"},
+            {"type": "uptime", "key": "󰅐  Uptime", "keyColor": c2},
+            {"type": "custom", "key": "󰋩  Image", "keyColor": c3, "format": img_name},
+            "break",
+            {"type": "colors", "symbol": "circle"},
+        ]
+        key_w = 12
+    else:
+        # compact (Kova classic)
+        modules = [
+            title_mod,
+            sep_mod,
+            {"type": "os", "key": "  OS", "keyColor": c1, "format": "{name}"},
+            {"type": "kernel", "key": "󰌽  Kernel", "keyColor": c2, "format": "{release}"},
+            {"type": "wm", "key": "  WM", "keyColor": c3, "format": "{pretty-name} {version}"},
+            {"type": "shell", "key": "󰆍  Shell", "keyColor": c1, "format": "{pretty-name} {version}"},
+            {"type": "terminal", "key": "󰄛  Term", "keyColor": c2, "format": "{pretty-name}"},
+            {"type": "packages", "key": "󰏖  Pkgs", "keyColor": c3},
+            {"type": "uptime", "key": "󰅐  Uptime", "keyColor": c1},
+            {"type": "memory", "key": "󰍛  RAM", "keyColor": c2, "format": "{used} / {total} ({percentage})"},
+            "break",
+            {"type": "colors", "symbol": "circle"},
+        ]
+        key_w = 12
+
+    return {
+        "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+        "logo": logo,
+        "display": {
+            "separator": "  ",
+            "key": {"width": key_w},
+        },
+        "modules": modules,
+    }
+
+
+def write_config(preset: str, use_matugen: bool, custom_image: str = "") -> bool:
+    os.makedirs(FASTFETCH_DIR, exist_ok=True)
+    # Preserve user's original/non-Studio config safely in .bak before first Studio write
+    if os.path.isfile(FASTFETCH_CONF):
+        try:
+            with open(FASTFETCH_CONF, encoding="utf-8", errors="ignore") as f:
+                first_line = f.readline().strip()
+            if not os.path.exists(FASTFETCH_BAK) or not first_line.startswith(STUDIO_HEADER):
+                shutil.copy2(FASTFETCH_CONF, FASTFETCH_BAK)
+        except OSError:
+            pass
+
+    cfg = build_config(preset, use_matugen, custom_image, for_pipe_preview=False)
+    rendered = f"{STUDIO_HEADER} (preset: {preset}, matugen: {str(use_matugen).lower()})\n" + json.dumps(cfg, indent=4, ensure_ascii=False) + "\n"
+    tmp = FASTFETCH_CONF + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(rendered)
+    os.replace(tmp, FASTFETCH_CONF)
+    return True
+
+
+def restore_backup() -> bool:
+    if not os.path.isfile(FASTFETCH_BAK):
+        return False
+    shutil.copy2(FASTFETCH_BAK, FASTFETCH_CONF)
+    return True
+
+
+ANSI_FG = {
+    30: "#4c566a", 31: "#f38ba8", 32: "#a6e3a1", 33: "#f9e2af",
+    34: "#89b4fa", 35: "#cba6f7", 36: "#94e2d5", 37: "#e2e4ec",
+    90: "#6c7086", 91: "#ff9eb5", 92: "#b9f2b4", 93: "#fcebb8",
+    94: "#a6c8ff", 95: "#dfc2ff", 96: "#a8f0e4", 97: "#ffffff",
+}
+ANSI_BG = {
+    40: "#4c566a", 41: "#f38ba8", 42: "#a6e3a1", 43: "#f9e2af",
+    44: "#89b4fa", 45: "#cba6f7", 46: "#94e2d5", 47: "#e2e4ec",
+    100: "#6c7086", 101: "#ff9eb5", 102: "#b9f2b4", 103: "#fcebb8",
+    104: "#a6c8ff", 105: "#dfc2ff", 106: "#a8f0e4", 107: "#ffffff",
+}
+CSI_RE = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
+
+
+def ansi_to_html(raw: str) -> str:
+    out_lines = []
+    fg = None
+    bg = None
+    bold = False
+
+    def wrap(chunk: str) -> str:
+        if not chunk:
+            return ""
+        esc = html.escape(chunk)
+        styles = []
+        if fg:
+            styles.append(f"color:{fg}")
+        if bg:
+            styles.append(f"background-color:{bg}")
+        if bold:
+            styles.append("font-weight:bold")
+        if styles:
+            return f'<span style="{";".join(styles)}">{esc}</span>'
+        return esc
+
+    for line in raw.splitlines():
+        pos = 0
+        col = 0
+        parts = []
+        for m in CSI_RE.finditer(line):
+            seg = line[pos:m.start()]
+            if seg:
+                parts.append(wrap(seg))
+                col += len(seg)
+            params_str, cmd = m.group(1), m.group(2)
+            if cmd == "G":
+                target = max(1, int(params_str or "1")) - 1
+                pad = max(1, target - col) if col > 0 else max(0, target - col)
+                parts.append(" " * pad)
+                col += pad
+            elif cmd == "C":
+                pad = max(1, int(params_str or "1"))
+                parts.append(" " * pad)
+                col += pad
+            elif cmd == "m":
+                nums = [int(x) if x.isdigit() else 0 for x in params_str.split(";")] if params_str else [0]
+                idx = 0
+                while idx < len(nums):
+                    code = nums[idx]
+                    if code == 0:
+                        fg = None
+                        bg = None
+                        bold = False
+                    elif code == 1:
+                        bold = True
+                    elif code == 22:
+                        bold = False
+                    elif code == 39:
+                        fg = None
+                    elif code == 49:
+                        bg = None
+                    elif code in ANSI_FG:
+                        fg = ANSI_FG[code]
+                    elif code in ANSI_BG:
+                        bg = ANSI_BG[code]
+                    elif code == 38 and idx + 4 < len(nums) and nums[idx + 1] == 2:
+                        fg = f"#{nums[idx+2]:02x}{nums[idx+3]:02x}{nums[idx+4]:02x}"
+                        idx += 4
+                    elif code == 48 and idx + 4 < len(nums) and nums[idx + 1] == 2:
+                        bg = f"#{nums[idx+2]:02x}{nums[idx+3]:02x}{nums[idx+4]:02x}"
+                        idx += 4
+                    idx += 1
+            pos = m.end()
+        tail = line[pos:]
+        if tail:
+            parts.append(wrap(tail))
+        out_lines.append("".join(parts))
+
+    while out_lines and not out_lines[-1].strip():
+        out_lines.pop()
+    return '<pre style="margin:0; white-space:pre;">' + "\n".join(out_lines) + "</pre>"
+
+
+def run_preview(preset: str, use_matugen: bool, custom_image: str = "") -> dict:
+    ff_bin = shutil.which("fastfetch")
+    has_bak = os.path.isfile(FASTFETCH_BAK)
+    img_resolved = resolve_image_path(custom_image) if preset == "image" else ""
+    if not ff_bin:
+        return {
+            "installed": False,
+            "version": "",
+            "hasBackup": has_bak,
+            "imageResolved": img_resolved,
+            "text": "",
+            "html": "",
+        }
+
+    ver = ""
+    try:
+        r = subprocess.run([ff_bin, "--version"], capture_output=True, text=True, timeout=2)
+        ver = (r.stdout or "").strip().splitlines()[0]
+    except Exception:
+        pass
+
+    cfg = build_config(preset, use_matugen, custom_image, for_pipe_preview=True)
+    raw = ""
+    try:
+        r = subprocess.run(
+            [ff_bin, "-c", "-", "--pipe", "false"],
+            input=json.dumps(cfg, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        raw = (r.stdout or "").rstrip()
+    except Exception:
+        raw = ""
+
+    plain = CSI_RE.sub("", raw)
+    return {
+        "installed": True,
+        "version": ver,
+        "hasBackup": has_bak,
+        "imageResolved": img_resolved,
+        "text": plain,
+        "html": ansi_to_html(raw) if raw else "",
+    }
+
+
+def parse_args(args):
+    st = load_json(STATE_FILE)
+    preset = str(st.get("fastfetchPreset", "compact") or "compact")
+    use_matugen = bool(st.get("fastfetchUseMatugen", False))
+    custom_image = str(st.get("fastfetchCustomImage", "") or "")
+
+    i = 0
+    positional = []
+    while i < len(args):
+        a = args[i]
+        if a == "--matugen" and i + 1 < len(args):
+            use_matugen = args[i + 1].lower() in ("1", "true", "yes", "on")
+            i += 2
+        elif a == "--image" and i + 1 < len(args):
+            custom_image = args[i + 1]
+            i += 2
+        else:
+            positional.append(a)
+            i += 1
+    if positional:
+        preset = positional[0]
+    return preset, use_matugen, custom_image
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    rest = sys.argv[2:]
+
+    if cmd == "status":
+        ff_bin = shutil.which("fastfetch")
+        st = load_json(STATE_FILE)
+        print(json.dumps({
+            "installed": ff_bin is not None,
+            "hasBackup": os.path.isfile(FASTFETCH_BAK),
+            "preset": st.get("fastfetchPreset", "compact"),
+            "useMatugen": bool(st.get("fastfetchUseMatugen", False)),
+            "customImage": st.get("fastfetchCustomImage", ""),
+        }, ensure_ascii=False))
+        return
+
+    if cmd == "preview":
+        preset, use_matugen, custom_image = parse_args(rest)
+        print(json.dumps(run_preview(preset, use_matugen, custom_image), ensure_ascii=False))
+        return
+
+    if cmd == "apply":
+        preset, use_matugen, custom_image = parse_args(rest)
+        write_config(preset, use_matugen, custom_image)
+        print(json.dumps({"ok": True, "preset": preset, "useMatugen": use_matugen, "hasBackup": os.path.isfile(FASTFETCH_BAK)}))
+        return
+
+    if cmd == "sync-matugen":
+        st = load_json(STATE_FILE)
+        if bool(st.get("fastfetchUseMatugen", False)) and shutil.which("fastfetch"):
+            preset = str(st.get("fastfetchPreset", "compact") or "compact")
+            custom_image = str(st.get("fastfetchCustomImage", "") or "")
+            write_config(preset, True, custom_image)
+        return
+
+    if cmd == "restore-backup":
+        ok = restore_backup()
+        print(json.dumps({"ok": ok, "hasBackup": os.path.isfile(FASTFETCH_BAK)}))
+        return
+
+    print("Usage: qs-fastfetch status | preview [preset] [--matugen 0|1] [--image path] | apply [preset] ... | sync-matugen | restore-backup", file=sys.stderr)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -24,9 +25,11 @@ PanelWindow {
     property string searchQuery: ""
     property bool searchExpanded: false
     property string profileNameDraft: ""
+    property string studioBackupPathDraft: "~/kova-profile.json"
     property string ruleClassDraft: ""
     property bool ruleFloatDraft: true
     property bool ruleCenterDraft: true
+    property bool ruleNoBlurDraft: false
     property real ruleOpacityDraft: 0.0
     property int ruleWsDraft: 0
     property bool kbModSuper: true
@@ -146,7 +149,7 @@ PanelWindow {
     }
 
     readonly property var navItems: [
-        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains popup attached floating motion animation spring stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
+        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring bezier curve stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
         { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached island notch height workspace launcher dock apps pin control center side sheet actions lyrics clock" },
         { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
@@ -155,12 +158,13 @@ PanelWindow {
         { idx: 6, grp: "hw",     icon: "󰍹", label: I18n.t("setTabDisplay"), kw: "display monitor screen hz refresh rate scale vrr night light warmth temperature ddcutil brightness nwg-displays" },
         { idx: 7, grp: "hw",     icon: "󰖩", label: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network ssid bluetooth bt pair connect battery" },
         { idx: 8, grp: "sys",    icon: "󰖐", label: I18n.t("setTabWeather"), kw: "weather city location latitude longitude language english polski french german spanish keyboard layout azerty qwertz xkb region" },
-        { idx: 9, grp: "sys",    icon: ShellState.distroIcon, label: I18n.t("setTabSystem"), kw: "system about keybinds cheat sheet reload hyprland sync update kova restart shell doctor device desktop laptop welcome" },
+        { idx: 9, grp: "sys",    icon: ShellState.distroIcon, label: I18n.t("setTabSystem"), kw: "system about keybinds cheat sheet reload hyprland sync update release version changelog github kova restart shell doctor device desktop laptop welcome" },
         { idx: 10, grp: "appear", icon: "󰆓", label: I18n.t("setTabProfiles"), kw: "profiles preset snapshot save look wallpaper export import json backup switch theme" },
         { idx: 11, grp: "work",   icon: "󰖲", label: I18n.t("setTabWindows"), kw: "windows borders thickness angle shadows tiling dwindle master focus follows mouse touchpad sensitivity window rules opacity float workspace" },
         { idx: 12, grp: "work",   icon: "󰂚", label: I18n.t("setTabNotifications"), kw: "notifications toast alerts position timeout compact privacy sound mute app dnd" },
         { idx: 13, grp: "work",   icon: "󰌌", label: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys super bind exec dispatch hyprland custom editor" },
-        { idx: 14, grp: "appear", icon: "󰌾", label: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal media weather blur dim greeting" }
+        { idx: 14, grp: "appear", icon: "󰌾", label: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position top center bottom date format battery avatar media weather blur dim greeting" },
+        { idx: 15, grp: "appear", icon: "󰆍", label: I18n.t("setTabFastfetch"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs image matugen preview" }
     ]
 
     readonly property var searchIndex: [
@@ -168,11 +172,13 @@ PanelWindow {
         { tab: 11, sub: -1, icon: "󰖲", label: I18n.t("winCardStyle") + " & " + I18n.t("winCardRules"), subLbl: I18n.t("setTabWindows"), kw: "windows borders shadow range dwindle master focus mouse touchpad window rule float opacity workspace" },
         { tab: 12, sub: -1, icon: "󰂚", label: I18n.t("notifCardPos") + " & " + I18n.t("notifCardMuted"), subLbl: I18n.t("setTabNotifications"), kw: "notifications toast position top bottom center timeout compact privacy sound mute app" },
         { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("kbCardAdd"), subLbl: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys custom bind editor super shift ctrl alt" },
-        { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal media weather blur dim greeting" },
+        { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position date format battery avatar media weather blur dim greeting" },
+        { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch"), subLbl: I18n.t("setGrpAppear"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs custom image matugen preview" },
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
-        { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
+        { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size hyprcursor xcursor vimix adwaita kursor" },
+        { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed bezier curve cubic instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
         { tab: 0, sub: -1, icon: "󰊴", label: I18n.t("setAutoGameMode"), subLbl: I18n.t("setTabGlass"), kw: "game mode auto fullscreen gamescope fps" },
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
         { tab: 1, sub: -1, icon: "󰈊", label: I18n.t("setCustomAccent") + " & " + I18n.t("setAccentVibrancy"), subLbl: I18n.t("setTabTheme"), kw: "custom accent color hex picker swatch vibrancy saturation" },
@@ -223,16 +229,124 @@ PanelWindow {
             case 11: return ShellState.windowLayout.toUpperCase() + "  ·  " + ShellState.userWindowRules.length + " rules";
             case 12: return ShellState.notifPosition.toUpperCase() + "  ·  " + ShellState.notifTimeoutSec + "s";
             case 13: return ShellState.userKeybinds.length + " custom";
-            case 14: return ShellState.lockClockStyle.toUpperCase();
+            case 14: return ShellState.lockClockStyle.toUpperCase() + "  ·  " + ShellState.lockClockSize + "px";
+            case 15: return ShellState.fastfetchPreset.toUpperCase() + (ShellState.fastfetchUseMatugen ? "  ·  MATUGEN" : "");
             default: return "";
         }
     }
 
     property var detectedThemeApps: ({ firefox: true, spicetify: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
+    property var cursorThemes: []
+    property bool cursorThemesLoaded: false
+    property bool fastfetchInstalled: true
+    property bool fastfetchHasBackup: false
+    property bool fastfetchPreviewLoading: false
+    property string fastfetchPreviewHtml: ""
+    property string fastfetchPreviewText: ""
+    property string fastfetchVersion: ""
+    property string fastfetchImageResolved: ""
+    property string fastfetchImageDraft: ShellState.fastfetchCustomImage
+    property string fastfetchStatusMsg: ""
 
     function refreshDetectedApps() {
         detectAppsProc.running = false;
         detectAppsProc.running = true;
+    }
+
+    function refreshCursorThemes() {
+        cursorListProc.running = false;
+        cursorListProc.running = true;
+    }
+
+    function refreshFastfetchPreview(presetArg, matugenArg, imgArg) {
+        const p = presetArg !== undefined ? String(presetArg) : ShellState.fastfetchPreset;
+        const m = matugenArg !== undefined ? !!matugenArg : ShellState.fastfetchUseMatugen;
+        const img = imgArg !== undefined ? String(imgArg) : ShellState.fastfetchCustomImage;
+        win.fastfetchPreviewLoading = true;
+        fastfetchPreviewProc.running = false;
+        fastfetchPreviewProc.command = [
+            Quickshell.env("HOME") + "/.local/bin/qs-fastfetch",
+            "preview", p, "--matugen", m ? "1" : "0", "--image", img
+        ];
+        fastfetchPreviewProc.running = true;
+    }
+
+    function applyFastfetchChoice(presetId, matugenVal, imgVal) {
+        const p = presetId !== undefined ? String(presetId) : ShellState.fastfetchPreset;
+        const m = matugenVal !== undefined ? !!matugenVal : ShellState.fastfetchUseMatugen;
+        const img = imgVal !== undefined ? String(imgVal) : ShellState.fastfetchCustomImage;
+        win.fastfetchImageDraft = img;
+        ShellState.applyFastfetch(p, m, img);
+        win.fastfetchHasBackup = true;
+        win.fastfetchStatusMsg = I18n.t("ffSavedToast");
+        ffToastTimer.restart();
+        refreshFastfetchPreview(p, m, img);
+    }
+
+    Timer {
+        id: ffToastTimer
+        interval: 2600
+        repeat: false
+        onTriggered: win.fastfetchStatusMsg = ""
+    }
+
+    Process {
+        id: fastfetchPreviewProc
+        stdout: StdioCollector {
+            id: ffPrevCollector
+            waitForEnd: true
+            onStreamFinished: {
+                win.fastfetchPreviewLoading = false;
+                try {
+                    const d = JSON.parse(String(ffPrevCollector.text || "{}").trim());
+                    win.fastfetchInstalled = d.installed !== false;
+                    win.fastfetchHasBackup = !!d.hasBackup;
+                    win.fastfetchVersion = String(d.version || "");
+                    win.fastfetchImageResolved = String(d.imageResolved || "");
+                    win.fastfetchPreviewHtml = String(d.html || "");
+                    win.fastfetchPreviewText = String(d.text || "");
+                } catch (e) {}
+            }
+        }
+        onRunningChanged: {
+            if (!running) win.fastfetchPreviewLoading = false;
+        }
+    }
+
+    Process {
+        id: fastfetchRestoreProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-fastfetch", "restore-backup"]
+        stdout: StdioCollector {
+            id: ffRestCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(ffRestCollector.text || "{}").trim());
+                    if (d.ok) {
+                        win.fastfetchStatusMsg = I18n.t("ffRestoredToast");
+                        ffToastTimer.restart();
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: cursorListProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-cursors"]
+        stdout: StdioCollector {
+            id: cursorListCollector
+            waitForEnd: true
+            onStreamFinished: {
+                win.cursorThemesLoaded = true;
+                try {
+                    const arr = JSON.parse(String(cursorListCollector.text || "[]").trim());
+                    win.cursorThemes = Array.isArray(arr) ? arr : [];
+                } catch (e) {
+                    win.cursorThemes = [];
+                }
+            }
+        }
     }
 
     Process {
@@ -251,11 +365,14 @@ PanelWindow {
 
     Component.onCompleted: {
         Qt.callLater(() => { entered = true; });
-        if (ShellState.settingsTab === 1) refreshDetectedApps();
+        if (ShellState.settingsTab === 0) refreshCursorThemes();
+        else if (ShellState.settingsTab === 1) refreshDetectedApps();
         else if (ShellState.settingsTab === 6) refreshDisplays();
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
             NetworkService.refreshBt();
+        } else if (ShellState.settingsTab === 15) {
+            refreshFastfetchPreview();
         }
     }
 
@@ -264,11 +381,15 @@ PanelWindow {
         function onSettingsTabChanged() {
             tabRevealAnim.restart();
             settingsFlick.contentY = 0;
-            if (ShellState.settingsTab === 1) win.refreshDetectedApps();
+            if (ShellState.settingsTab === 0 && !win.cursorThemesLoaded) win.refreshCursorThemes();
+            else if (ShellState.settingsTab === 1) win.refreshDetectedApps();
             else if (ShellState.settingsTab === 6) win.refreshDisplays();
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
                 NetworkService.refreshBt();
+            } else if (ShellState.settingsTab === 15) {
+                win.fastfetchImageDraft = ShellState.fastfetchCustomImage;
+                win.refreshFastfetchPreview();
             }
         }
         function onCustomAccentChanged() {
@@ -657,7 +778,7 @@ PanelWindow {
 
                                     Repeater {
                                         model: [
-                                            { id: "appear", label: I18n.t("setGrpAppear"),   items: [0, 10, 1, 14] },
+                                            { id: "appear", label: I18n.t("setGrpAppear"),   items: [0, 10, 1, 14, 15] },
                                             { id: "work",   label: I18n.t("setGrpWork"),     items: [2, 11, 12, 13, 3] },
                                             { id: "hw",     label: I18n.t("setGrpHardware"), items: [4, 5, 6, 7] },
                                             { id: "sys",    label: I18n.t("setGrpSystem"),   items: [8, 9] }
@@ -731,6 +852,23 @@ PanelWindow {
                                                             elide: Text.ElideRight
                                                             Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
                                                         }
+
+                                                        Rectangle {
+                                                            visible: navBtn.modelData === 9 && UpdateService.showKovaUpdateBadge
+                                                            implicitWidth: navUpdTxt.implicitWidth + 10
+                                                            implicitHeight: 17
+                                                            radius: 9
+                                                            color: navBtn.active ? Theme.contrastInk(Theme.primary) : Theme.tertiary
+                                                            Text {
+                                                                id: navUpdTxt
+                                                                anchors.centerIn: parent
+                                                                text: "v" + UpdateService.kovaLatestVersion
+                                                                font.family: Theme.fontMono
+                                                                font.pixelSize: 9
+                                                                font.bold: true
+                                                                color: navBtn.active ? Theme.primary : Theme.contrastInk(Theme.tertiary)
+                                                            }
+                                                        }
                                                     }
 
                                                     MouseArea {
@@ -772,11 +910,32 @@ PanelWindow {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: "v4.2"
+                                text: "v" + UpdateService.kovaCurrentVersion
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
                                 color: Theme.fgSurfaceVariant
                                 opacity: 0.65
+                            }
+                            Rectangle {
+                                visible: UpdateService.showKovaUpdateBadge
+                                implicitWidth: footUpdTxt.implicitWidth + 10
+                                implicitHeight: 17
+                                radius: 9
+                                color: Theme.tertiary
+                                Text {
+                                    id: footUpdTxt
+                                    anchors.centerIn: parent
+                                    text: "→ v" + UpdateService.kovaLatestVersion
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: Theme.contrastInk(Theme.tertiary)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.settingsTab = 9
+                                }
                             }
                         }
                     }
@@ -1385,8 +1544,9 @@ PanelWindow {
                                             Behavior on x {
                                                 NumberAnimation {
                                                     duration: ShellState.animMs(340)
-                                                    easing.type: ShellState.animEase
-                                                    easing.overshoot: ShellState.animSpeed === "bouncy"
+                                                    easing.type: ShellState.animUseBezier ? Easing.BezierSpline : ShellState.animEase
+                                                    easing.bezierCurve: [ShellState.bezierX1, ShellState.bezierY1, ShellState.bezierX2, ShellState.bezierY2, 1.0, 1.0]
+                                                    easing.overshoot: (!ShellState.animUseBezier && ShellState.animSpeed === "bouncy")
                                                         ? Math.max(1.15, Math.min(2.6, (44 - ShellState.springDamping) / 10.0))
                                                         : 1.0
                                                 }
@@ -1486,7 +1646,7 @@ PanelWindow {
                                             }
                                         }
 
-                                        // Duration Scale + Spring Physics Sliders
+                                        // Duration Scale + Curve Engine Switcher (Physics Springs vs Custom Cubic Bézier)
                                         SettingSlider {
                                             Layout.fillWidth: true
                                             icon: "󰓅"
@@ -1496,8 +1656,23 @@ PanelWindow {
                                             onChangedValue: v => ShellState.setAnimOption("animDurationScale", v)
                                         }
 
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 5
+                                            Text { text: I18n.t("setAnimCurveEngine"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                            SegmentedControl {
+                                                compact: true
+                                                model: [
+                                                    { id: "spring", icon: "󰔡", label: I18n.t("animEngineSpring") },
+                                                    { id: "bezier", icon: "󰘖", label: I18n.t("animEngineBezier") }
+                                                ]
+                                                currentValue: ShellState.animUseBezier ? "bezier" : "spring"
+                                                onSelected: id => ShellState.setAnimOption("animUseBezier", id === "bezier")
+                                            }
+                                        }
+
                                         RowLayout {
-                                            visible: ShellState.animSpeed !== "minimal"
+                                            visible: !ShellState.animUseBezier && ShellState.animSpeed !== "minimal"
                                             Layout.fillWidth: true
                                             spacing: Theme.gapMd
 
@@ -1517,6 +1692,199 @@ PanelWindow {
                                                 from: 16; to: 42; step: 1
                                                 value: ShellState.springDamping
                                                 onChangedValue: v => ShellState.setAnimOption("springDamping", Math.round(v))
+                                            }
+                                        }
+
+                                        // Custom Cubic Bézier Curve Editor + Live 2D Graph (0% idle GPU)
+                                        Rectangle {
+                                            visible: ShellState.animUseBezier
+                                            Layout.fillWidth: true
+                                            implicitHeight: bezCol.implicitHeight + 22
+                                            radius: Theme.rMd
+                                            color: Theme.tonalLow
+
+                                            ColumnLayout {
+                                                id: bezCol
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 11
+                                                spacing: 10
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 12
+
+                                                    // Live 2D Cubic Bézier Curve Visualizer
+                                                    Rectangle {
+                                                        implicitWidth: 116
+                                                        implicitHeight: 116
+                                                        radius: Theme.rMd
+                                                        color: Theme.tonalMid
+                                                        clip: true
+
+                                                        Canvas {
+                                                            id: bezierCanvas
+                                                            anchors.fill: parent
+                                                            readonly property real cx1: ShellState.bezierX1
+                                                            readonly property real cy1: ShellState.bezierY1
+                                                            readonly property real cx2: ShellState.bezierX2
+                                                            readonly property real cy2: ShellState.bezierY2
+                                                            readonly property color pri: Theme.primary
+                                                            readonly property color ter: Theme.tertiary
+                                                            readonly property color fgv: Theme.fgSurfaceVariant
+
+                                                            onCx1Changed: requestPaint()
+                                                            onCy1Changed: requestPaint()
+                                                            onCx2Changed: requestPaint()
+                                                            onCy2Changed: requestPaint()
+                                                            onPriChanged: requestPaint()
+                                                            Component.onCompleted: requestPaint()
+
+                                                            onPaint: {
+                                                                const ctx = getContext("2d");
+                                                                const w = width, h = height;
+                                                                ctx.clearRect(0, 0, w, h);
+                                                                const padX = 14, padTop = 24, padBot = 18;
+                                                                const gw = w - padX * 2;
+                                                                const gh = h - padTop - padBot;
+                                                                const mx = v => padX + v * gw;
+                                                                const my = v => (h - padBot) - v * gh;
+
+                                                                // Reference box (0..1) and diagonal linear baseline
+                                                                ctx.strokeStyle = Qt.rgba(fgv.r, fgv.g, fgv.b, 0.16);
+                                                                ctx.lineWidth = 1;
+                                                                ctx.strokeRect(mx(0), my(1), gw, gh);
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.lineTo(mx(1), my(1));
+                                                                ctx.stroke();
+
+                                                                // Handle tangent lines
+                                                                ctx.strokeStyle = Qt.rgba(ter.r, ter.g, ter.b, 0.55);
+                                                                ctx.lineWidth = 1.25;
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.lineTo(mx(cx1), my(cy1));
+                                                                ctx.moveTo(mx(1), my(1));
+                                                                ctx.lineTo(mx(cx2), my(cy2));
+                                                                ctx.stroke();
+
+                                                                // Cubic Bézier curve
+                                                                ctx.strokeStyle = pri;
+                                                                ctx.lineWidth = 2.5;
+                                                                ctx.beginPath();
+                                                                ctx.moveTo(mx(0), my(0));
+                                                                ctx.bezierCurveTo(mx(cx1), my(cy1), mx(cx2), my(cy2), mx(1), my(1));
+                                                                ctx.stroke();
+
+                                                                // P1 & P2 control handles
+                                                                const pts = [[cx1, cy1], [cx2, cy2]];
+                                                                for (let i = 0; i < pts.length; i++) {
+                                                                    ctx.fillStyle = ter;
+                                                                    ctx.beginPath();
+                                                                    ctx.arc(mx(pts[i][0]), my(pts[i][1]), 4, 0, Math.PI * 2);
+                                                                    ctx.fill();
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // 4 Precision Sliders (X1, Y1, X2, Y2)
+                                                    GridLayout {
+                                                        Layout.fillWidth: true
+                                                        columns: 2
+                                                        columnSpacing: 10
+                                                        rowSpacing: 4
+
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "X1"
+                                                            from: 0.00; to: 1.00; step: 0.02
+                                                            value: ShellState.bezierX1
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierX1", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "Y1"
+                                                            from: -0.40; to: 1.60; step: 0.04
+                                                            value: ShellState.bezierY1
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierY1", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "X2"
+                                                            from: 0.00; to: 1.00; step: 0.02
+                                                            value: ShellState.bezierX2
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierX2", Math.round(v * 100) / 100)
+                                                        }
+                                                        SettingSlider {
+                                                            Layout.fillWidth: true
+                                                            label: "Y2"
+                                                            from: -0.40; to: 1.60; step: 0.04
+                                                            value: ShellState.bezierY2
+                                                            onChangedValue: v => ShellState.setAnimOption("bezierY2", Math.round(v * 100) / 100)
+                                                        }
+                                                    }
+                                                }
+
+                                                // Quick Bézier Curve Presets + Live Readout
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 6
+
+                                                    Repeater {
+                                                        model: [
+                                                            { lbl: "Quint Out",    pts: [0.22, 1.00, 0.36, 1.00] },
+                                                            { lbl: "M3 Overshoot", pts: [0.34, 1.32, 0.64, 1.00] },
+                                                            { lbl: "Expo Snap",    pts: [0.16, 1.00, 0.30, 1.00] },
+                                                            { lbl: "Linear",       pts: [0.25, 0.25, 0.75, 0.75] }
+                                                        ]
+
+                                                        delegate: Rectangle {
+                                                            id: bzPreChip
+                                                            required property var modelData
+                                                            readonly property bool isCur:
+                                                                Math.abs(ShellState.bezierX1 - modelData.pts[0]) < 0.02 &&
+                                                                Math.abs(ShellState.bezierY1 - modelData.pts[1]) < 0.03 &&
+                                                                Math.abs(ShellState.bezierX2 - modelData.pts[2]) < 0.02 &&
+                                                                Math.abs(ShellState.bezierY2 - modelData.pts[3]) < 0.03
+                                                            implicitWidth: bzLbl.implicitWidth + 14
+                                                            implicitHeight: 24
+                                                            radius: Theme.rXs
+                                                            color: isCur ? Theme.primaryContainer : (bzM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                            Text {
+                                                                id: bzLbl
+                                                                anchors.centerIn: parent
+                                                                text: bzPreChip.modelData.lbl
+                                                                font.family: Theme.fontUi
+                                                                font.pixelSize: 10
+                                                                font.weight: bzPreChip.isCur ? Font.DemiBold : Font.Medium
+                                                                color: bzPreChip.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                            }
+                                                            MouseArea {
+                                                                id: bzM
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: {
+                                                                    const p = bzPreChip.modelData.pts;
+                                                                    ShellState.setAnimBezierPreset(p[0], p[1], p[2], p[3]);
+                                                                    win.motionPreviewToggled = !win.motionPreviewToggled;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Item { Layout.fillWidth: true }
+
+                                                    Text {
+                                                        text: "bezier(" + ShellState.bezierX1.toFixed(2) + ", " + ShellState.bezierY1.toFixed(2) + ", " + ShellState.bezierX2.toFixed(2) + ", " + ShellState.bezierY2.toFixed(2) + ")"
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        color: Theme.primary
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -1574,7 +1942,227 @@ PanelWindow {
                                     }
                                 }
 
-                                // Card 4: Layout, Hyprland Geometry & Power Tools
+                                // Card 4: Cursor Customisation (live hyprctl setcursor + persistent Hyprland Lua)
+                                SettingsCard {
+                                    title: I18n.t("setCardCursor")
+                                    subtitle: I18n.t("setCardCursorSub")
+                                    icon: "󰇀"
+                                    accentColor: Theme.primary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            implicitWidth: rescanCurLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rescanCurM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rescanCurLbl
+                                                anchors.centerIn: parent
+                                                text: "󰑐 " + I18n.t("cursorRescan")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                id: rescanCurM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.refreshCursorThemes()
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: rstCurLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rstCurM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rstCurLbl
+                                                anchors.centerIn: parent
+                                                text: I18n.t("setReset")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                id: rstCurM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.applyCursor("Vimix-cursors", 24)
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("setCursorTheme") + " (" + win.cursorThemes.length + ")"
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fgSurfaceVariant
+                                    }
+
+                                    Text {
+                                        visible: win.cursorThemesLoaded && win.cursorThemes.length === 0
+                                        text: I18n.t("cursorEmptyHint")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.78
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: win.cursorThemes
+
+                                            delegate: Rectangle {
+                                                id: curChip
+                                                required property var modelData
+                                                readonly property bool isCur: ShellState.cursorTheme === modelData.id
+                                                implicitWidth: curChipRow.implicitWidth + 18
+                                                implicitHeight: 32
+                                                radius: Theme.rSm
+                                                color: isCur ? Theme.primary : (curChipM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                                                RowLayout {
+                                                    id: curChipRow
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+
+                                                    Text {
+                                                        text: "󰇀"
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 12
+                                                        color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.primary
+                                                    }
+
+                                                    Text {
+                                                        text: curChip.modelData.name || curChip.modelData.id
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: 11
+                                                        font.weight: curChip.isCur ? Font.Bold : Font.Medium
+                                                        color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: curChip.modelData.hyprcursor === true
+                                                        implicitWidth: hcTxt.implicitWidth + 8
+                                                        implicitHeight: 16
+                                                        radius: 4
+                                                        color: curChip.isCur
+                                                            ? Qt.rgba(Theme.contrastInk(Theme.primary).r, Theme.contrastInk(Theme.primary).g, Theme.contrastInk(Theme.primary).b, 0.18)
+                                                            : Theme.tonalHigh
+                                                        Text {
+                                                            id: hcTxt
+                                                            anchors.centerIn: parent
+                                                            text: "Hypr"
+                                                            font.family: Theme.fontMono
+                                                            font.pixelSize: 8
+                                                            font.bold: true
+                                                            color: curChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.tertiary
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: curChipM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyCursor(curChip.modelData.id, ShellState.cursorSize)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        SettingSlider {
+                                            Layout.fillWidth: true
+                                            label: I18n.t("setCursorSize")
+                                            from: 16; to: 48; step: 2; suffix: " px"
+                                            value: ShellState.cursorSize
+                                            onChangedValue: v => ShellState.applyCursor(ShellState.cursorTheme, Math.round(v))
+                                        }
+
+                                        // Scaled live visual size preview badge
+                                        Rectangle {
+                                            implicitWidth: 56
+                                            implicitHeight: 56
+                                            radius: Theme.rMd
+                                            color: Theme.tonalLow
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "󰇀"
+                                                font.family: Theme.fontIcon
+                                                font.pixelSize: Math.max(16, Math.min(44, ShellState.cursorSize))
+                                                color: Theme.primary
+                                                Behavior on font.pixelSize { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: [16, 24, 32, 40, 48]
+
+                                            delegate: Rectangle {
+                                                id: szChip
+                                                required property int modelData
+                                                readonly property bool isCur: ShellState.cursorSize === modelData
+                                                implicitWidth: 46
+                                                implicitHeight: 26
+                                                radius: Theme.rSm
+                                                color: isCur ? Theme.primaryContainer : (szChipM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: szChip.modelData + "px"
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    font.bold: szChip.isCur
+                                                    color: szChip.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                }
+                                                MouseArea {
+                                                    id: szChipM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyCursor(ShellState.cursorTheme, szChip.modelData)
+                                                }
+                                            }
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("cursorPersistHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                // Card 5: Layout, Hyprland Geometry & Power Tools
                                 SettingsCard {
                                     title: I18n.t("setCardGeometry")
                                     icon: "󰖲"
@@ -1619,8 +2207,13 @@ PanelWindow {
                                                 ShellState.animWorkspacesEnabled = true;
                                                 ShellState.animLayersEnabled = true;
                                                 ShellState.animBorderEnabled = true;
+                                                ShellState.animUseBezier = false;
+                                                ShellState.bezierX1 = 0.22;
+                                                ShellState.bezierY1 = 1.00;
+                                                ShellState.bezierX2 = 0.36;
+                                                ShellState.bezierY2 = 1.00;
                                                 ShellState.applyHyprAppearance();
-                                                Quickshell.execDetached(["hyprctl", "reload"]);
+                                                ShellState.syncUserHypr("animations");
                                             }
                                         }
                                     }
@@ -2442,7 +3035,7 @@ PanelWindow {
                                             }
                                         }
 
-                                        VitrumToggle { compact: true; icon: "󰲸"; title: I18n.t("setShowBarLyrics"); checked: ShellState.showBarLyrics; onToggled: ShellState.setSetting("showBarLyrics", !ShellState.showBarLyrics) }
+                                        VitrumToggle { compact: true; icon: "󰲸"; title: I18n.t("setShowBarLyrics"); subtitle: I18n.t("setShowBarLyricsSub"); checked: ShellState.showBarLyrics; onToggled: ShellState.setSetting("showBarLyrics", !ShellState.showBarLyrics) }
                                         VitrumToggle { compact: true; icon: "󰥔"; title: I18n.t("setShowSec"); checked: ShellState.showClockSeconds; onToggled: ShellState.setSetting("showClockSeconds", !ShellState.showClockSeconds) }
                                         VitrumToggle { compact: true; icon: "󰔠"; title: I18n.t("setClock12h"); checked: ShellState.use12hClock; onToggled: ShellState.setSetting("use12hClock", !ShellState.use12hClock) }
                                     }
@@ -3680,8 +4273,10 @@ PanelWindow {
                                 }
 
                                 SettingsCard {
+                                    id: sysToolsCard
                                     title: I18n.t("setCardTools")
                                     icon: ShellState.distroIcon
+                                    property bool changelogExpanded: false
 
                                     GridLayout {
                                         Layout.fillWidth: true
@@ -3691,7 +4286,28 @@ PanelWindow {
 
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 42; radius: Theme.rMd; color: Theme.primary
-                                            RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󰚰"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.fgPrimary } Text { text: I18n.t("setUpdateVitrum"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.fgPrimary } }
+                                            RowLayout {
+                                                anchors.centerIn: parent
+                                                spacing: 8
+                                                Text { text: "󰚰"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.contrastInk(Theme.primary) }
+                                                Text { text: I18n.t("setUpdateVitrum"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.contrastInk(Theme.primary) }
+                                                Rectangle {
+                                                    visible: UpdateService.showKovaUpdateBadge
+                                                    implicitWidth: updBtnBadge.implicitWidth + 10
+                                                    implicitHeight: 18
+                                                    radius: 9
+                                                    color: Theme.contrastInk(Theme.primary)
+                                                    Text {
+                                                        id: updBtnBadge
+                                                        anchors.centerIn: parent
+                                                        text: "v" + UpdateService.kovaLatestVersion
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        font.bold: true
+                                                        color: Theme.primary
+                                                    }
+                                                }
+                                            }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([Quickshell.env("HOME") + "/.local/bin/kova-update"]) }
                                         }
                                         Rectangle {
@@ -3721,13 +4337,152 @@ PanelWindow {
                                         }
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid
-                                            RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󰓂"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary } Text { text: I18n.t("setCheckUpdate"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface } }
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([Quickshell.env("HOME") + "/.local/bin/kova-update", "--check", "--notify"]) }
+                                            opacity: UpdateService.kovaChecking ? 0.65 : 1.0
+                                            RowLayout {
+                                                anchors.centerIn: parent; spacing: 8
+                                                Text { text: "󰓂"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                                                Text {
+                                                    text: UpdateService.kovaChecking ? I18n.t("updChecking") : I18n.t("setCheckUpdate")
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                                }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                enabled: !UpdateService.kovaChecking
+                                                onClicked: UpdateService.checkKovaRelease(true)
+                                            }
                                         }
                                         Rectangle {
                                             Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid
                                             RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󱁿"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.tertiary } Text { text: I18n.t("setLaunchWelcome"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface } }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.openWelcome() }
+                                        }
+                                    }
+
+                                    // Integrated GitHub Release Notifications strip + inline Changelog preview
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        VitrumToggle {
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            icon: "󰓂"
+                                            accentColor: UpdateService.showKovaUpdateBadge ? Theme.tertiary : Theme.primary
+                                            title: I18n.t("setCheckKovaUpdates")
+                                            subtitle: {
+                                                const cur = "v" + UpdateService.kovaCurrentVersion;
+                                                if (UpdateService.kovaChecking) return cur + "  ·  " + I18n.t("updChecking");
+                                                if (UpdateService.showKovaUpdateBadge) return cur + "  →  " + I18n.t("updAvailable").replace("{ver}", "v" + UpdateService.kovaLatestVersion);
+                                                if (UpdateService.kovaCheckStatus === "up-to-date") return cur + "  ·  " + I18n.t("updUpToDate");
+                                                if (UpdateService.kovaCheckStatus === "no-curl") return cur + "  ·  " + I18n.t("updNoCurl");
+                                                if (UpdateService.kovaCheckStatus === "offline") return cur + "  ·  " + I18n.t("updOffline");
+                                                if (!ShellState.checkKovaUpdates) return cur + "  ·  " + I18n.t("updDisabled");
+                                                return cur + "  ·  " + I18n.t("setCheckKovaUpdatesSub");
+                                            }
+                                            checked: ShellState.checkKovaUpdates
+                                            onToggled: ShellState.setSetting("checkKovaUpdates", !ShellState.checkKovaUpdates)
+                                        }
+
+                                        Rectangle {
+                                            visible: UpdateService.kovaReleaseNotes.length > 0
+                                            implicitWidth: clBtnRow.implicitWidth + 16
+                                            implicitHeight: 30
+                                            radius: Theme.rSm
+                                            color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.primaryContainer : Theme.tonalMid
+                                            RowLayout {
+                                                id: clBtnRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰈙"; font.family: Theme.fontIcon; font.pixelSize: 13; color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.fgPrimaryContainer : Theme.primary }
+                                                Text { text: I18n.t("updChangelog"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: (sysToolsCard.changelogExpanded || UpdateService.showKovaUpdateBadge) ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: sysToolsCard.changelogExpanded = !sysToolsCard.changelogExpanded
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: (UpdateService.showKovaUpdateBadge || sysToolsCard.changelogExpanded) && UpdateService.kovaReleaseNotes.length > 0
+                                        Layout.fillWidth: true
+                                        implicitHeight: clCol.implicitHeight + 22
+                                        radius: Theme.rMd
+                                        color: Theme.tonalLow
+
+                                        ColumnLayout {
+                                            id: clCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 11
+                                            spacing: 8
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                Text {
+                                                    text: UpdateService.kovaReleaseName || ("Kova v" + UpdateService.kovaLatestVersion)
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Bold
+                                                    color: Theme.fgSurface
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    visible: UpdateService.kovaPublishedAt.length > 0
+                                                    text: UpdateService.kovaPublishedAt
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    color: Theme.fgSurfaceVariant
+                                                    opacity: 0.75
+                                                }
+                                                Rectangle {
+                                                    implicitWidth: ghRelRow.implicitWidth + 14
+                                                    implicitHeight: 24
+                                                    radius: Theme.rXs
+                                                    color: Theme.tonalMid
+                                                    RowLayout {
+                                                        id: ghRelRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 5
+                                                        Text { text: "󰊤"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.primary }
+                                                        Text { text: I18n.t("updOpenGithub"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurface }
+                                                    }
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: UpdateService.openReleasePage()
+                                                    }
+                                                }
+                                            }
+
+                                            Flickable {
+                                                Layout.fillWidth: true
+                                                implicitHeight: Math.min(185, Math.max(48, clNotesText.implicitHeight + 4))
+                                                contentWidth: width
+                                                contentHeight: clNotesText.implicitHeight
+                                                clip: true
+                                                boundsBehavior: Flickable.StopAtBounds
+
+                                                Text {
+                                                    id: clNotesText
+                                                    width: parent.width
+                                                    text: UpdateService.kovaReleaseNotes
+                                                    textFormat: Text.MarkdownText
+                                                    wrapMode: Text.Wrap
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 11
+                                                    lineHeight: 1.32
+                                                    color: Theme.fgSurfaceVariant
+                                                    linkColor: Theme.primary
+                                                    onLinkActivated: link => Quickshell.execDetached(["xdg-open", link])
+                                                }
+                                            }
                                         }
                                     }
 
@@ -3933,6 +4688,82 @@ PanelWindow {
                                                     win.profileNameDraft = "";
                                                     profNameIn.text = "";
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Full Kova Studio Backup (.json file export/import with safe missing-file fallback)
+                                SettingsCard {
+                                    title: I18n.t("profBackupCardTitle")
+                                    subtitle: I18n.t("profBackupCardSub")
+                                    icon: "󰈇"
+                                    accentColor: Theme.secondary
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: Theme.tonalMid
+                                            border.width: profPathIn.activeFocus ? 1.5 : 0
+                                            border.color: Theme.primary
+
+                                            TextInput {
+                                                id: profPathIn
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 14
+                                                anchors.rightMargin: 14
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                                clip: true
+                                                text: win.studioBackupPathDraft
+                                                onTextChanged: win.studioBackupPathDraft = text
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: expJsonRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: Theme.primary
+                                            RowLayout {
+                                                id: expJsonRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰈇"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.contrastInk(Theme.primary) }
+                                                Text { text: I18n.t("profExportFile"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                            }
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.exportStudioProfileFile(win.studioBackupPathDraft)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: impJsonRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: impJsonM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            RowLayout {
+                                                id: impJsonRow
+                                                anchors.centerIn: parent
+                                                spacing: 5
+                                                Text { text: "󰋺"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.tertiary }
+                                                Text { text: I18n.t("profImportFile"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                                            }
+                                            MouseArea {
+                                                id: impJsonM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.importStudioProfileFile(win.studioBackupPathDraft)
                                             }
                                         }
                                     }
@@ -4343,16 +5174,48 @@ PanelWindow {
                                         }
 
                                         Rectangle {
+                                            implicitWidth: rNbTxt.implicitWidth + 20; implicitHeight: 36; radius: Theme.rPill
+                                            color: win.ruleNoBlurDraft ? Theme.tertiary : Theme.tonalMid
+                                            Text { id: rNbTxt; anchors.centerIn: parent; text: I18n.t("winRuleNoBlur"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: win.ruleNoBlurDraft ? Font.Bold : Font.Medium; color: win.ruleNoBlurDraft ? Theme.contrastInk(Theme.tertiary) : Theme.fgSurface }
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.ruleNoBlurDraft = !win.ruleNoBlurDraft }
+                                        }
+
+                                        Rectangle {
                                             implicitWidth: addWrTxt.implicitWidth + 26; implicitHeight: 36; radius: Theme.rPill
                                             color: Theme.primary
                                             Text { id: addWrTxt; anchors.centerIn: parent; text: "+ " + I18n.t("winRuleAdd"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
                                             MouseArea {
                                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    if (ShellState.addWindowRule(win.ruleClassDraft, win.ruleFloatDraft, win.ruleCenterDraft, win.ruleOpacityDraft, win.ruleWsDraft)) {
-                                                        win.ruleClassDraft = ""; ruleClsIn.text = ""; win.ruleOpacityDraft = 0.0; win.ruleWsDraft = 0;
+                                                    if (ShellState.addWindowRule(win.ruleClassDraft, win.ruleFloatDraft, win.ruleCenterDraft, win.ruleOpacityDraft, win.ruleWsDraft, win.ruleNoBlurDraft)) {
+                                                        win.ruleClassDraft = ""; ruleClsIn.text = ""; win.ruleOpacityDraft = 0.0; win.ruleWsDraft = 0; win.ruleNoBlurDraft = false;
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    // Quick per-app active window toggle hint (SUPER + F3)
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 34
+                                        radius: Theme.rSm
+                                        color: Theme.tonalLow
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 12
+                                            spacing: 8
+                                            Text { text: "󰆢"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.tertiary }
+                                            Text {
+                                                text: I18n.t("winQuickOpaqueHint")
+                                                font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant
+                                                Layout.fillWidth: true; elide: Text.ElideRight
+                                            }
+                                            Rectangle {
+                                                implicitWidth: f3KeyTxt.implicitWidth + 12; implicitHeight: 20; radius: Theme.rXs
+                                                color: Theme.primaryContainer
+                                                Text { id: f3KeyTxt; anchors.centerIn: parent; text: "SUPER + F3"; font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.fgPrimaryContainer }
                                             }
                                         }
                                     }
@@ -4433,6 +5296,7 @@ PanelWindow {
                                                         const tags = [];
                                                         if (wrItem.modelData.floating) tags.push("FLOAT");
                                                         if (wrItem.modelData.center) tags.push("CENTER");
+                                                        if (wrItem.modelData.noBlur) tags.push("NO BLUR");
                                                         if (wrItem.modelData.opacity > 0) tags.push(Math.round(wrItem.modelData.opacity * 100) + "%");
                                                         if (wrItem.modelData.workspace > 0) tags.push("WS " + wrItem.modelData.workspace);
                                                         return tags.join(" · ");
@@ -4891,6 +5755,7 @@ PanelWindow {
                                             { k: "SUPER + Tab",     d: I18n.t("kbOverview") },
                                             { k: "SUPER + F1",      d: I18n.t("kbGame") },
                                             { k: "SUPER + F2",      d: I18n.t("kbGlass") },
+                                            { k: "SUPER + F3",      d: I18n.t("kbAppOpaque") },
                                             { k: "SUPER + /",       d: I18n.t("kbSheet") }
                                         ]
                                         RowLayout {
@@ -4933,6 +5798,120 @@ PanelWindow {
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.lockScreen() }
                                     }
 
+                                    // Lightweight live Lockscreen composition preview
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 176
+                                        radius: Theme.rMd
+                                        color: Theme.tonalMid
+                                        clip: true
+
+                                        Image {
+                                            id: lockPrevBgImg
+                                            anchors.fill: parent
+                                            source: ShellState.currentWallpaper ? ("file://" + encodeURI(ShellState.currentWallpaper)) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            cache: false
+                                            sourceSize.width: 540
+                                            sourceSize.height: 240
+                                            visible: ShellState.lockBlurStrength <= 0.02
+                                            layer.enabled: ShellState.lockBlurStrength > 0.02
+                                            layer.smooth: true
+                                        }
+
+                                        MultiEffect {
+                                            anchors.fill: parent
+                                            source: lockPrevBgImg
+                                            visible: ShellState.lockBlurStrength > 0.02 && lockPrevBgImg.status === Image.Ready
+                                            autoPaddingEnabled: false
+                                            blurEnabled: true
+                                            blur: Math.max(0.0, Math.min(1.0, ShellState.lockBlurStrength))
+                                            blurMax: 24
+                                        }
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: Theme.rMd
+                                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, Math.max(0.18, Math.min(0.84, ShellState.lockDimAmount + 0.08)))
+                                        }
+
+                                        ColumnLayout {
+                                            readonly property real sc: Math.max(0.65, Math.min(1.45, (ShellState.lockClockSize || 96) / 96.0))
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            y: ShellState.lockClockPosition === "top"
+                                                ? 10
+                                                : (ShellState.lockClockPosition === "bottom"
+                                                    ? Math.max(10, parent.height - height - 10)
+                                                    : Math.max(10, Math.round((parent.height - height) / 2)))
+                                            spacing: 5
+
+                                            // Date + Weather + Battery mini pill
+                                            Rectangle {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                implicitWidth: lpMeta.implicitWidth + 16
+                                                implicitHeight: 20
+                                                radius: 10
+                                                color: Theme.panelBg
+                                                RowLayout {
+                                                    id: lpMeta
+                                                    anchors.centerIn: parent
+                                                    spacing: 6
+                                                    Text {
+                                                        text: {
+                                                            const f = ShellState.lockDateFormat || "full";
+                                                            if (f === "iso") return "2026-12-28";
+                                                            if (f === "numeric") return "28/12/2026";
+                                                            if (f === "short") return "28 Dec 2026";
+                                                            return "Mon, 28 Dec";
+                                                        }
+                                                        font.family: Theme.fontUi; font.pixelSize: 9; color: Theme.fgSurface
+                                                    }
+                                                    Text { visible: ShellState.lockShowWeather; text: "· " + WeatherService.tempC + "°C"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.tertiary }
+                                                    Text { visible: ShellState.lockShowBattery; text: "· 󰁹 " + PowerService.batteryPercent + "%"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.primary; opacity: PowerService.hasBattery ? 1.0 : 0.55 }
+                                                }
+                                            }
+
+                                            // Mini Clock Preview
+                                            Text {
+                                                visible: ShellState.lockClockStyle !== "stacked"
+                                                Layout.alignment: Qt.AlignHCenter
+                                                text: "12:48"
+                                                font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                                                font.pixelSize: Math.round((ShellState.lockClockStyle === "minimal" ? 26 : 34) * parent.sc)
+                                                font.weight: ShellState.lockClockStyle === "minimal" ? Font.Medium : Font.Bold
+                                                color: Theme.fgSurface
+                                            }
+                                            ColumnLayout {
+                                                visible: ShellState.lockClockStyle === "stacked"
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: -8
+                                                Text { Layout.alignment: Qt.AlignHCenter; text: "12"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.fgSurface }
+                                                Text { Layout.alignment: Qt.AlignHCenter; text: "48"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.primary }
+                                            }
+
+                                            // Mini Media + Avatar + Password indicator
+                                            RowLayout {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: 6
+                                                Rectangle {
+                                                    visible: ShellState.lockShowAvatar
+                                                    implicitWidth: 20; implicitHeight: 20; radius: 10; color: Theme.primaryContainer
+                                                    Text { anchors.centerIn: parent; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.fgPrimaryContainer }
+                                                }
+                                                Rectangle {
+                                                    implicitWidth: 96; implicitHeight: 20; radius: 10; color: Theme.panelBg
+                                                    Text { anchors.centerIn: parent; text: "●●●●●●●●"; font.family: Theme.fontUi; font.pixelSize: 8; color: Theme.fgSurfaceVariant }
+                                                }
+                                                Rectangle {
+                                                    visible: ShellState.lockShowMedia
+                                                    implicitWidth: 20; implicitHeight: 20; radius: 10; color: Theme.panelBg
+                                                    Text { anchors.centerIn: parent; text: "󰝚"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.primary }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 5
@@ -4941,10 +5920,53 @@ PanelWindow {
                                             compact: true
                                             model: [
                                                 { id: "horizontal", icon: "󰥔", label: I18n.t("lockClockHoriz") },
-                                                { id: "stacked",    icon: "󰘖", label: I18n.t("lockClockStack") }
+                                                { id: "stacked",    icon: "󰘖", label: I18n.t("lockClockStack") },
+                                                { id: "minimal",    icon: "󰆍", label: I18n.t("lockClockMin") }
                                             ]
                                             currentValue: ShellState.lockClockStyle
                                             onSelected: id => ShellState.setSetting("lockClockStyle", id)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 5
+                                        Text { text: I18n.t("lockClockPosLbl"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        SegmentedControl {
+                                            compact: true
+                                            model: [
+                                                { id: "top",    icon: "󰁝", label: I18n.t("lockPosTop") },
+                                                { id: "center", icon: "󰘖", label: I18n.t("lockPosCenter") },
+                                                { id: "bottom", icon: "󰁅", label: I18n.t("lockPosBottom") }
+                                            ]
+                                            currentValue: ShellState.lockClockPosition
+                                            onSelected: id => ShellState.setSetting("lockClockPosition", id)
+                                        }
+                                    }
+
+                                    SettingSlider {
+                                        Layout.fillWidth: true
+                                        icon: "󰥔"
+                                        label: I18n.t("lockClockSizeLbl")
+                                        from: 64; to: 144; step: 4; suffix: " px"
+                                        value: ShellState.lockClockSize
+                                        onChangedValue: v => ShellState.setSetting("lockClockSize", Math.round(v))
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 5
+                                        Text { text: I18n.t("lockDateFmtLbl"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        SegmentedControl {
+                                            compact: true
+                                            model: [
+                                                { id: "full",    label: I18n.t("lockDateFull") },
+                                                { id: "short",   label: I18n.t("lockDateShort") },
+                                                { id: "iso",     label: "YYYY-MM-DD" },
+                                                { id: "numeric", label: "DD/MM/YYYY" }
+                                            ]
+                                            currentValue: ShellState.lockDateFormat
+                                            onSelected: id => ShellState.setSetting("lockDateFormat", id)
                                         }
                                     }
 
@@ -4966,19 +5988,46 @@ PanelWindow {
                                         onChangedValue: v => ShellState.setSetting("lockDimAmount", v)
                                     }
 
-                                    VitrumToggle {
-                                        icon: "󰝚"
-                                        title: I18n.t("lockShowMediaLbl")
-                                        checked: ShellState.lockShowMedia
-                                        onToggled: ShellState.setSetting("lockShowMedia", !ShellState.lockShowMedia)
-                                    }
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: 4
+                                        columnSpacing: 8
 
-                                    VitrumToggle {
-                                        icon: "󰖐"
-                                        accentColor: Theme.tertiary
-                                        title: I18n.t("lockShowWeatherLbl")
-                                        checked: ShellState.lockShowWeather
-                                        onToggled: ShellState.setSetting("lockShowWeather", !ShellState.lockShowWeather)
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰝚"
+                                            title: I18n.t("lockShowMediaLbl")
+                                            checked: ShellState.lockShowMedia
+                                            onToggled: ShellState.setSetting("lockShowMedia", !ShellState.lockShowMedia)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰖐"
+                                            accentColor: Theme.tertiary
+                                            title: I18n.t("lockShowWeatherLbl")
+                                            checked: ShellState.lockShowWeather
+                                            onToggled: ShellState.setSetting("lockShowWeather", !ShellState.lockShowWeather)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰁹"
+                                            accentColor: Theme.primary
+                                            title: I18n.t("lockShowBatteryLbl")
+                                            checked: ShellState.lockShowBattery
+                                            onToggled: ShellState.setSetting("lockShowBattery", !ShellState.lockShowBattery)
+                                        }
+
+                                        VitrumToggle {
+                                            compact: true
+                                            icon: "󰀄"
+                                            accentColor: Theme.secondary
+                                            title: I18n.t("lockShowAvatarLbl")
+                                            checked: ShellState.lockShowAvatar
+                                            onToggled: ShellState.setSetting("lockShowAvatar", !ShellState.lockShowAvatar)
+                                        }
                                     }
 
                                     ColumnLayout {
@@ -5016,6 +6065,422 @@ PanelWindow {
                                                 color: Theme.primary
                                                 Text { id: saveGrTxt; anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
                                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("lockGreeting", win.lockGreetingDraft) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ==================================================
+                            // TAB 15: FASTFETCH STUDIO (5 Presets + Matugen + Preview)
+                            // ==================================================
+                            ColumnLayout {
+                                visible: ShellState.settingsTab === 15
+                                Layout.fillWidth: true
+                                spacing: Theme.gapMd
+
+                                // Missing fastfetch graceful fallback banner
+                                Rectangle {
+                                    visible: !win.fastfetchInstalled
+                                    Layout.fillWidth: true
+                                    implicitHeight: ffMissRow.implicitHeight + 20
+                                    radius: Theme.rMd
+                                    color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.16)
+
+                                    RowLayout {
+                                        id: ffMissRow
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.margins: 12
+                                        spacing: 10
+                                        Text { text: "󰀪"; font.family: Theme.fontIcon; font.pixelSize: 18; color: Theme.errorColor }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            Text { text: I18n.t("ffMissingTitle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.fgSurface }
+                                            Text { text: I18n.t("ffMissingSub"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                                        }
+                                    }
+                                }
+
+                                // Status Toast Banner (Saved / Restored)
+                                Rectangle {
+                                    visible: win.fastfetchStatusMsg.length > 0
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: Theme.rMd
+                                    color: Theme.primaryContainer
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 14
+                                        anchors.rightMargin: 14
+                                        spacing: 8
+                                        Text { text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
+                                        Text { text: win.fastfetchStatusMsg; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgPrimaryContainer; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    }
+                                }
+
+                                // Card 1: Presets & Matugen Color Integration
+                                SettingsCard {
+                                    title: I18n.t("ffCardPresets")
+                                    subtitle: I18n.t("ffCardPresetsSub")
+                                    icon: "󰆍"
+                                    accentColor: Theme.primary
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: 8
+                                        columnSpacing: 8
+
+                                        Repeater {
+                                            model: [
+                                                { id: "minimal", icon: "󰘔", title: I18n.t("ffPreMinimal"), desc: I18n.t("ffPreMinimalDesc") },
+                                                { id: "compact", icon: "󰆍", title: I18n.t("ffPreCompact"), desc: I18n.t("ffPreCompactDesc") },
+                                                { id: "kova",    icon: "󰂵", title: I18n.t("ffPreKova"),    desc: I18n.t("ffPreKovaDesc") },
+                                                { id: "full",    icon: "󰍛", title: I18n.t("ffPreFull"),    desc: I18n.t("ffPreFullDesc") },
+                                                { id: "image",   icon: "󰋩", title: I18n.t("ffPreImage"),   desc: I18n.t("ffPreImageDesc") }
+                                            ]
+
+                                            delegate: Rectangle {
+                                                id: ffPreCard
+                                                required property var modelData
+                                                required property int index
+                                                readonly property bool isCur: ShellState.fastfetchPreset === modelData.id
+                                                Layout.fillWidth: true
+                                                Layout.columnSpan: index === 4 ? 2 : 1
+                                                implicitHeight: 54
+                                                radius: Theme.rMd
+                                                color: isCur ? Theme.primary : (ffPreM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 13
+                                                    anchors.rightMargin: 13
+                                                    spacing: 10
+
+                                                    Text {
+                                                        text: ffPreCard.modelData.icon
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 18
+                                                        color: ffPreCard.isCur ? Theme.contrastInk(Theme.primary) : Theme.primary
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 1
+                                                        Text {
+                                                            text: ffPreCard.modelData.title
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 12
+                                                            font.weight: ffPreCard.isCur ? Font.Bold : Font.DemiBold
+                                                            color: ffPreCard.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                                        }
+                                                        Text {
+                                                            text: ffPreCard.modelData.desc
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 10
+                                                            color: ffPreCard.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
+                                                            opacity: ffPreCard.isCur ? 0.85 : 0.78
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: ffPreM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: win.applyFastfetchChoice(ffPreCard.modelData.id, ShellState.fastfetchUseMatugen, win.fastfetchImageDraft)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Optional Custom Image selector (visible in Custom Image preset)
+                                    Rectangle {
+                                        visible: ShellState.fastfetchPreset === "image"
+                                        Layout.fillWidth: true
+                                        implicitHeight: ffImgCol.implicitHeight + 22
+                                        radius: Theme.rMd
+                                        color: Theme.tonalLow
+
+                                        ColumnLayout {
+                                            id: ffImgCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 11
+                                            spacing: 8
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 10
+
+                                                Rectangle {
+                                                    implicitWidth: 46
+                                                    implicitHeight: 46
+                                                    radius: Theme.rSm
+                                                    color: Theme.tonalMid
+                                                    clip: true
+
+                                                    RoundedImage {
+                                                        id: ffThumbImg
+                                                        anchors.fill: parent
+                                                        radius: Theme.rSm
+                                                        sourceWidth: 120
+                                                        sourceHeight: 120
+                                                        source: {
+                                                            const p = win.fastfetchImageResolved || ShellState.fastfetchCustomImage || ShellState.currentWallpaper;
+                                                            return p ? ("file://" + encodeURI(p)) : "";
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "󰋩"
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 18
+                                                        color: Theme.primary
+                                                        visible: ffThumbImg.status !== Image.Ready
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+
+                                                    Text {
+                                                        text: I18n.t("ffCustomImageLbl")
+                                                        font.family: Theme.fontUi
+                                                        font.pixelSize: 11
+                                                        font.weight: Font.Medium
+                                                        color: Theme.fgSurfaceVariant
+                                                    }
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 6
+
+                                                        Rectangle {
+                                                            Layout.fillWidth: true
+                                                            implicitHeight: 32
+                                                            radius: Theme.rSm
+                                                            color: Theme.tonalMid
+                                                            border.width: ffImgIn.activeFocus ? 1.5 : 0
+                                                            border.color: Theme.primary
+
+                                                            TextInput {
+                                                                id: ffImgIn
+                                                                anchors.fill: parent
+                                                                anchors.leftMargin: 10
+                                                                anchors.rightMargin: 10
+                                                                verticalAlignment: TextInput.AlignVCenter
+                                                                font.family: Theme.fontMono
+                                                                font.pixelSize: 11
+                                                                color: Theme.fgSurface
+                                                                clip: true
+                                                                text: win.fastfetchImageDraft
+                                                                onTextChanged: win.fastfetchImageDraft = text
+                                                                Keys.onReturnPressed: win.applyFastfetchChoice("image", ShellState.fastfetchUseMatugen, win.fastfetchImageDraft)
+                                                                Text {
+                                                                    anchors.verticalCenter: parent.verticalCenter
+                                                                    text: I18n.t("ffCustomImagePh")
+                                                                    font: parent.font
+                                                                    color: Theme.fgSurfaceVariant
+                                                                    opacity: 0.58
+                                                                    visible: parent.text.length === 0
+                                                                }
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            implicitWidth: ffUseWallTxt.implicitWidth + 14
+                                                            implicitHeight: 32
+                                                            radius: Theme.rSm
+                                                            color: Theme.tonalMid
+                                                            Text { id: ffUseWallTxt; anchors.centerIn: parent; text: I18n.t("ffUseWallpaper"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurface }
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: win.applyFastfetchChoice("image", ShellState.fastfetchUseMatugen, ShellState.currentWallpaper || "")
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            implicitWidth: ffImgApplyTxt.implicitWidth + 16
+                                                            implicitHeight: 32
+                                                            radius: Theme.rSm
+                                                            color: Theme.primary
+                                                            Text { id: ffImgApplyTxt; anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 11; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                                            MouseArea {
+                                                                anchors.fill: parent
+                                                                cursorShape: Qt.PointingHandCursor
+                                                                onClicked: win.applyFastfetchChoice("image", ShellState.fastfetchUseMatugen, win.fastfetchImageDraft)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Optional Matugen truecolor sync toggle + live palette dots
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 10
+
+                                        VitrumToggle {
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            icon: "󰏘"
+                                            accentColor: Theme.tertiary
+                                            title: I18n.t("ffMatugenToggle")
+                                            subtitle: I18n.t("ffMatugenToggleSub")
+                                            checked: ShellState.fastfetchUseMatugen
+                                            onToggled: win.applyFastfetchChoice(ShellState.fastfetchPreset, !ShellState.fastfetchUseMatugen, win.fastfetchImageDraft)
+                                        }
+
+                                        Row {
+                                            spacing: 5
+                                            opacity: ShellState.fastfetchUseMatugen ? 1.0 : 0.35
+                                            Rectangle { width: 12; height: 12; radius: 6; color: Theme.primary }
+                                            Rectangle { width: 12; height: 12; radius: 6; color: Theme.tertiary }
+                                            Rectangle { width: 12; height: 12; radius: 6; color: Theme.secondary }
+                                        }
+                                    }
+                                }
+
+                                // Card 2: Lightweight Live Terminal Preview
+                                SettingsCard {
+                                    title: I18n.t("ffCardPreview")
+                                    subtitle: win.fastfetchVersion ? (win.fastfetchVersion + "  ·  ~/.config/fastfetch/config.jsonc") : "~/.config/fastfetch/config.jsonc"
+                                    icon: "󰄛"
+                                    accentColor: Theme.secondary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            visible: win.fastfetchHasBackup
+                                            implicitWidth: ffRestTxt.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: ffRestM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text { id: ffRestTxt; anchors.centerIn: parent; text: "󰁯 " + I18n.t("ffRestoreBak"); font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                                            MouseArea {
+                                                id: ffRestM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    fastfetchRestoreProc.running = false;
+                                                    fastfetchRestoreProc.running = true;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: win.fastfetchInstalled
+                                            implicitWidth: ffKittyTxt.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: ffKittyM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                                            Text { id: ffKittyTxt; anchors.centerIn: parent; text: "󰆍 " + I18n.t("ffOpenKitty"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: ffKittyM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                            MouseArea {
+                                                id: ffKittyM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: Quickshell.execDetached(["kitty", "--hold", "fastfetch"])
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: win.fastfetchInstalled
+                                            implicitWidth: 26
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: ffRefM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                                            MouseArea {
+                                                id: ffRefM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.refreshFastfetchPreview()
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: Math.min(300, Math.max(136, ffPrevTxt.implicitHeight + 52))
+                                        radius: Theme.rMd
+                                        color: "#0b0c10"
+                                        border.width: 1
+                                        border.color: Qt.rgba(1, 1, 1, 0.08)
+                                        clip: true
+
+                                        ColumnLayout {
+                                            anchors.fill: parent
+                                            spacing: 0
+
+                                            // Dark obsidian terminal titlebar
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                implicitHeight: 28
+                                                color: "#15171e"
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 10
+                                                    spacing: 6
+
+                                                    Rectangle { width: 8; height: 8; radius: 4; color: "#f38ba8" }
+                                                    Rectangle { width: 8; height: 8; radius: 4; color: "#f9e2af" }
+                                                    Rectangle { width: 8; height: 8; radius: 4; color: "#a6e3a1" }
+
+                                                    Text {
+                                                        text: "kitty — fastfetch (" + ShellState.fastfetchPreset + (ShellState.fastfetchUseMatugen ? " · matugen" : "") + ")"
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 9
+                                                        color: "#a6adc8"
+                                                        Layout.leftMargin: 6
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+                                            }
+
+                                            Flickable {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: true
+                                                Layout.margins: 12
+                                                contentWidth: Math.max(width, ffPrevTxt.implicitWidth)
+                                                contentHeight: ffPrevTxt.implicitHeight
+                                                clip: true
+                                                boundsBehavior: Flickable.StopAtBounds
+
+                                                Text {
+                                                    id: ffPrevTxt
+                                                    textFormat: (!win.fastfetchPreviewLoading && win.fastfetchPreviewHtml.length > 0) ? Text.RichText : Text.PlainText
+                                                    text: win.fastfetchPreviewLoading
+                                                        ? I18n.t("ffPreviewLoading")
+                                                        : (win.fastfetchPreviewHtml.length > 0
+                                                            ? win.fastfetchPreviewHtml
+                                                            : (win.fastfetchPreviewText.length > 0 ? win.fastfetchPreviewText : I18n.t("ffPreviewEmpty")))
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    lineHeight: 1.24
+                                                    color: "#e6e8ef"
+                                                }
                                             }
                                         }
                                     }
