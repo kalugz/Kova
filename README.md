@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/kova-logo.svg" width="96" alt="Kova Logo" />
+
 # Kova
 
 **Material 3 Expressive desktop shell for Hyprland 0.57+ (Lua) and Quickshell**
@@ -127,8 +129,8 @@ Press **`SUPER + ,`** to open **Kova Studio** — 16 live configuration tabs wit
 ```bash
 git clone https://github.com/kalugz/Kova.git ~/Kova
 cd ~/Kova
-./install.sh --dry-run   # optional: preview every action without modifying files
-./install.sh
+./install.sh --dry-run   # launch interactive TUI installer in safe preview mode
+./install.sh             # interactive full-screen TUI wizard (or --no-tui for classic CLI)
 ```
 
 Existing configs are automatically backed up to `~/.local/share/kova/backups/` before symlinks are created.

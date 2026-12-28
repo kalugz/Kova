@@ -54,11 +54,18 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 12
 
-                    Text {
-                        text: ShellState.distroIcon
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 34
-                        color: Theme.primary
+                    Rectangle {
+                        implicitWidth: 46
+                        implicitHeight: 46
+                        radius: 14
+                        color: Theme.primaryContainer
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰅶"
+                            font.family: Theme.fontIcon
+                            font.pixelSize: 24
+                            color: Theme.fgPrimaryContainer
+                        }
                     }
 
                     ColumnLayout {
@@ -82,7 +89,7 @@ PanelWindow {
                                 Text {
                                     id: distBadge
                                     anchors.centerIn: parent
-                                    text: ShellState.distroName
+                                    text: ShellState.distroIcon + " " + ShellState.distroName
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
                                     font.bold: true

@@ -240,7 +240,7 @@ PanelWindow {
                                 Text {
                                     id: shellBadge
                                     anchors.centerIn: parent
-                                    text: "Kova v" + UpdateService.kovaCurrentVersion
+                                    text: "󰅶 Kova v" + UpdateService.kovaCurrentVersion
                                     font.family: Theme.fontMono
                                     font.pixelSize: 10
                                     font.bold: true

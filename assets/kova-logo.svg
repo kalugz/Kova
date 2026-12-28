@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Kova Logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2b2214" />
+      <stop offset="55%" stop-color="#191206" />
+      <stop offset="100%" stop-color="#120c04" />
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffd978" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#fcbc00" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#efe1ca" stop-opacity="0.14" />
+    </linearGradient>
+    <linearGradient id="cupGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7efe0" />
+      <stop offset="65%" stop-color="#e5d5ba" />
+      <stop offset="100%" stop-color="#c9b492" />
+    </linearGradient>
+    <linearGradient id="cremaGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e59400" />
+      <stop offset="50%" stop-color="#fcbc00" />
+      <stop offset="100%" stop-color="#ffde7d" />
+    </linearGradient>
+    <linearGradient id="steamGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#fcbc00" stop-opacity="0.95" />
+      <stop offset="60%" stop-color="#ffd978" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#efe1ca" stop-opacity="0.08" />
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#fcbc00" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#fcbc00" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Material 3 Expressive Espresso Squircle Base -->
+  <rect x="10" y="10" width="236" height="236" rx="58" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="3" />
+  <circle cx="128" cy="122" r="96" fill="url(#amberGlow)" />
+
+  <!-- Rising Steam Ribbons -->
+  <path d="M 94 84 C 86 70, 102 60, 94 44" fill="none" stroke="url(#steamGrad)" stroke-width="6.5" stroke-linecap="round" />
+  <path d="M 122 80 C 113 62, 132 52, 122 34" fill="none" stroke="url(#steamGrad)" stroke-width="7.5" stroke-linecap="round" />
+  <path d="M 150 84 C 142 70, 158 60, 150 46" fill="none" stroke="url(#steamGrad)" stroke-width="6.5" stroke-linecap="round" />
+
+  <!-- Cup Handle -->
+  <path d="M 168 112 H 184 C 201 112, 206 125, 206 138 C 206 151, 198 164, 182 164 H 165"
+        fill="none" stroke="url(#cupGrad)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Cup Body -->
+  <path d="M 64 102 H 176 V 146 C 176 177, 152 194, 120 194 C 88 194, 64 177, 64 146 Z"
+        fill="url(#cupGrad)" />
+
+  <!-- Espresso & Glowing Golden Crema Band inside Cup -->
+  <rect x="74" y="111" width="92" height="17" rx="8.5" fill="url(#cremaGrad)" />
+  <path d="M 86 117.5 H 122" stroke="#fff4cc" stroke-width="3.2" stroke-linecap="round" opacity="0.72" />
+
+  <!-- Subtle Ceramic Depth Curve -->
+  <path d="M 76 138 V 147 C 76 168, 92 182, 114 184"
+        fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.35" />
+
+  <!-- Minimalist Saucer -->
+  <rect x="52" y="202" width="136" height="11" rx="5.5" fill="#d2c5af" opacity="0.92" />
+  <rect x="78" y="216" width="84" height="4.5" rx="2.25" fill="#fcbc00" opacity="0.45" />
+</svg>

@@ -314,7 +314,7 @@ PanelWindow {
 
                     Text {
                         anchors.centerIn: parent
-                        text: ShellState.distroIcon
+                        text: ShellState.launcherIcon
                         font.family: Theme.fontIcon
                         font.pixelSize: 15
                         color: ShellState.launcherOpen ? Theme.tertiary : Theme.primary
@@ -987,7 +987,7 @@ PanelWindow {
 
             Text {
                 anchors.centerIn: parent
-                text: ShellState.distroIcon
+                text: ShellState.launcherIcon
                 font.family: Theme.fontIcon
                 font.pixelSize: 17
                 color: parent.active ? Theme.fgPrimaryContainer : Theme.primary

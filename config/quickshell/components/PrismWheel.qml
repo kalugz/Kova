@@ -329,7 +329,7 @@ PanelWindow {
                     visible: wheel.activeSlice < 0
                     spacing: 3
 
-                    Text { Layout.alignment: Qt.AlignHCenter; text: ShellState.distroIcon; font.family: Theme.fontIcon; font.pixelSize: 22; color: Theme.primary }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: ShellState.launcherIcon; font.family: Theme.fontIcon; font.pixelSize: 22; color: Theme.primary }
                     Text { Layout.alignment: Qt.AlignHCenter; text: "KOVA"; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; font.letterSpacing: 2.0; color: Theme.fgSurface }
                     Text { Layout.alignment: Qt.AlignHCenter; text: "1–8 · Esc"; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant; opacity: 0.72 }
                 }

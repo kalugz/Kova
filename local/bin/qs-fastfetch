@@ -15,6 +15,7 @@ HOME = os.path.expanduser("~")
 FASTFETCH_DIR = os.path.join(HOME, ".config/fastfetch")
 FASTFETCH_CONF = os.path.join(FASTFETCH_DIR, "config.jsonc")
 FASTFETCH_BAK = FASTFETCH_CONF + ".bak"
+KOVA_CUP_LOGO = os.path.join(FASTFETCH_DIR, "kova-cup.txt")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
 COLORS_FILE = os.path.join(HOME, ".config/quickshell/colors.json")
 STUDIO_HEADER = "// Managed by Kova Fastfetch Studio"
@@ -69,7 +70,14 @@ def build_config(preset: str, use_matugen: bool, custom_image: str = "", for_pip
     c1, c2, c3, dim = resolve_palette(use_matugen)
 
     # Logo configuration
-    if preset == "full":
+    if preset == "kova" and os.path.isfile(KOVA_CUP_LOGO):
+        logo = {
+            "type": "file",
+            "source": KOVA_CUP_LOGO,
+            "padding": {"top": 1, "left": 2, "right": 3},
+            "color": {"1": c1, "2": c2},
+        }
+    elif preset == "full":
         logo = {
             "type": "auto",
             "padding": {"top": 1, "left": 2, "right": 3},
@@ -126,7 +134,7 @@ def build_config(preset: str, use_matugen: bool, custom_image: str = "", for_pip
         modules = [
             {
                 "type": "custom",
-                "format": f"{{#{c1}}}◆ KOVA{{#{dim}}}  ·  {{#{c2}}}Material 3 Wayland Shell",
+                "format": f"{{#{c1}}}󰅶 KOVA{{#{dim}}}  ·  {{#{c2}}}Brewed for Wayland",
             },
             title_mod,
             sep_mod,

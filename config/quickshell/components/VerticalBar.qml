@@ -323,7 +323,7 @@ PanelWindow {
 
                     Text {
                         anchors.centerIn: parent
-                        text: ShellState.distroIcon
+                        text: ShellState.launcherIcon
                         font.family: Theme.fontIcon
                         font.pixelSize: 18
                         color: parent.active ? Theme.fgPrimaryContainer : Theme.primary

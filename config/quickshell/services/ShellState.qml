@@ -130,6 +130,7 @@ QtObject {
     property string distroName: "Arch Linux"
     property string distroLogoName: ""
     readonly property string distroIcon: resolveDistroIcon(distroId, distroIdLike)
+    readonly property string launcherIcon: stateAdapter.launcherIconStyle === "kova" ? "󰅶" : distroIcon
 
     function resolveDistroIcon(id, idLike) {
         const map = {
@@ -689,6 +690,7 @@ QtObject {
     property alias checkKovaUpdates: stateAdapter.checkKovaUpdates
     property alias showBarStats: stateAdapter.showBarStats
     property alias showBarLyrics: stateAdapter.showBarLyrics
+    property alias launcherIconStyle: stateAdapter.launcherIconStyle
     property alias lyricsGlow: stateAdapter.lyricsGlow
     property alias lyricsRefreshRate: stateAdapter.lyricsRefreshRate
     property alias showClockSeconds: stateAdapter.showClockSeconds
@@ -2849,6 +2851,7 @@ QtObject {
             property bool checkKovaUpdates: true
             property bool showBarStats: true
             property bool showBarLyrics: true
+            property string launcherIconStyle: "distro"
             property bool lyricsGlow: true
             property string lyricsRefreshRate: "auto"
             property bool showClockSeconds: false

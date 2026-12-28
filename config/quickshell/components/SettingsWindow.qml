@@ -3400,6 +3400,21 @@ PanelWindow {
                                                 onSelected: val => ShellState.setSetting("lyricsRefreshRate", val)
                                             }
                                         }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Text { text: I18n.t("setLauncherEmblem"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                            SegmentedControl {
+                                                compact: true
+                                                Layout.fillWidth: true
+                                                model: [
+                                                    { id: "distro", icon: ShellState.distroIcon, label: I18n.t("emblemDistro") },
+                                                    { id: "kova",   icon: "󰅶",                  label: I18n.t("emblemKova") }
+                                                ]
+                                                currentValue: ShellState.launcherIconStyle
+                                                onSelected: val => ShellState.setSetting("launcherIconStyle", val)
+                                            }
+                                        }
                                         VitrumToggle { compact: true; icon: "󰥔"; title: I18n.t("setShowSec"); checked: ShellState.showClockSeconds; onToggled: ShellState.setSetting("showClockSeconds", !ShellState.showClockSeconds) }
                                         VitrumToggle { compact: true; icon: "󰔠"; title: I18n.t("setClock12h"); checked: ShellState.use12hClock; onToggled: ShellState.setSetting("use12hClock", !ShellState.use12hClock) }
                                     }
