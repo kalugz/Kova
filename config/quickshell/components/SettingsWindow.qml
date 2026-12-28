@@ -178,6 +178,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
         { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size hyprcursor xcursor vimix adwaita kursor" },
+        { tab: 0, sub: -1, icon: "󰀻", label: I18n.t("setCardIcons"), subLbl: I18n.t("setTabGlass"), kw: "icon icons theme pack gtk gtk3 gtk4 qt6 qt6ct adwaita papirus tela colloid ikony" },
         { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed bezier curve cubic instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
         { tab: 0, sub: -1, icon: "󰊴", label: I18n.t("setAutoGameMode"), subLbl: I18n.t("setTabGlass"), kw: "game mode auto fullscreen gamescope fps" },
         { tab: 0, sub: -1, icon: "󰍉", label: I18n.t("setOpticalLoupe") + " & " + I18n.t("setPrismWheel"), subLbl: I18n.t("setTabGlass"), kw: "loupe magnifier ruler radial wheel super x z" },
@@ -238,6 +239,8 @@ PanelWindow {
     property var detectedThemeApps: ({ firefox: true, spicetify: false, kitty: true, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
     property var cursorThemes: []
     property bool cursorThemesLoaded: false
+    property var iconThemes: []
+    property bool iconThemesLoaded: false
     property bool fastfetchInstalled: true
     property bool fastfetchHasBackup: false
     property bool fastfetchPreviewLoading: false
@@ -256,6 +259,11 @@ PanelWindow {
     function refreshCursorThemes() {
         cursorListProc.running = false;
         cursorListProc.running = true;
+    }
+
+    function refreshIconThemes() {
+        iconListProc.running = false;
+        iconListProc.running = true;
     }
 
     function refreshFastfetchPreview(presetArg, matugenArg, imgArg) {
@@ -350,6 +358,24 @@ PanelWindow {
     }
 
     Process {
+        id: iconListProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-icons"]
+        stdout: StdioCollector {
+            id: iconListCollector
+            waitForEnd: true
+            onStreamFinished: {
+                win.iconThemesLoaded = true;
+                try {
+                    const arr = JSON.parse(String(iconListCollector.text || "[]").trim());
+                    win.iconThemes = Array.isArray(arr) ? arr : [];
+                } catch (e) {
+                    win.iconThemes = [];
+                }
+            }
+        }
+    }
+
+    Process {
         id: detectAppsProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
         stdout: SplitParser {
@@ -365,8 +391,10 @@ PanelWindow {
 
     Component.onCompleted: {
         Qt.callLater(() => { entered = true; });
-        if (ShellState.settingsTab === 0) refreshCursorThemes();
-        else if (ShellState.settingsTab === 1) refreshDetectedApps();
+        if (ShellState.settingsTab === 0) {
+            refreshCursorThemes();
+            refreshIconThemes();
+        } else if (ShellState.settingsTab === 1) refreshDetectedApps();
         else if (ShellState.settingsTab === 6) refreshDisplays();
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
@@ -381,8 +409,10 @@ PanelWindow {
         function onSettingsTabChanged() {
             tabRevealAnim.restart();
             settingsFlick.contentY = 0;
-            if (ShellState.settingsTab === 0 && !win.cursorThemesLoaded) win.refreshCursorThemes();
-            else if (ShellState.settingsTab === 1) win.refreshDetectedApps();
+            if (ShellState.settingsTab === 0) {
+                if (!win.cursorThemesLoaded) win.refreshCursorThemes();
+                if (!win.iconThemesLoaded) win.refreshIconThemes();
+            } else if (ShellState.settingsTab === 1) win.refreshDetectedApps();
             else if (ShellState.settingsTab === 6) win.refreshDisplays();
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
@@ -2153,6 +2183,210 @@ PanelWindow {
 
                                     Text {
                                         text: I18n.t("cursorPersistHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                // Card 4b: System Icon Theme (GTK3 / GTK4 / Qt6 live sync + sample previews)
+                                SettingsCard {
+                                    title: I18n.t("setCardIcons")
+                                    subtitle: I18n.t("setCardIconsSub")
+                                    icon: "󰀻"
+                                    accentColor: Theme.tertiary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            implicitWidth: rescanIconLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rescanIconM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rescanIconLbl
+                                                anchors.centerIn: parent
+                                                text: "󰑐 " + I18n.t("cursorRescan")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                id: rescanIconM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.refreshIconThemes()
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: reloadIconLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: reloadIconM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: reloadIconLbl
+                                                anchors.centerIn: parent
+                                                text: "󰜉 " + I18n.t("iconReloadShell")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurface
+                                            }
+                                            MouseArea {
+                                                id: reloadIconM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-ctl", "restart"])
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: rstIconLbl.implicitWidth + 14
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: rstIconM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text {
+                                                id: rstIconLbl
+                                                anchors.centerIn: parent
+                                                text: I18n.t("setReset")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                color: Theme.fgSurfaceVariant
+                                            }
+                                            MouseArea {
+                                                id: rstIconM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.applyIconTheme("Adwaita")
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("setIconThemeLbl") + " (" + win.iconThemes.length + ")"
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fgSurfaceVariant
+                                    }
+
+                                    Text {
+                                        visible: win.iconThemesLoaded && win.iconThemes.length === 0
+                                        text: I18n.t("iconEmptyHint")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.78
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: win.iconThemes
+
+                                            delegate: Rectangle {
+                                                id: iconChip
+                                                required property var modelData
+                                                readonly property bool isCur: ShellState.iconTheme === modelData.id
+                                                readonly property var previewList: Array.isArray(modelData.previews) ? modelData.previews : []
+                                                implicitWidth: Math.max(176, iconChipCol.implicitWidth + 24)
+                                                implicitHeight: iconChipCol.implicitHeight + 18
+                                                radius: Theme.rMd
+                                                color: isCur ? Theme.primary : (iconChipM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                                                ColumnLayout {
+                                                    id: iconChipCol
+                                                    anchors.centerIn: parent
+                                                    spacing: 7
+
+                                                    RowLayout {
+                                                        spacing: 6
+
+                                                        Text {
+                                                            text: iconChip.modelData.name || iconChip.modelData.id
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 12
+                                                            font.weight: iconChip.isCur ? Font.Bold : Font.Medium
+                                                            color: iconChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                                        }
+
+                                                        Rectangle {
+                                                            implicitWidth: srcIconTxt.implicitWidth + 8
+                                                            implicitHeight: 16
+                                                            radius: 4
+                                                            color: iconChip.isCur
+                                                                ? Qt.rgba(Theme.contrastInk(Theme.primary).r, Theme.contrastInk(Theme.primary).g, Theme.contrastInk(Theme.primary).b, 0.18)
+                                                                : Theme.tonalHigh
+                                                            Text {
+                                                                id: srcIconTxt
+                                                                anchors.centerIn: parent
+                                                                text: iconChip.modelData.source === "user" ? I18n.t("iconBadgeUser") : I18n.t("iconBadgeSys")
+                                                                font.family: Theme.fontMono
+                                                                font.pixelSize: 8
+                                                                font.bold: true
+                                                                color: iconChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Live sample icon previews scanned from the theme directory
+                                                    Row {
+                                                        spacing: 8
+                                                        visible: iconChip.previewList.length > 0
+
+                                                        Repeater {
+                                                            model: iconChip.previewList
+
+                                                            delegate: Rectangle {
+                                                                required property string modelData
+                                                                width: 26
+                                                                height: 26
+                                                                radius: 6
+                                                                color: iconChip.isCur
+                                                                    ? Qt.rgba(Theme.contrastInk(Theme.primary).r, Theme.contrastInk(Theme.primary).g, Theme.contrastInk(Theme.primary).b, 0.14)
+                                                                    : Theme.tonalLow
+
+                                                                Image {
+                                                                    anchors.centerIn: parent
+                                                                    width: 18
+                                                                    height: 18
+                                                                    sourceSize.width: 36
+                                                                    sourceSize.height: 36
+                                                                    source: "file://" + encodeURI(parent.modelData)
+                                                                    fillMode: Image.PreserveAspectFit
+                                                                    smooth: true
+                                                                    asynchronous: true
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: iconChipM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyIconTheme(iconChip.modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: I18n.t("iconPersistHint")
                                         font.family: Theme.fontMono
                                         font.pixelSize: 9
                                         color: Theme.fgSurfaceVariant

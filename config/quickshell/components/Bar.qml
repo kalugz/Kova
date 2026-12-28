@@ -1463,16 +1463,24 @@ PanelWindow {
                             menu: trayDelegate.modelData.menu
                         }
 
-                        Image {
+                        Rectangle {
                             anchors.fill: parent
-                            anchors.margins: 4
-                            source: trayDelegate.modelData.icon
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
+                            radius: Theme.rSm
+                            color: trayMouse.containsMouse ? Theme.tonalHigh : "transparent"
+                            Behavior on color { ColorAnimation { duration: 100 } }
+                        }
+
+                        TrayIcon {
+                            anchors.fill: parent
+                            trayItem: trayDelegate.modelData
+                            iconSize: 18
+                            hovered: trayMouse.containsMouse
                         }
 
                         MouseArea {
+                            id: trayMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {

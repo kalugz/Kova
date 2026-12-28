@@ -855,16 +855,24 @@ PanelWindow {
                                     menu: vTrayDelegate.modelData.menu
                                 }
 
-                                Image {
+                                Rectangle {
                                     anchors.fill: parent
-                                    anchors.margins: 3
-                                    source: vTrayDelegate.modelData.icon
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
+                                    radius: Theme.rSm
+                                    color: vTrayMouse.containsMouse ? Theme.tonalHigh : "transparent"
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+                                }
+
+                                TrayIcon {
+                                    anchors.fill: parent
+                                    trayItem: vTrayDelegate.modelData
+                                    iconSize: 17
+                                    hovered: vTrayMouse.containsMouse
                                 }
 
                                 MouseArea {
+                                    id: vTrayMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: mouse => {

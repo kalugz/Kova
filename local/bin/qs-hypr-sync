@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qs-hypr-sync — Generates Hyprland 0.57+ Lua user_binds, user_rules, user_cursor & user_animations modules."""
+"""qs-hypr-sync — Generates Hyprland 0.57+ Lua modules & syncs Cursor / System Icon themes (GTK3/GTK4/Qt6)."""
 import json
 import os
 import re
@@ -126,10 +126,11 @@ def sync_rules():
         f.write("\n".join(lines) + "\n")
 
 
-def _read_index_theme_name(theme_dir: str, fallback: str) -> str:
+def _read_index_theme_meta(theme_dir: str, fallback: str):
     idx = os.path.join(theme_dir, "index.theme")
+    meta = {"name": fallback, "comment": "", "directories": [], "hidden": False}
     if not os.path.isfile(idx):
-        return fallback
+        return meta
     try:
         in_section = False
         with open(idx, encoding="utf-8", errors="ignore") as f:
@@ -140,13 +141,232 @@ def _read_index_theme_name(theme_dir: str, fallback: str) -> str:
                 if line.startswith("["):
                     in_section = line.lower() == "[icon theme]"
                     continue
-                if in_section and line.startswith("Name="):
+                if not in_section:
+                    continue
+                if line.startswith("Name="):
                     val = line.split("=", 1)[1].strip()
                     if val:
-                        return val
+                        meta["name"] = val
+                elif line.startswith("Comment="):
+                    meta["comment"] = line.split("=", 1)[1].strip()
+                elif line.startswith("Directories="):
+                    dirs = [d.strip() for d in line.split("=", 1)[1].split(",") if d.strip()]
+                    meta["directories"] = dirs
+                elif line.startswith("Hidden="):
+                    meta["hidden"] = line.split("=", 1)[1].strip().lower() == "true"
     except OSError:
         pass
-    return fallback
+    return meta
+
+
+def _read_index_theme_name(theme_dir: str, fallback: str) -> str:
+    return _read_index_theme_meta(theme_dir, fallback)["name"]
+
+
+def _find_icon_previews(theme_dir: str, max_count: int = 4):
+    # O(1) targeted path checks — never os.walk() huge themes like Papirus (100k+ symlinks)
+    sample_groups = [
+        ("places", ["folder", "folder-symbolic", "user-home", "user-home-symbolic"]),
+        ("apps", ["utilities-terminal", "system-file-manager", "firefox", "web-browser", "preferences-system", "text-editor"]),
+        ("places", ["user-desktop", "user-home", "user-trash", "folder-documents", "folder-music"]),
+        ("status", ["audio-volume-high", "network-wireless-signal-excellent", "user-trash-full", "battery-full"]),
+        ("devices", ["computer", "drive-harddisk", "audio-headphones", "display"]),
+    ]
+    size_dirs = ["scalable", "48x48", "64x64", "32x32", "24x24", "22x22", "16x16", "symbolic"]
+    # Also support Papirus/Tela/Colloid inverted layout: <cat>/<size>/<icon>.svg
+    alt_sizes = ["scalable", "48", "64", "32", "24", "symbolic"]
+
+    previews = []
+    seen = set()
+
+    def try_add(path):
+        if len(previews) >= max_count:
+            return True
+        if path not in seen and os.path.isfile(path):
+            seen.add(path)
+            previews.append(path)
+            return len(previews) >= max_count
+        return False
+
+    for cat, names in sample_groups:
+        if len(previews) >= max_count:
+            break
+        hit = False
+        for nm in names:
+            if hit:
+                break
+            for sz in size_dirs:
+                for ext in (".svg", ".png"):
+                    cand = os.path.join(theme_dir, sz, cat, nm + ext)
+                    if os.path.isfile(cand):
+                        try_add(cand)
+                        hit = True
+                        break
+                    if sz == "symbolic" and not nm.endswith("-symbolic"):
+                        cand_s = os.path.join(theme_dir, sz, cat, nm + "-symbolic" + ext)
+                        if os.path.isfile(cand_s):
+                            try_add(cand_s)
+                            hit = True
+                            break
+                if hit:
+                    break
+            if hit:
+                break
+            for sz in alt_sizes:
+                for ext in (".svg", ".png"):
+                    cand = os.path.join(theme_dir, cat, sz, nm + ext)
+                    if os.path.isfile(cand):
+                        try_add(cand)
+                        hit = True
+                        break
+                if hit:
+                    break
+    return previews
+
+
+def list_icon_themes():
+    search_roots = [
+        ("/usr/share/icons", "system"),
+        (os.path.expanduser("~/.local/share/icons"), "user"),
+        (os.path.expanduser("~/.icons"), "user"),
+    ]
+    skip_ids = {"default", "default.kde4", "hicolor", "locolor"}
+    always_allow = {"adwaita", "breeze", "breeze-dark"}
+    found = {}
+
+    for base, source in search_roots:
+        if not os.path.isdir(base):
+            continue
+        try:
+            entries = sorted(os.listdir(base))
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry or entry.startswith(".") or entry.lower() in skip_ids:
+                continue
+            tdir = os.path.join(base, entry)
+            if not os.path.isdir(tdir):
+                continue
+            meta = _read_index_theme_meta(tdir, entry)
+            # Filter out cursor-only packs and internal hidden fallback packs
+            non_cursor_dirs = [
+                d for d in meta["directories"]
+                if not d.lower().startswith("cursor") and "hyprcursor" not in d.lower()
+            ]
+            if not non_cursor_dirs:
+                continue
+            if meta["hidden"] and entry.lower() not in always_allow:
+                continue
+            previews = _find_icon_previews(tdir, max_count=4)
+            prev = found.get(entry)
+            if prev is None or (prev["source"] == "system" and source == "user"):
+                found[entry] = {
+                    "id": entry,
+                    "name": meta["name"],
+                    "comment": meta["comment"],
+                    "source": source,
+                    "previews": previews,
+                }
+    return sorted(found.values(), key=lambda x: (x["name"].lower(), x["id"].lower()))
+
+
+def _update_ini_key(path: str, section: str, key: str, value: str):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lines = []
+    if os.path.isfile(path):
+        try:
+            shutil.copy2(path, path + ".bak")
+        except OSError:
+            pass
+        try:
+            with open(path, encoding="utf-8", errors="ignore") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            lines = []
+
+    sec_header = f"[{section}]"
+    in_sec = False
+    sec_found = False
+    key_updated = False
+    out = []
+    key_prefix = key + "="
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_sec and not key_updated:
+                out.append(f"{key}={value}")
+                key_updated = True
+            in_sec = stripped.lower() == sec_header.lower()
+            if in_sec:
+                sec_found = True
+            out.append(line)
+            continue
+        if in_sec and stripped.startswith(key_prefix):
+            if not key_updated:
+                out.append(f"{key}={value}")
+                key_updated = True
+            continue
+        out.append(line)
+
+    if not sec_found:
+        if out and out[-1].strip():
+            out.append("")
+        out.append(sec_header)
+        out.append(f"{key}={value}")
+    elif in_sec and not key_updated:
+        out.append(f"{key}={value}")
+
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, path)
+
+
+def _load_icon_theme_from_state():
+    theme = "Adwaita"
+    if os.path.isfile(STATE_JSON):
+        try:
+            with open(STATE_JSON, encoding="utf-8", errors="ignore") as f:
+                st = json.load(f)
+            if isinstance(st, dict):
+                t = str(st.get("iconTheme", "")).strip()
+                if t:
+                    theme = t
+        except Exception:
+            pass
+    return theme
+
+
+def sync_icon_theme(theme=None):
+    theme = str(theme if theme is not None else _load_icon_theme_from_state()).strip() or "Adwaita"
+    theme = re.sub(r"[\r\n\t]", "", theme)
+
+    gtk3_ini = os.path.expanduser("~/.config/gtk-3.0/settings.ini")
+    gtk4_ini = os.path.expanduser("~/.config/gtk-4.0/settings.ini")
+    qt6ct_conf = os.path.expanduser("~/.config/qt6ct/qt6ct.conf")
+
+    for ini_path in (gtk3_ini, gtk4_ini):
+        try:
+            _update_ini_key(ini_path, "Settings", "gtk-icon-theme-name", theme)
+        except OSError:
+            pass
+
+    try:
+        _update_ini_key(qt6ct_conf, "Appearance", "icon_theme", theme)
+    except OSError:
+        pass
+
+    if shutil.which("gsettings"):
+        try:
+            subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", theme],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+            )
+        except Exception:
+            pass
 
 
 def list_cursor_themes():
@@ -262,6 +482,16 @@ def sync_cursor(theme=None, size=None, apply_live=True):
                 subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
             except Exception:
                 pass
+
+    for ini_path in (
+        os.path.expanduser("~/.config/gtk-3.0/settings.ini"),
+        os.path.expanduser("~/.config/gtk-4.0/settings.ini"),
+    ):
+        try:
+            _update_ini_key(ini_path, "Settings", "gtk-cursor-theme-name", theme)
+            _update_ini_key(ini_path, "Settings", "gtk-cursor-theme-size", str(size))
+        except OSError:
+            pass
 
 
 def sync_animations():
@@ -478,6 +708,14 @@ def main():
         theme = pos[0] if len(pos) >= 1 else None
         size = pos[1] if len(pos) >= 2 else None
         sync_cursor(theme, size, apply_live=("--no-apply" not in sys.argv))
+        return
+    if mode == "list-icons":
+        print(json.dumps(list_icon_themes(), ensure_ascii=False))
+        return
+    if mode == "icons":
+        pos = [a for a in sys.argv[2:] if not a.startswith("--")]
+        theme = pos[0] if len(pos) >= 1 else None
+        sync_icon_theme(theme)
         return
     if mode == "toggle-active-surface":
         toggle_active_surface()

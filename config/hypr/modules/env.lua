@@ -11,6 +11,30 @@ hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 
+-- Ensure Flatpak exported .desktop entries and icons resolve in Quickshell/Qt/GTK
+-- even on display managers/OpenRC sessions that do not source /etc/profile.d/flatpak.sh
+do
+    local home = os.getenv("HOME") or ""
+    local cur = os.getenv("XDG_DATA_DIRS")
+    if not cur or cur == "" then
+        cur = "/usr/local/share:/usr/share"
+    end
+    local extras = {
+        home ~= "" and (home .. "/.local/share/flatpak/exports/share") or nil,
+        "/var/lib/flatpak/exports/share",
+    }
+    local changed = false
+    for _, dir in ipairs(extras) do
+        if dir and not ((":" .. cur .. ":"):find(":" .. dir .. ":", 1, true)) then
+            cur = dir .. ":" .. cur
+            changed = true
+        end
+    end
+    if changed then
+        hl.env("XDG_DATA_DIRS", cur)
+    end
+end
+
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")

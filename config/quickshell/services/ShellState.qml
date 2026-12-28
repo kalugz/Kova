@@ -295,6 +295,7 @@ QtObject {
     property alias fontMonoFamily: stateAdapter.fontMonoFamily
     property alias cursorTheme: stateAdapter.cursorTheme
     property alias cursorSize: stateAdapter.cursorSize
+    property alias iconTheme: stateAdapter.iconTheme
     property alias fastfetchPreset: stateAdapter.fastfetchPreset
     property alias fastfetchUseMatugen: stateAdapter.fastfetchUseMatugen
     property alias fastfetchCustomImage: stateAdapter.fastfetchCustomImage
@@ -1447,6 +1448,18 @@ QtObject {
             String(stateAdapter.cursorSize || 24),
             "--no-apply"
         ])
+    }
+
+    function applyIconTheme(themeName) {
+        const cleanTheme = String(themeName || stateAdapter.iconTheme || "Adwaita").trim();
+        if (!cleanTheme) return;
+        stateAdapter.iconTheme = cleanTheme;
+        stateFile.writeAdapter();
+        Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync",
+            "icons",
+            cleanTheme
+        ]);
     }
 
     function applyFastfetch(presetId, useMatugen, customImage) {
@@ -2674,6 +2687,7 @@ QtObject {
             property string fontMonoFamily: "JetBrainsMono Nerd Font"
             property string cursorTheme: "Vimix-cursors"
             property int cursorSize: 24
+            property string iconTheme: "Adwaita"
             property string fastfetchPreset: "compact"
             property bool fastfetchUseMatugen: false
             property string fastfetchCustomImage: ""
