@@ -236,7 +236,7 @@ else
                 cp -a "$src" "$dst"
             fi
         done
-        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-update} 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
     fi
 fi
 

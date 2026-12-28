@@ -48,6 +48,7 @@ LINKS=(
     "local/bin/qs-updates|$BIN_DIR/qs-updates"
     "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
     "local/bin/kova-ctl|$BIN_DIR/kova-ctl"
+    "local/bin/kova-sddm|$BIN_DIR/kova-sddm"
     "local/bin/kova-update|$BIN_DIR/kova-update"
     "local/bin/vitrum-ctl|$BIN_DIR/vitrum-ctl"
     "local/bin/vitrum-update|$BIN_DIR/vitrum-update"

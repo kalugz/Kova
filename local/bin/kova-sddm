@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""kova-sddm — Manage, preview & Matugen-sync the Kova Qt6/QML SDDM login theme.
+
+Usage:
+  kova-sddm status [--json]      Show installation & sync status
+  kova-sddm preview              Open live Qt6 SDDM preview window (no root needed)
+  kova-sddm stage [dir]          Stage theme with current Matugen colors, wallpaper & lockscreen settings
+  doas kova-sddm install         Install & activate Kova SDDM theme (/usr/share/sddm/themes/kova + /etc/sddm.conf.d/20-kova.conf)
+  doas kova-sddm sync            Sync latest Matugen colors, wallpaper, avatar & clock settings to installed theme
+  doas kova-sddm uninstall       Deactivate & remove Kova SDDM theme (restores .bak if present)
+"""
+import glob
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+
+SYSTEM_THEME_DIR = "/usr/share/sddm/themes/kova"
+SYSTEM_CONF_DIR = "/etc/sddm.conf.d"
+SYSTEM_CONF_FILE = os.path.join(SYSTEM_CONF_DIR, "20-kova.conf")
+
+DISTRO_ICONS = {
+    "arch": "󰣇",
+    "cachyos": "󰣇",
+    "endeavouros": "󰣇",
+    "manjaro": "󱘊",
+    "gentoo": "󰣨",
+    "fedora": "󰣛",
+    "nixos": "󱄅",
+    "opensuse": "󰣭",
+    "debian": "󰣚",
+    "ubuntu": "󰕈",
+    "void": "",
+    "artix": "󰣇",
+}
+
+
+def resolve_real_home():
+    """When invoked via doas/sudo, read the invoking desktop user's Kova configs instead of /root."""
+    for env_key in ("DOAS_USER", "SUDO_USER"):
+        u = os.environ.get(env_key, "").strip()
+        if u and u != "root":
+            try:
+                return pwd.getpwnam(u).pw_dir
+            except KeyError:
+                pass
+    return os.path.expanduser("~")
+
+
+def resolve_repo_dir(user_home):
+    # 1. Resolve from realpath of this script (~/Kova/local/bin/kova-sddm -> ~/Kova)
+    script_real = os.path.realpath(__file__)
+    cand = os.path.dirname(os.path.dirname(os.path.dirname(script_real)))
+    if os.path.isfile(os.path.join(cand, "sddm", "kova", "Main.qml")):
+        return cand
+
+    # 2. install.state
+    state_file = os.path.join(user_home, ".local/share/kova/install.state")
+    if os.path.isfile(state_file):
+        try:
+            with open(state_file, encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    if line.startswith("REPO_DIR="):
+                        r = line.split("=", 1)[1].strip().strip("\"'")
+                        if os.path.isfile(os.path.join(r, "sddm", "kova", "Main.qml")):
+                            return r
+        except OSError:
+            pass
+
+    # 3. ~/Kova fallback
+    fallback = os.path.join(user_home, "Kova")
+    if os.path.isfile(os.path.join(fallback, "sddm", "kova", "Main.qml")):
+        return fallback
+    return cand
+
+
+def read_json_safe(path):
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def read_distro_info():
+    name, did = "Linux", "linux"
+    try:
+        with open("/etc/os-release", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    name = line.split("=", 1)[1].strip().strip("\"'")
+                elif line.startswith("ID="):
+                    did = line.split("=", 1)[1].strip().strip("\"'").lower()
+    except OSError:
+        pass
+    icon = DISTRO_ICONS.get(did, "󰌽")
+    for k, v in DISTRO_ICONS.items():
+        if k in did:
+            icon = v
+            break
+    return name, icon
+
+
+def resolve_wallpaper(user_home, state):
+    # Check explicit per-monitor or main wallpaper path from state.json
+    cands = []
+    w = str(state.get("currentWallpaper", "") or state.get("wallpaper", "")).strip()
+    if w:
+        cands.append(os.path.expanduser(w))
+    raw_mw = state.get("monitorWallpapersJson", "")
+    if isinstance(raw_mw, str) and raw_mw.strip():
+        try:
+            mw = json.loads(raw_mw)
+            if isinstance(mw, dict):
+                for val in mw.values():
+                    if isinstance(val, str) and val.strip():
+                        cands.append(os.path.expanduser(val.strip()))
+        except Exception:
+            pass
+    # Also check Kova's last wallpaper cache if present
+    for p in (
+        os.path.join(user_home, ".cache/kova/current_wallpaper"),
+        os.path.join(user_home, ".cache/awww/current"),
+    ):
+        if os.path.isfile(p):
+            try:
+                wp = open(p, encoding="utf-8", errors="ignore").read().strip()
+                if wp:
+                    cands.append(os.path.expanduser(wp))
+            except OSError:
+                pass
+
+    for c in cands:
+        if c and os.path.isfile(c):
+            return c
+    return ""
+
+
+def clean_val(v, fallback=""):
+    s = str(v if v is not None else fallback).replace("\r", " ").replace("\n", " ").strip()
+    return s if s else fallback
+
+
+def build_theme_conf(user_home, wall_filename, avatar_filename):
+    qs_dir = os.path.join(user_home, ".config/quickshell")
+    colors = read_json_safe(os.path.join(qs_dir, "colors.json"))
+    state = read_json_safe(os.path.join(qs_dir, "state.json"))
+    distro_name, distro_icon = read_distro_info()
+
+    def c(key, default):
+        val = str(colors.get(key, "") or "").strip()
+        return val if re.match(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$", val) else default
+
+    mode = clean_val(colors.get("mode") or state.get("mode") or "dark", "dark").lower()
+    if mode not in ("dark", "light"):
+        mode = "dark"
+
+    clock_style = clean_val(state.get("lockClockStyle", "horizontal"), "horizontal").lower()
+    if clock_style not in ("horizontal", "stacked", "minimal"):
+        clock_style = "horizontal"
+
+    try:
+        clock_size = max(64, min(144, int(round(float(state.get("lockClockSize", 96))))))
+    except Exception:
+        clock_size = 96
+
+    clock_pos = clean_val(state.get("lockClockPosition", "center"), "center").lower()
+    if clock_pos not in ("top", "center", "bottom"):
+        clock_pos = "center"
+
+    date_fmt = clean_val(state.get("lockDateFormat", "full"), "full").lower()
+    if date_fmt not in ("full", "short", "iso", "numeric"):
+        date_fmt = "full"
+
+    try:
+        blur_str = max(0.0, min(1.0, float(state.get("lockBlurStrength", 0.72))))
+    except Exception:
+        blur_str = 0.72
+
+    try:
+        dim_amt = max(0.10, min(0.78, float(state.get("lockDimAmount", 0.42))))
+    except Exception:
+        dim_amt = 0.42
+
+    use_12h = "true" if bool(state.get("use12hClock", False)) else "false"
+    show_avatar = "true" if bool(state.get("lockShowAvatar", True)) else "false"
+    greeting = clean_val(state.get("lockGreeting", ""), "")
+    font_ui = clean_val(state.get("fontUiFamily", "Inter"), "Inter")
+    font_mono = clean_val(state.get("fontMonoFamily", "JetBrainsMono Nerd Font"), "JetBrainsMono Nerd Font")
+
+    lines = [
+        "[General]",
+        f"wallpaper={wall_filename}",
+        f"avatar={avatar_filename}",
+        f"mode={mode}",
+        f"distroName={clean_val(distro_name, 'Linux')}",
+        f"distroIcon={distro_icon}",
+        f"fontUi={font_ui}",
+        f"fontMono={font_mono}",
+        f"clockStyle={clock_style}",
+        f"clockSize={clock_size}",
+        f"clockPosition={clock_pos}",
+        f"dateFormat={date_fmt}",
+        f"use12hClock={use_12h}",
+        f"blurStrength={blur_str:.2f}",
+        f"dimAmount={dim_amt:.2f}",
+        f"showAvatar={show_avatar}",
+        f"greeting={greeting}",
+        f"surface={c('surface', '#141318')}",
+        f"surfaceContainer={c('surfaceContainer', '#201f25')}",
+        f"surfaceContainerHigh={c('surfaceContainerHigh', '#2b2930')}",
+        f"primary={c('primary', '#c4c0ff')}",
+        f"onPrimary={c('fgPrimary', '#2c2960')}",
+        f"primaryContainer={c('primaryContainer', '#434078')}",
+        f"onPrimaryContainer={c('fgPrimaryContainer', '#e3dfff')}",
+        f"secondary={c('secondary', '#c7c4dc')}",
+        f"tertiary={c('tertiary', '#eab8d1')}",
+        f"onSurface={c('fgSurface', '#e6e1e9')}",
+        f"onSurfaceVariant={c('fgSurfaceVariant', '#c9c5d0')}",
+        f"error={c('errorColor', '#ffb4ab')}",
+        "",
+    ]
+    return "\n".join(lines), state
+
+
+def stage_theme(user_home, repo_dir, dest_dir):
+    src_dir = os.path.join(repo_dir, "sddm", "kova")
+    if not os.path.isfile(os.path.join(src_dir, "Main.qml")):
+        print(f"Error: Kova SDDM theme source not found at {src_dir}", file=sys.stderr)
+        sys.exit(1)
+
+    os.makedirs(dest_dir, exist_ok=True)
+    for fname in ("Main.qml", "metadata.desktop"):
+        shutil.copy2(os.path.join(src_dir, fname), os.path.join(dest_dir, fname))
+
+    # Remove stale wallpaper/avatar copies in dest_dir
+    for old in glob.glob(os.path.join(dest_dir, "wallpaper.*")) + glob.glob(os.path.join(dest_dir, "avatar.*")):
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+    state = read_json_safe(os.path.join(user_home, ".config/quickshell/state.json"))
+    wall_src = resolve_wallpaper(user_home, state)
+    wall_filename = ""
+    if wall_src:
+        ext = os.path.splitext(wall_src)[1].lower()
+        if ext not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            ext = ".jpg"
+        wall_filename = "wallpaper" + ext
+        shutil.copy2(wall_src, os.path.join(dest_dir, wall_filename))
+
+    avatar_src = os.path.join(user_home, ".face")
+    avatar_filename = ""
+    if os.path.isfile(avatar_src):
+        avatar_filename = "avatar.png"
+        shutil.copy2(avatar_src, os.path.join(dest_dir, avatar_filename))
+
+    conf_text, state = build_theme_conf(user_home, wall_filename, avatar_filename)
+    with open(os.path.join(dest_dir, "theme.conf"), "w", encoding="utf-8") as f:
+        f.write(conf_text)
+
+    return state
+
+
+def detect_config_active():
+    active_theme = ""
+    conf_files = []
+    if os.path.isfile("/etc/sddm.conf"):
+        conf_files.append("/etc/sddm.conf")
+    if os.path.isdir(SYSTEM_CONF_DIR):
+        conf_files.extend(sorted(glob.glob(os.path.join(SYSTEM_CONF_DIR, "*.conf"))))
+
+    for cf in conf_files:
+        in_theme = False
+        try:
+            with open(cf, encoding="utf-8", errors="ignore") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    if line.startswith("["):
+                        in_theme = line.lower() == "[theme]"
+                        continue
+                    if in_theme and line.startswith("Current="):
+                        active_theme = line.split("=", 1)[1].strip()
+        except OSError:
+            pass
+    return active_theme == "kova", active_theme
+
+
+def cmd_status(user_home, repo_dir, as_json=False):
+    installed = os.path.isfile(os.path.join(SYSTEM_THEME_DIR, "Main.qml"))
+    active, current_name = detect_config_active()
+    greeter = shutil.which("sddm-greeter-qt6") or ""
+    priv = "doas" if shutil.which("doas") else ("sudo" if shutil.which("sudo") else "")
+    state = read_json_safe(os.path.join(user_home, ".config/quickshell/state.json"))
+    colors = read_json_safe(os.path.join(user_home, ".config/quickshell/colors.json"))
+    wall = resolve_wallpaper(user_home, state)
+    self_path = os.path.join(user_home, ".local/bin/kova-sddm")
+    if not os.path.exists(self_path):
+        self_path = os.path.realpath(__file__)
+
+    prefix = f"{priv} " if priv else ""
+    install_cmd = f"{prefix}{self_path} install"
+    sync_cmd = f"{prefix}{self_path} sync"
+
+    info = {
+        "installed": installed,
+        "active": active,
+        "currentTheme": current_name or "default",
+        "hasGreeterQt6": bool(greeter),
+        "privCmd": priv,
+        "clockStyle": str(state.get("lockClockStyle", "horizontal")),
+        "mode": str(colors.get("mode", state.get("mode", "dark"))),
+        "primaryColor": str(colors.get("primary", "#c4c0ff")),
+        "hasWallpaper": bool(wall),
+        "installCmd": install_cmd,
+        "syncCmd": sync_cmd,
+        "repoReady": os.path.isfile(os.path.join(repo_dir, "sddm", "kova", "Main.qml")),
+    }
+    if as_json:
+        print(json.dumps(info, ensure_ascii=False))
+    else:
+        print(f"Installed:     {'yes' if installed else 'no'} ({SYSTEM_THEME_DIR})")
+        cur_name = info["currentTheme"]
+        print(f"Active config: {'yes (kova)' if active else f'no ({cur_name})'}")
+        print(f"Qt6 greeter:   {greeter or 'missing'}")
+        print(f"Install cmd:   {install_cmd}")
+        print(f"Sync cmd:      {sync_cmd}")
+
+
+def cmd_preview(user_home, repo_dir):
+    greeter = shutil.which("sddm-greeter-qt6")
+    if not greeter:
+        print("Error: sddm-greeter-qt6 not found in PATH.", file=sys.stderr)
+        sys.exit(1)
+    stage_dir = os.path.join(user_home, ".cache/kova/sddm-preview")
+    stage_theme(user_home, repo_dir, stage_dir)
+    os.execv(greeter, [greeter, "--test-mode", "--theme", stage_dir])
+
+
+def _chmod_theme_tree(root_dir):
+    os.chmod(root_dir, 0o755)
+    for dp, dns, fns in os.walk(root_dir):
+        os.chmod(dp, 0o755)
+        for fn in fns:
+            os.chmod(os.path.join(dp, fn), 0o644)
+
+
+def _write_sddm_dropin(state):
+    os.makedirs(SYSTEM_CONF_DIR, exist_ok=True)
+    if os.path.isfile(SYSTEM_CONF_FILE):
+        try:
+            shutil.copy2(SYSTEM_CONF_FILE, SYSTEM_CONF_FILE + ".bak")
+        except OSError:
+            pass
+    cur_theme = clean_val(state.get("cursorTheme", "Vimix-cursors"), "Vimix-cursors")
+    try:
+        cur_size = max(16, min(48, int(state.get("cursorSize", 24))))
+    except Exception:
+        cur_size = 24
+
+    content = "\n".join([
+        "# Managed by Kova SDDM Theme (kova-sddm)",
+        "[Theme]",
+        "Current=kova",
+        f"CursorTheme={cur_theme}",
+        f"CursorSize={cur_size}",
+        "",
+    ])
+    tmp = SYSTEM_CONF_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, SYSTEM_CONF_FILE)
+
+
+def cmd_install_or_sync(user_home, repo_dir, write_conf=True):
+    if os.geteuid() != 0:
+        priv = "doas" if shutil.which("doas") else "sudo"
+        action = "install" if write_conf else "sync"
+        print(f"Root privileges required. Run:\n  {priv} {os.path.realpath(__file__)} {action}", file=sys.stderr)
+        sys.exit(1)
+
+    state = stage_theme(user_home, repo_dir, SYSTEM_THEME_DIR)
+    _chmod_theme_tree(SYSTEM_THEME_DIR)
+    if write_conf or os.path.isfile(SYSTEM_CONF_FILE):
+        _write_sddm_dropin(state)
+
+    verb = "installed and activated" if write_conf else "synced"
+    print(f"[OK] Kova SDDM theme {verb} at {SYSTEM_THEME_DIR}")
+    if write_conf:
+        print(f"[OK] Active SDDM config written to {SYSTEM_CONF_FILE}")
+    print("[INFO] Wallpaper, Matugen colors, avatar & Lockscreen clock settings synced.")
+
+
+def cmd_uninstall():
+    if os.geteuid() != 0:
+        priv = "doas" if shutil.which("doas") else "sudo"
+        print(f"Root privileges required. Run:\n  {priv} {os.path.realpath(__file__)} uninstall", file=sys.stderr)
+        sys.exit(1)
+
+    bak = SYSTEM_CONF_FILE + ".bak"
+    if os.path.isfile(bak):
+        os.replace(bak, SYSTEM_CONF_FILE)
+        print(f"[OK] Restored {SYSTEM_CONF_FILE} from backup.")
+    elif os.path.isfile(SYSTEM_CONF_FILE):
+        os.remove(SYSTEM_CONF_FILE)
+        print(f"[OK] Removed {SYSTEM_CONF_FILE}")
+
+    if os.path.isdir(SYSTEM_THEME_DIR):
+        shutil.rmtree(SYSTEM_THEME_DIR)
+        print(f"[OK] Removed {SYSTEM_THEME_DIR}")
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "status"
+    user_home = resolve_real_home()
+    repo_dir = resolve_repo_dir(user_home)
+
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__.strip())
+    elif cmd == "status":
+        cmd_status(user_home, repo_dir, as_json=("--json" in args))
+    elif cmd == "stage":
+        dest = os.path.expanduser(args[1]) if len(args) >= 2 else os.path.join(user_home, ".cache/kova/sddm-preview")
+        stage_theme(user_home, repo_dir, dest)
+        print(dest)
+    elif cmd == "preview":
+        cmd_preview(user_home, repo_dir)
+    elif cmd == "install":
+        cmd_install_or_sync(user_home, repo_dir, write_conf=True)
+    elif cmd == "sync":
+        cmd_install_or_sync(user_home, repo_dir, write_conf=False)
+    elif cmd == "uninstall":
+        cmd_uninstall()
+    else:
+        print(f"Unknown command: {cmd}\n", file=sys.stderr)
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

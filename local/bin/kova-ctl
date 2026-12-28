@@ -15,6 +15,7 @@ Usage:
   kova-ctl dashboard                        Toggle Kova Bento Dashboard (SUPER + H)
   kova-ctl monitor <list|save|...>          Manage Hyprland monitors & Hz (qs-display)
   kova-ctl eq <status|on|off|export|target> Manage 10-band PipeWire Equalizer
+  kova-ctl sddm <status|preview|install|sync|uninstall> Manage Kova SDDM login theme
   kova-ctl restart                          Cleanly restart Quickshell with low-RAM tuning
 """
 import glob
@@ -492,6 +493,8 @@ def main():
         os.execv(os.path.join(BIN_DIR, "qs-display"), ["qs-display", *args[1:]])
     elif cmd == "eq":
         os.execv(os.path.join(BIN_DIR, "qs-eq"), ["qs-eq", *args[1:]])
+    elif cmd == "sddm":
+        os.execv(os.path.join(BIN_DIR, "kova-sddm"), ["kova-sddm", *args[1:]])
     elif cmd == "restart":
         cmd_restart()
     else:

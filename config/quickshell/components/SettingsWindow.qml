@@ -173,6 +173,7 @@ PanelWindow {
         { tab: 12, sub: -1, icon: "󰂚", label: I18n.t("notifCardPos") + " & " + I18n.t("notifCardMuted"), subLbl: I18n.t("setTabNotifications"), kw: "notifications toast position top bottom center timeout compact privacy sound mute app" },
         { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("kbCardAdd"), subLbl: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys custom bind editor super shift ctrl alt" },
         { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position date format battery avatar media weather blur dim greeting" },
+        { tab: 14, sub: -1, icon: "󰍂", label: I18n.t("sddmCardTitle"), subLbl: I18n.t("setTabLockscreen"), kw: "sddm login greeter display manager matugen theme sync preview boot screen" },
         { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch"), subLbl: I18n.t("setGrpAppear"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs custom image matugen preview" },
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
@@ -241,6 +242,8 @@ PanelWindow {
     property bool cursorThemesLoaded: false
     property var iconThemes: []
     property bool iconThemesLoaded: false
+    property var sddmStatus: ({ installed: false, active: false, hasGreeterQt6: false, installCmd: "doas ~/.local/bin/kova-sddm install", syncCmd: "doas ~/.local/bin/kova-sddm sync", currentTheme: "default" })
+    property string sddmToastMsg: ""
     property bool fastfetchInstalled: true
     property bool fastfetchHasBackup: false
     property bool fastfetchPreviewLoading: false
@@ -264,6 +267,26 @@ PanelWindow {
     function refreshIconThemes() {
         iconListProc.running = false;
         iconListProc.running = true;
+    }
+
+    function refreshSddmStatus() {
+        sddmStatusProc.running = false;
+        sddmStatusProc.running = true;
+    }
+
+    function runSddmInTerminal(cmdStr) {
+        if (!cmdStr) return;
+        Quickshell.execDetached([
+            "kitty", "-e", "sh", "-c",
+            cmdStr + "; echo ''; read -p 'Press Enter to close...' _"
+        ]);
+    }
+
+    function copySddmCmd(cmdStr) {
+        if (!cmdStr) return;
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", cmdStr]);
+        win.sddmToastMsg = I18n.t("sddmCopiedToast");
+        sddmToastTimer.restart();
     }
 
     function refreshFastfetchPreview(presetArg, matugenArg, imgArg) {
@@ -375,6 +398,28 @@ PanelWindow {
         }
     }
 
+    Timer {
+        id: sddmToastTimer
+        interval: 2400
+        repeat: false
+        onTriggered: win.sddmToastMsg = ""
+    }
+
+    Process {
+        id: sddmStatusProc
+        command: [Quickshell.env("HOME") + "/.local/bin/kova-sddm", "status", "--json"]
+        stdout: StdioCollector {
+            id: sddmStatusCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(String(sddmStatusCollector.text || "{}").trim());
+                    if (d && typeof d === "object") win.sddmStatus = d;
+                } catch (e) {}
+            }
+        }
+    }
+
     Process {
         id: detectAppsProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
@@ -399,6 +444,8 @@ PanelWindow {
         else if (ShellState.settingsTab === 7) {
             NetworkService.refreshWifi(false);
             NetworkService.refreshBt();
+        } else if (ShellState.settingsTab === 14) {
+            refreshSddmStatus();
         } else if (ShellState.settingsTab === 15) {
             refreshFastfetchPreview();
         }
@@ -417,6 +464,8 @@ PanelWindow {
             else if (ShellState.settingsTab === 7) {
                 NetworkService.refreshWifi(false);
                 NetworkService.refreshBt();
+            } else if (ShellState.settingsTab === 14) {
+                win.refreshSddmStatus();
             } else if (ShellState.settingsTab === 15) {
                 win.fastfetchImageDraft = ShellState.fastfetchCustomImage;
                 win.refreshFastfetchPreview();
@@ -6301,6 +6350,183 @@ PanelWindow {
                                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("lockGreeting", win.lockGreetingDraft) }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Card 2: Kova SDDM Login Screen (Matugen + Lockscreen 1:1 Sync)
+                                SettingsCard {
+                                    title: I18n.t("sddmCardTitle")
+                                    subtitle: I18n.t("sddmCardSub")
+                                    icon: "󰍂"
+                                    accentColor: Theme.primary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+
+                                        Rectangle {
+                                            implicitWidth: sddmStLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: Theme.rPill
+                                            color: win.sddmStatus.active
+                                                ? Theme.primaryContainer
+                                                : (win.sddmStatus.installed ? Theme.secondaryContainer : Theme.tonalMid)
+
+                                            Text {
+                                                id: sddmStLbl
+                                                anchors.centerIn: parent
+                                                text: win.sddmStatus.active
+                                                    ? ("● " + I18n.t("sddmStatusActive"))
+                                                    : (win.sddmStatus.installed ? I18n.t("sddmStatusInstalled") : I18n.t("sddmStatusNotInstalled"))
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: win.sddmStatus.active
+                                                    ? Theme.fgPrimaryContainer
+                                                    : (win.sddmStatus.installed ? Theme.fgSecondaryContainer : Theme.fgSurfaceVariant)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            implicitWidth: 28
+                                            implicitHeight: 26
+                                            radius: Theme.rSm
+                                            color: sddmRefM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                            Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                            MouseArea { id: sddmRefM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.refreshSddmStatus() }
+                                        }
+                                    }
+
+                                    // Action buttons row
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        // Live Qt6 SDDM Preview (zero root!)
+                                        Rectangle {
+                                            implicitWidth: sddmPrevRow.implicitWidth + 24
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: win.sddmStatus.hasGreeterQt6 ? Theme.primary : Theme.tonalMid
+                                            opacity: win.sddmStatus.hasGreeterQt6 ? (sddmPrevM.containsMouse ? 0.92 : 1.0) : 0.45
+
+                                            RowLayout {
+                                                id: sddmPrevRow
+                                                anchors.centerIn: parent
+                                                spacing: 7
+                                                Text { text: "󰈈"; font.family: Theme.fontIcon; font.pixelSize: 14; color: win.sddmStatus.hasGreeterQt6 ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant }
+                                                Text { text: I18n.t("sddmPreviewBtn"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: win.sddmStatus.hasGreeterQt6 ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmPrevM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                enabled: !!win.sddmStatus.hasGreeterQt6
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-sddm", "preview"])
+                                            }
+                                        }
+
+                                        // Install or Sync in interactive Kitty terminal
+                                        Rectangle {
+                                            readonly property string targetCmd: win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || "")
+                                            implicitWidth: sddmTermRow.implicitWidth + 24
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: sddmTermM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+
+                                            RowLayout {
+                                                id: sddmTermRow
+                                                anchors.centerIn: parent
+                                                spacing: 7
+                                                Text { text: win.sddmStatus.active ? "󰓦" : "󰇚"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.primary }
+                                                Text {
+                                                    text: win.sddmStatus.active ? I18n.t("sddmSyncBtn") : I18n.t("sddmInstallBtn")
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmTermM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.runSddmInTerminal(parent.targetCmd)
+                                            }
+                                        }
+
+                                        // Copy exact doas/sudo command
+                                        Rectangle {
+                                            readonly property string targetCmd: win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || "")
+                                            implicitWidth: sddmCopyRow.implicitWidth + 20
+                                            implicitHeight: 36
+                                            radius: Theme.rPill
+                                            color: sddmCopyM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+
+                                            RowLayout {
+                                                id: sddmCopyRow
+                                                anchors.centerIn: parent
+                                                spacing: 6
+                                                Text { text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurfaceVariant }
+                                                Text { text: I18n.t("sddmCopyCmdBtn"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface }
+                                            }
+
+                                            MouseArea {
+                                                id: sddmCopyM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: win.copySddmCmd(parent.targetCmd)
+                                            }
+                                        }
+                                    }
+
+                                    // Exact auditable command preview box
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: sddmCmdTxt.implicitHeight + 14
+                                        radius: Theme.rSm
+                                        color: Theme.tonalLow
+
+                                        Text {
+                                            id: sddmCmdTxt
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 12; anchors.rightMargin: 12
+                                            text: "$ " + (win.sddmStatus.active ? (win.sddmStatus.syncCmd || "") : (win.sddmStatus.installCmd || ""))
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            color: Theme.primary
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: win.sddmToastMsg.length > 0
+                                        text: "✓ " + win.sddmToastMsg
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.primary
+                                    }
+
+                                    Text {
+                                        visible: !win.sddmStatus.hasGreeterQt6
+                                        text: I18n.t("sddmNoGreeter")
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.errorColor
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: I18n.t("sddmHint")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        color: Theme.fgSurfaceVariant
+                                        opacity: 0.72
+                                        wrapMode: Text.Wrap
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }
