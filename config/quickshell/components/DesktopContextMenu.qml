@@ -38,7 +38,7 @@ PanelWindow {
 
     readonly property var menuItems: [
         { id: "wallpaper", icon: "󰸉", label: I18n.t("ctxWallpaper"), hint: "Super+W", danger: false },
-        { id: "widgets",   icon: "󰇘", label: ShellState.desktopEditMode ? I18n.t("ctxDoneWidgets") : I18n.t("ctxEditWidgets"), hint: "", danger: false },
+        { id: "widgets",   icon: "󰇘", label: ShellState.desktopEditMode ? I18n.t("ctxDoneWidgets") : I18n.t("ctxEditWidgets"), hint: "Super+Alt+W", danger: false },
         { id: "terminal",  icon: "󰆍", label: I18n.t("ctxTerminal"),  hint: "Super+Q", danger: false },
         { id: "capture",   icon: "󰄀", label: I18n.t("ctxCapture"),   hint: "Print",   danger: false },
         { id: "notes",     icon: "󰠮", label: I18n.t("ctxNotes"),     hint: "Super+G", danger: false },
@@ -56,14 +56,7 @@ PanelWindow {
         switch (actionId) {
             case "wallpaper": ShellState.toggleWallpaperPicker(); break;
             case "widgets":
-                if (!ShellState.wClock && !ShellState.wWeather && !ShellState.wStats && !ShellState.wMedia && !ShellState.wCalendar && !ShellState.wFocus && !ShellState.wNotes && !ShellState.wQuickLaunch) {
-                    ShellState.setSetting("showDesktopWidgets", true);
-                    ShellState.setSetting("wClock", true);
-                    ShellState.setSetting("wWeather", true);
-                    ShellState.desktopEditMode = true;
-                } else {
-                    ShellState.desktopEditMode = !ShellState.desktopEditMode;
-                }
+                ShellState.toggleDesktopEditMode();
                 break;
             case "terminal":  Quickshell.execDetached(["kitty"]); break;
             case "capture":   ShellState.toggleCaptureHub(); break;

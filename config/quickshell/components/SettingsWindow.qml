@@ -210,7 +210,7 @@ PanelWindow {
         { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring bezier curve stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
         { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached island notch height workspace launcher dock apps pin control center side sheet actions lyrics clock" },
-        { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
+        { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets edit mode drag resize scale undo lyrics visualizer cava photo frame scallop countdown world clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
         { idx: 4, grp: "hw",     icon: "󰕾", label: I18n.t("setTabAudio"),   kw: "audio volume speaker microphone mixer app streams pipewire" },
         { idx: 5, grp: "hw",     icon: "󰺢", label: I18n.t("setTabEq"),      kw: "equalizer eq 10-band bass treble vocal rock gaming json import export auto profile device" },
         { idx: 6, grp: "hw",     icon: "󰍹", label: I18n.t("setTabDisplay"), kw: "display monitor screen hz refresh rate scale vrr night light warmth temperature ddcutil brightness nwg-displays" },
@@ -245,11 +245,11 @@ PanelWindow {
         { tab: 1, sub: -1, icon: "󰈊", label: I18n.t("setCustomAccent") + " & " + I18n.t("setAccentVibrancy"), subLbl: I18n.t("setTabTheme"), kw: "custom accent color hex picker swatch vibrancy saturation" },
         { tab: 1, sub: -1, icon: "󰏘", label: I18n.t("setCardPresets"), subLbl: I18n.t("setTabTheme"), kw: "theme color preset matugen catppuccin tokyo nord gruvbox dracula dark light" },
         { tab: 1, sub: -1, icon: "󰀻", label: I18n.t("setCardAppTheming"), subLbl: I18n.t("setTabTheme"), kw: "app theming matugen firefox spicetify spotify kitty neovim nvim gtk qt6 hyprland btop cava toggle enable disable detect" },
-        { tab: 1, sub: -1, icon: "󰸉", label: I18n.t("setCardWallpaper"), subLbl: I18n.t("setTabTheme"), kw: "wallpaper slideshow carousel wallhaven schedule day night" },
+        { tab: 1, sub: -1, icon: "󰸉", label: I18n.t("setCardWallpaper"), subLbl: I18n.t("setTabTheme"), kw: "wallpaper slideshow carousel wallhaven schedule day night transition awww swww ripple grow wave wipe outer fade fps 240hz cursor angle" },
         { tab: 2, sub: 0,  icon: "󰘔", label: I18n.t("setCardBarSlots"), subLbl: I18n.t("setTabBar"), kw: "bar module order slot left center right reorder sculpted pills floating attached" },
         { tab: 2, sub: 1,  icon: "󱂬", label: I18n.t("subTabDock"), subLbl: I18n.t("setTabBar"), kw: "dock autohide icon size pin apps monitors" },
         { tab: 2, sub: 2,  icon: "󰘮", label: I18n.t("setCardCcActions"), subLbl: I18n.t("setTabBar"), kw: "control center quick actions buttons custom sections alerts clipboard" },
-        { tab: 3, sub: -1, icon: "󰖲", label: I18n.t("setTabWidgets"), subLbl: I18n.t("setTabWidgets"), kw: "widget clock weather stats media calendar focus pomodoro notes sticky quick launch arrange" },
+        { tab: 3, sub: -1, icon: "󰖲", label: I18n.t("setTabWidgets"), subLbl: I18n.t("setTabWidgets"), kw: "widget edit mode drag scale resize undo lyrics visualizer cava photo frame countdown world clock weather stats media calendar focus pomodoro notes sticky quick launch arrange" },
         { tab: 4, sub: -1, icon: "󰕾", label: I18n.t("appMixerTitle"), subLbl: I18n.t("setTabAudio"), kw: "audio volume mic mixer app stream pipewire" },
         { tab: 5, sub: -1, icon: "󰺢", label: I18n.t("eqTitle"), subLbl: I18n.t("setTabEq"), kw: "eq equalizer 10-band bass treble json import export auto profile" },
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("dispMonitorsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor display hz refresh rate scale vrr position monitors.lua ddcutil brightness" },
@@ -280,7 +280,7 @@ PanelWindow {
             case 0: return ShellState.glassMode.toUpperCase() + "  ·  " + ShellState.animSpeed.toUpperCase();
             case 1: return (Theme.isDark ? "Dark" : "Light") + "  ·  " + (Theme.hasCustomAccent ? ShellState.customAccent : ShellState.colorPreset);
             case 2: return ShellState.barPosition.toUpperCase() + "  ·  " + (ShellState.barStyle === "crown" ? "sculpted" : ShellState.barStyle);
-            case 3: return ShellState.showDesktopWidgets ? "ON" : "OFF";
+            case 3: return ShellState.showDesktopWidgets ? (ShellState.activeDesktopWidgetCount + " / 13") : "OFF";
             case 4: return Math.round(AudioService.volume * 100) + "%";
             case 5: return ShellState.eqEnabled ? ("ON  ·  " + ShellState.eqPreset) : "OFF";
             case 6: return displayMonitors.length > 0 ? (displayMonitors.length + " display" + (displayMonitors.length > 1 ? "s" : "")) : (ShellState.nightLight ? (ShellState.nightLightTemp + "K") : "Display");
@@ -3061,6 +3061,149 @@ PanelWindow {
                                         MouseArea { id: wpBtnMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleWallpaperPicker() }
                                     }
 
+                                    // awww / swww Animated Wallpaper Transition Studio
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: I18n.t("setWallTransLbl")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: Theme.fgSurfaceVariant
+                                        }
+
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: [
+                                                    { id: "grow",   icon: "󰐅", label: I18n.t("wallTransGrow") },
+                                                    { id: "wave",   icon: "󰀬", label: I18n.t("wallTransWave") },
+                                                    { id: "wipe",   icon: "󰁔", label: I18n.t("wallTransWipe") },
+                                                    { id: "outer",  icon: "󰝤", label: I18n.t("wallTransOuter") },
+                                                    { id: "fade",   icon: "󰂵", label: I18n.t("wallTransFade") },
+                                                    { id: "random", icon: "󰒟", label: I18n.t("wallTransRandom") },
+                                                    { id: "none",   icon: "󱐋", label: I18n.t("wallTransNone") }
+                                                ]
+
+                                                Rectangle {
+                                                    id: wtChip
+                                                    required property var modelData
+                                                    readonly property bool isCur: ShellState.wallpaperTransition === modelData.id
+                                                    implicitWidth: wtRow.implicitWidth + 18
+                                                    implicitHeight: 30
+                                                    radius: Theme.rPill
+                                                    color: isCur ? Theme.primary : (wtM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                                                    RowLayout {
+                                                        id: wtRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 5
+                                                        Text {
+                                                            text: wtChip.modelData.icon
+                                                            font.family: Theme.fontIcon
+                                                            font.pixelSize: 13
+                                                            color: wtChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.primary
+                                                        }
+                                                        Text {
+                                                            text: wtChip.modelData.label
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 11
+                                                            font.weight: wtChip.isCur ? Font.Bold : Font.Medium
+                                                            color: wtChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: wtM
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: ShellState.setSetting("wallpaperTransition", wtChip.modelData.id)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: ShellState.wallpaperTransition !== "none"
+                                            Layout.fillWidth: true
+                                            implicitHeight: wtTuneCol.implicitHeight + 20
+                                            radius: Theme.rMd
+                                            color: Theme.tonalLow
+
+                                            ColumnLayout {
+                                                id: wtTuneCol
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 10
+                                                spacing: 8
+
+                                                SettingSlider {
+                                                    Layout.fillWidth: true
+                                                    icon: "󰥔"
+                                                    label: I18n.t("setWallTransDur")
+                                                    from: 0.25; to: 2.50; step: 0.05; suffix: " s"
+                                                    value: ShellState.wallpaperTransitionDuration
+                                                    onChangedValue: v => ShellState.setSetting("wallpaperTransitionDuration", Math.round(v * 100) / 100)
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Text { text: I18n.t("setWallTransFps"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                                    SegmentedControl {
+                                                        compact: true
+                                                        model: [
+                                                            { id: 30,  label: "30" },
+                                                            { id: 60,  label: "60" },
+                                                            { id: 120, label: "120" },
+                                                            { id: 144, label: "144" },
+                                                            { id: 240, label: "240 Hz" }
+                                                        ]
+                                                        currentValue: ShellState.wallpaperTransitionFps
+                                                        onSelected: id => ShellState.setSetting("wallpaperTransitionFps", id)
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    visible: ShellState.wallpaperTransition === "grow" || ShellState.wallpaperTransition === "outer"
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Text { text: I18n.t("setWallTransPos"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                                    SegmentedControl {
+                                                        compact: true
+                                                        model: [
+                                                            { id: "cursor",       icon: "󰇀", label: I18n.t("setWallTransPosCursor") },
+                                                            { id: "center",       icon: "󰘖", label: I18n.t("setWallTransPosCenter") },
+                                                            { id: "top-left",     label: "↖" },
+                                                            { id: "top-right",    label: "↗" },
+                                                            { id: "bottom-left",  label: "↙" },
+                                                            { id: "bottom-right", label: "↘" }
+                                                        ]
+                                                        currentValue: ShellState.wallpaperTransitionPos
+                                                        onSelected: id => ShellState.setSetting("wallpaperTransitionPos", id)
+                                                    }
+                                                }
+
+                                                SettingSlider {
+                                                    visible: ShellState.wallpaperTransition === "wipe" || ShellState.wallpaperTransition === "wave"
+                                                    Layout.fillWidth: true
+                                                    icon: "󰀬"
+                                                    label: I18n.t("setWallTransAngle")
+                                                    from: 0; to: 330; step: 15; suffix: "°"
+                                                    value: ShellState.wallpaperTransitionAngle
+                                                    onChangedValue: v => ShellState.setSetting("wallpaperTransitionAngle", Math.round(v))
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     VitrumToggle {
                                         icon: "󰐊"
                                         title: I18n.t("setSlideshow")
@@ -3794,7 +3937,7 @@ PanelWindow {
                             }
 
                             // ==================================================
-                            // TAB 3: DESKTOP WIDGETS (8 Draggable Widgets)
+                            // TAB 3: DESKTOP WIDGETS (13 Draggable & Scalable Widgets + Edit Mode)
                             // ==================================================
                             ColumnLayout {
                                 visible: ShellState.settingsTab === 3
@@ -3804,6 +3947,25 @@ PanelWindow {
                                 SettingsCard {
                                     title: I18n.t("setCardWidgets")
                                     icon: "󰖲"
+
+                                    headerExtra: Rectangle {
+                                        implicitWidth: wEditHdrRow.implicitWidth + 22
+                                        implicitHeight: 28
+                                        radius: Theme.rPill
+                                        color: Theme.primary
+                                        RowLayout {
+                                            id: wEditHdrRow
+                                            anchors.centerIn: parent
+                                            spacing: 5
+                                            Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.contrastInk(Theme.primary) }
+                                            Text { text: I18n.t("deskEditTitle") + "  (Super+Alt+W)"; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: ShellState.enterDesktopEditMode()
+                                        }
+                                    }
 
                                     VitrumToggle {
                                         icon: "󰖲"
@@ -3842,6 +4004,46 @@ PanelWindow {
                                         }
                                     }
 
+                                    Text {
+                                        visible: ShellState.showDesktopWidgets
+                                        text: I18n.t("setWidgetsExpressive")
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        font.letterSpacing: 1.1
+                                        color: Theme.primary
+                                        Layout.topMargin: 4
+                                        Layout.leftMargin: 4
+                                    }
+
+                                    GridLayout {
+                                        visible: ShellState.showDesktopWidgets
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        rowSpacing: 4
+                                        columnSpacing: 8
+
+                                        Repeater {
+                                            model: [
+                                                { prop: "wLyrics",     icon: "󰲸", label: I18n.t("wLyricsLabel"),     val: ShellState.wLyrics },
+                                                { prop: "wVisualizer", icon: "󰐰", label: I18n.t("wVisualizerLabel"), val: ShellState.wVisualizer },
+                                                { prop: "wPhoto",      icon: "󰋩", label: I18n.t("wPhotoLabel"),      val: ShellState.wPhoto },
+                                                { prop: "wCountdown",  icon: "󰔟", label: I18n.t("wCountdownLabel"),  val: ShellState.wCountdown },
+                                                { prop: "wWorldClock", icon: "󰅐", label: I18n.t("wWorldClockLabel"), val: ShellState.wWorldClock }
+                                            ]
+
+                                            VitrumToggle {
+                                                required property var modelData
+                                                compact: true
+                                                icon: modelData.icon
+                                                accentColor: Theme.tertiary
+                                                title: modelData.label
+                                                checked: modelData.val
+                                                onToggled: ShellState.setSetting(modelData.prop, !modelData.val)
+                                            }
+                                        }
+                                    }
+
                                     VitrumToggle {
                                         visible: ShellState.showDesktopWidgets
                                         compact: true
@@ -3864,16 +4066,13 @@ PanelWindow {
                                             RowLayout {
                                                 anchors.centerIn: parent
                                                 spacing: 8
-                                                Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 15; color: ShellState.desktopEditMode ? Theme.fgPrimary : Theme.primary }
-                                                Text { text: I18n.t("setArrangeMode"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: ShellState.desktopEditMode ? Theme.fgPrimary : Theme.fgSurface }
+                                                Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 15; color: ShellState.desktopEditMode ? Theme.contrastInk(Theme.primary) : Theme.primary }
+                                                Text { text: I18n.t("setArrangeMode"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; color: ShellState.desktopEditMode ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
                                             }
                                             MouseArea {
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    ShellState.desktopEditMode = !ShellState.desktopEditMode;
-                                                    if (ShellState.desktopEditMode) ShellState.closeAll();
-                                                }
+                                                onClicked: ShellState.toggleDesktopEditMode()
                                             }
                                         }
 
@@ -3884,6 +4083,142 @@ PanelWindow {
                                             color: Theme.tonalMid
                                             Text { id: resetWPosLbl; anchors.centerIn: parent; text: "󰑐  " + I18n.t("setResetLayout"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.resetWidgetPositions() }
+                                        }
+                                    }
+                                }
+
+                                // Expressive Widget Customization Card (Photo Path, Countdown Target, World Clock Cities)
+                                SettingsCard {
+                                    visible: ShellState.showDesktopWidgets && (ShellState.wPhoto || ShellState.wCountdown || ShellState.wWorldClock)
+                                    title: I18n.t("setWidgetExtraCard")
+                                    icon: "󰋩"
+                                    accentColor: Theme.tertiary
+
+                                    // M3 Photo Frame path
+                                    ColumnLayout {
+                                        visible: ShellState.wPhoto
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text { text: I18n.t("wPhotoLabel"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            Rectangle {
+                                                Layout.fillWidth: true; implicitHeight: 34; radius: Theme.rPill
+                                                color: Theme.tonalMid
+                                                border.width: stPhotoIn.activeFocus ? 1.5 : 0; border.color: Theme.primary
+                                                TextInput {
+                                                    id: stPhotoIn
+                                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurface
+                                                    clip: true
+                                                    text: ShellState.wPhotoPath
+                                                    onTextEdited: ShellState.setSetting("wPhotoPath", text)
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: I18n.t("wPhotoPathPh")
+                                                        font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.60
+                                                        visible: parent.text.length === 0
+                                                    }
+                                                }
+                                            }
+                                            Rectangle {
+                                                implicitWidth: stPhWallLbl.implicitWidth + 18; implicitHeight: 34; radius: Theme.rPill
+                                                color: ShellState.wPhotoPath === "" ? Theme.primary : Theme.tonalMid
+                                                Text { id: stPhWallLbl; anchors.centerIn: parent; text: I18n.t("wPhotoUseWall"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: ShellState.wPhotoPath === "" ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("wPhotoPath", "") }
+                                            }
+                                        }
+                                    }
+
+                                    // M3 Countdown Event Title & Date
+                                    ColumnLayout {
+                                        visible: ShellState.wCountdown
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text { text: I18n.t("wCountdownLabel"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            Rectangle {
+                                                Layout.fillWidth: true; implicitHeight: 34; radius: Theme.rPill
+                                                color: Theme.tonalMid
+                                                border.width: stCdTitleIn.activeFocus ? 1.5 : 0; border.color: Theme.primary
+                                                TextInput {
+                                                    id: stCdTitleIn
+                                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface
+                                                    clip: true
+                                                    text: ShellState.wCountdownTitle
+                                                    onTextEdited: ShellState.setSetting("wCountdownTitle", text)
+                                                    Text { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("wCountdownTitlePh"); font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.60; visible: parent.text.length === 0 }
+                                                }
+                                            }
+                                            Rectangle {
+                                                implicitWidth: 132; implicitHeight: 34; radius: Theme.rPill
+                                                color: Theme.tonalMid
+                                                border.width: stCdDateIn.activeFocus ? 1.5 : 0; border.color: Theme.primary
+                                                TextInput {
+                                                    id: stCdDateIn
+                                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                                                    verticalAlignment: TextInput.AlignVCenter
+                                                    font.family: Theme.fontMono; font.pixelSize: 11; color: Theme.fgSurface
+                                                    clip: true
+                                                    text: ShellState.wCountdownDate
+                                                    onTextEdited: ShellState.setSetting("wCountdownDate", text)
+                                                    Text { anchors.verticalCenter: parent.verticalCenter; text: "YYYY-MM-DD"; font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.60; visible: parent.text.length === 0 }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // World Clock Cities
+                                    ColumnLayout {
+                                        visible: ShellState.wWorldClock
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text { text: I18n.t("wWorldClockLabel"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Repeater {
+                                                model: [
+                                                    { tz: "Europe/Warsaw",       label: "Warsaw" },
+                                                    { tz: "Europe/London",       label: "London" },
+                                                    { tz: "Europe/Berlin",       label: "Berlin" },
+                                                    { tz: "America/New_York",    label: "New York" },
+                                                    { tz: "America/Los_Angeles", label: "Los Angeles" },
+                                                    { tz: "Asia/Tokyo",          label: "Tokyo" },
+                                                    { tz: "Asia/Seoul",          label: "Seoul" },
+                                                    { tz: "Australia/Sydney",    label: "Sydney" }
+                                                ]
+                                                Rectangle {
+                                                    id: stWcChip
+                                                    required property var modelData
+                                                    readonly property var curList: String(ShellState.wWorldClockZonesCsv || "").split(",").map(s => s.trim()).filter(s => s.length > 0)
+                                                    readonly property bool onTz: curList.indexOf(modelData.tz) >= 0
+                                                    implicitWidth: stWcTxt.implicitWidth + 18; implicitHeight: 28; radius: Theme.rPill
+                                                    color: onTz ? Theme.primary : Theme.tonalMid
+                                                    Text { id: stWcTxt; anchors.centerIn: parent; text: stWcChip.modelData.label; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: stWcChip.onTz ? Font.Bold : Font.Normal; color: stWcChip.onTz ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
+                                                    MouseArea {
+                                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            const list = stWcChip.curList.slice();
+                                                            const idx = list.indexOf(stWcChip.modelData.tz);
+                                                            if (idx >= 0) {
+                                                                if (list.length <= 1) return;
+                                                                list.splice(idx, 1);
+                                                            } else {
+                                                                if (list.length >= 4) list.shift();
+                                                                list.push(stWcChip.modelData.tz);
+                                                            }
+                                                            ShellState.setSetting("wWorldClockZonesCsv", list.join(","));
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -6380,6 +6715,7 @@ PanelWindow {
                                             { k: "SUPER + Space",   d: I18n.t("kbControl") },
                                             { k: "SUPER + A",       d: I18n.t("kbIsland") },
                                             { k: "SUPER + W",       d: I18n.t("kbWall") },
+                                            { k: "SUPER + ALT + W", d: I18n.t("kbDesktopEdit") },
                                             { k: "SUPER + ,",       d: I18n.t("kbSettings") },
                                             { k: "SUPER + X",       d: I18n.t("kbPrismWheel") },
                                             { k: "SUPER + Z",       d: I18n.t("kbOpticalLoupe") },

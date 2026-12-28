@@ -575,6 +575,43 @@ PanelWindow {
                         }
                     }
 
+                    // Quick 1-click awww/swww Transition Cycle pill (Local tab)
+                    GlassPill {
+                        visible: picker.activeTab === 0
+                        implicitWidth: transRow.implicitWidth + 18
+                        implicitHeight: 30
+                        cornerRadius: 15
+                        interactive: true
+
+                        RowLayout {
+                            id: transRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text { text: "󰔄"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                            Text {
+                                text: {
+                                    const t = ShellState.wallpaperTransition || "grow";
+                                    if (t === "grow") return I18n.t("wallTransGrow");
+                                    if (t === "wave") return I18n.t("wallTransWave");
+                                    if (t === "wipe") return I18n.t("wallTransWipe");
+                                    if (t === "outer") return I18n.t("wallTransOuter");
+                                    if (t === "fade") return I18n.t("wallTransFade");
+                                    if (t === "random") return I18n.t("wallTransRandom");
+                                    return I18n.t("wallTransNone");
+                                }
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                color: Theme.fgSurface
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.cycleWallpaperTransition()
+                        }
+                    }
+
                     // Random wallpaper button [R] (Local tab)
                     GlassPill {
                         visible: picker.activeTab === 0

@@ -67,6 +67,7 @@ PanelWindow {
             "openWelcome":           I18n.t("kbWelcome"),
             "toggleMediaPopup":      I18n.t("kbIsland"),
             "toggleWallpaperPicker": I18n.t("kbWall"),
+            "toggleDesktopEdit":     I18n.t("kbDesktopEdit"),
             "toggleMode":            I18n.t("kbThemeMode"),
             "toggleCaptureHub":      I18n.t("kbCapture"),
             "toggleGameMode":        I18n.t("kbGame"),

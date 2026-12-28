@@ -9,17 +9,53 @@ OUTPUT=""
 FORCE_MATUGEN=0
 RESTORE_MONITORS=0
 
-# Read current state from state.json as defaults
+# Read current state & transition settings from state.json in a single fast pass
+DEFAULT_WALL="/usr/share/hypr/wall0.png"
+DEFAULT_MODE="dark"
+DEFAULT_SCHEME="scheme-tonal-spot"
+COLOR_PRESET="matugen"
+WP_TRANS_TYPE="grow"
+WP_TRANS_DUR="0.85"
+WP_TRANS_FPS="60"
+WP_TRANS_ANGLE="30"
+WP_TRANS_POS="cursor"
+
 if [[ -f "$STATE_FILE" ]]; then
-    DEFAULT_WALL="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('wallpaper', ''))" 2>/dev/null || true)"
-    DEFAULT_MODE="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('mode', 'dark'))" 2>/dev/null || echo dark)"
-    DEFAULT_SCHEME="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('scheme', 'scheme-tonal-spot'))" 2>/dev/null || echo scheme-tonal-spot)"
-    COLOR_PRESET="$(python3 -c "import json; print(json.load(open('$STATE_FILE')).get('colorPreset', 'matugen'))" 2>/dev/null || echo matugen)"
-else
-    DEFAULT_WALL="/usr/share/hypr/wall0.png"
-    DEFAULT_MODE="dark"
-    DEFAULT_SCHEME="scheme-tonal-spot"
-    COLOR_PRESET="matugen"
+    while IFS='=' read -r k v; do
+        case "$k" in
+            wallpaper) DEFAULT_WALL="$v" ;;
+            mode) DEFAULT_MODE="$v" ;;
+            scheme) DEFAULT_SCHEME="$v" ;;
+            colorPreset) COLOR_PRESET="$v" ;;
+            wallpaperTransition) WP_TRANS_TYPE="$v" ;;
+            wallpaperTransitionDuration) WP_TRANS_DUR="$v" ;;
+            wallpaperTransitionFps) WP_TRANS_FPS="$v" ;;
+            wallpaperTransitionAngle) WP_TRANS_ANGLE="$v" ;;
+            wallpaperTransitionPos) WP_TRANS_POS="$v" ;;
+        esac
+    done < <(python3 - "$STATE_FILE" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    d = {}
+for k, dv in (
+    ("wallpaper", "/usr/share/hypr/wall0.png"),
+    ("mode", "dark"),
+    ("scheme", "scheme-tonal-spot"),
+    ("colorPreset", "matugen"),
+    ("wallpaperTransition", "grow"),
+    ("wallpaperTransitionDuration", "0.85"),
+    ("wallpaperTransitionFps", "60"),
+    ("wallpaperTransitionAngle", "30"),
+    ("wallpaperTransitionPos", "cursor"),
+):
+    val = d.get(k, dv)
+    if val is None or str(val).strip() == "":
+        val = dv
+    print(f"{k}={str(val).splitlines()[0].strip()}")
+PY
+)
 fi
 
 while [[ $# -gt 0 ]]; do
@@ -39,33 +75,124 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+resolve_cursor_pos() {
+    local target_out="${1:-}"
+    if ! command -v hyprctl >/dev/null 2>&1; then
+        echo "0.50,0.50"
+        return 0
+    fi
+    python3 - "$target_out" <<'PY' 2>/dev/null || echo "0.50,0.50"
+import json, subprocess, sys
+target = sys.argv[1] if len(sys.argv) > 1 else ""
+try:
+    cp = json.loads(subprocess.check_output(["hyprctl", "cursorpos", "-j"], text=True, timeout=1.0))
+    ms = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"], text=True, timeout=1.0))
+    cx, cy = float(cp.get("x", 0)), float(cp.get("y", 0))
+    mon = None
+    if target:
+        for m in ms:
+            if m.get("name") == target:
+                mon = m
+                break
+    if mon is None:
+        for m in ms:
+            mx, my = float(m.get("x", 0)), float(m.get("y", 0))
+            sc = max(0.25, float(m.get("scale", 1.0) or 1.0))
+            mw, mh = float(m.get("width", 1920)) / sc, float(m.get("height", 1080)) / sc
+            if mx <= cx <= mx + mw and my <= cy <= my + mh:
+                mon = m
+                break
+    if mon is None and ms:
+        mon = ms[0]
+    if mon:
+        mx, my = float(mon.get("x", 0)), float(mon.get("y", 0))
+        sc = max(0.25, float(mon.get("scale", 1.0) or 1.0))
+        mw = max(1.0, float(mon.get("width", 1920)) / sc)
+        mh = max(1.0, float(mon.get("height", 1080)) / sc)
+        fx = max(0.02, min(0.98, (cx - mx) / mw))
+        fy = max(0.02, min(0.98, (cy - my) / mh))
+        print(f"{fx:.3f},{fy:.3f}")
+    else:
+        print("0.50,0.50")
+except Exception:
+    print("0.50,0.50")
+PY
+}
+
 apply_img() {
     local img="$1"
     local out="${2:-}"
+    local fast_restore="${3:-0}"
     [[ -f "$img" ]] || return 0
+
     local extra=()
-    [[ -n "$out" ]] && extra=(--outputs "$out")
+    [[ -n "$out" ]] && extra+=(--outputs "$out")
+
+    local ttype="$WP_TRANS_TYPE"
+    local tdur="$WP_TRANS_DUR"
+    local tfps="$WP_TRANS_FPS"
+    local tangle="$WP_TRANS_ANGLE"
+    local tpos="$WP_TRANS_POS"
+
+    if [[ "$fast_restore" == "1" ]]; then
+        ttype="fade"
+        tdur="0.45"
+        tfps="60"
+    fi
+
+    # Sanitize transition values
+    case "$ttype" in
+        grow|wave|wipe|outer|fade|random|none|center|left|right|top|bottom|simple|any) ;;
+        *) ttype="grow" ;;
+    esac
+    [[ "$tfps" =~ ^[0-9]+$ ]] || tfps="60"
+    (( tfps < 30 )) && tfps=30
+    (( tfps > 240 )) && tfps=240
+    [[ "$tangle" =~ ^[0-9]+$ ]] || tangle="30"
+    (( tangle > 359 )) && tangle=$(( tangle % 360 ))
+
+    local targs=()
+    if [[ "$ttype" == "none" ]]; then
+        targs=(--transition-type none)
+    else
+        targs=(
+            --transition-type "$ttype"
+            --transition-fps "$tfps"
+            --transition-duration "$tdur"
+            --transition-bezier ".22,1,.36,1"
+        )
+        if [[ "$ttype" == "grow" || "$ttype" == "outer" ]]; then
+            if [[ "$tpos" == "cursor" ]]; then
+                local cpos
+                cpos="$(resolve_cursor_pos "$out")"
+                targs+=(--transition-pos "$cpos" --invert-y)
+            else
+                case "$tpos" in
+                    center|top|bottom|left|right|top-left|top-right|bottom-left|bottom-right) ;;
+                    *) tpos="center" ;;
+                esac
+                targs+=(--transition-pos "$tpos")
+            fi
+        elif [[ "$ttype" == "wipe" ]]; then
+            targs+=(--transition-angle "$tangle")
+        elif [[ "$ttype" == "wave" ]]; then
+            targs+=(--transition-angle "$tangle" --transition-wave "28,22")
+        fi
+    fi
+
     if command -v awww >/dev/null 2>&1; then
         awww query >/dev/null 2>&1 || (awww-daemon >/dev/null 2>&1 & sleep 0.35)
-        awww img "$img" "${extra[@]}" \
-            --transition-type grow \
-            --transition-pos 0.5,0.5 \
-            --transition-fps 60 \
-            --transition-duration 0.85
+        awww img "$img" "${extra[@]}" "${targs[@]}"
     elif command -v swww >/dev/null 2>&1; then
         swww query >/dev/null 2>&1 || (swww-daemon >/dev/null 2>&1 & sleep 0.35)
-        swww img "$img" "${extra[@]}" \
-            --transition-type grow \
-            --transition-pos 0.5,0.5 \
-            --transition-fps 60 \
-            --transition-duration 0.85
+        swww img "$img" "${extra[@]}" "${targs[@]}"
     fi
 }
 
 # Optional startup restore for per-monitor wallpapers
 if [[ "$RESTORE_MONITORS" == "1" ]]; then
     if [[ -f "$STATE_FILE" ]]; then
-        [[ -n "$DEFAULT_WALL" && -f "$DEFAULT_WALL" ]] && apply_img "$DEFAULT_WALL" ""
+        [[ -n "$DEFAULT_WALL" && -f "$DEFAULT_WALL" ]] && apply_img "$DEFAULT_WALL" "" 1
         python3 - "$STATE_FILE" <<'PY' | while IFS=$'\t' read -r mon wp; do
 import json, sys
 d = json.load(open(sys.argv[1]))
@@ -78,7 +205,7 @@ for k, v in mw.items():
     if k and v:
         print(f"{k}\t{v}")
 PY
-            apply_img "$wp" "$mon"
+            apply_img "$wp" "$mon" 1
         done
     fi
     exit 0

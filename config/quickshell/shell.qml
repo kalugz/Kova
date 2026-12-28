@@ -102,6 +102,10 @@ ShellRoot {
             ShellState.toggleAmbient();
         }
 
+        function toggleDesktopEdit(): void {
+            ShellState.toggleDesktopEditMode();
+        }
+
         function toggleZenMode(): void {
             ShellState.toggleZenMode();
         }
@@ -185,8 +189,7 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch
-            readonly property bool widgetsOnThisScreen: ShellState.showDesktopWidgets && anyWidgetEnabled
+            readonly property bool widgetsOnThisScreen: ((ShellState.showDesktopWidgets && ShellState.anyDesktopWidgetEnabled) || ShellState.desktopEditMode)
                 && (ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
             readonly property bool desktopCovered: ShellState.hasTiledWindowOnScreen(modelData.name)
             readonly property bool popupNeedsDismiss: ShellState.desktopMenuOpen || ShellState.controlCenterOpen
@@ -198,15 +201,15 @@ ShellRoot {
         }
     }
 
-    // Desktop Layer Widgets (primary monitor only by default to save ~45MB GPU/RAM swapchain)
+    // Desktop Layer Widgets (primary monitor only by default to save ~45MB GPU/RAM swapchain;
+    // also mounts on-demand when Desktop Edit Mode is triggered via SUPER + ALT + W)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            readonly property bool anyWidgetEnabled: ShellState.wClock || ShellState.wWeather || ShellState.wStats || ShellState.wMedia || ShellState.wCalendar || ShellState.wFocus || ShellState.wNotes || ShellState.wQuickLaunch
             readonly property bool onThisScreen: ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name)
-            active: !ShellState.zenMode && ShellState.showDesktopWidgets && anyWidgetEnabled && onThisScreen
+            active: !ShellState.zenMode && ((ShellState.showDesktopWidgets && ShellState.anyDesktopWidgetEnabled) || ShellState.desktopEditMode) && onThisScreen
             sourceComponent: DesktopWidgets {
                 screen: modelData
             }

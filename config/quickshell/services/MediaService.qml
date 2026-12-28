@@ -253,7 +253,7 @@ QtObject {
     property Timer smoothTicker: Timer {
         interval: Math.max(16, Math.round(1000 / Math.max(10, root.effectiveLyricsHz)))
         repeat: true
-        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen)
+        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen || (ShellState.showDesktopWidgets && ShellState.wLyrics))
         onTriggered: {
             if (root.syncAnchorMs > 0) {
                 const nextPos = root.syncAnchorPos + (Date.now() - root.syncAnchorMs) / 1000.0;

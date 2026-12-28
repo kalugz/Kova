@@ -665,6 +665,30 @@ QtObject {
     }
 
     property bool desktopEditMode: false
+    property string selectedDesktopWidget: ""
+    property bool desktopSnapGrid: true
+    property var _desktopUndoStack: []
+    property var _desktopRedoStack: []
+    property var _desktopCancelSnapshot: null
+    readonly property int desktopUndoCount: _desktopUndoStack ? _desktopUndoStack.length : 0
+    readonly property int desktopRedoCount: _desktopRedoStack ? _desktopRedoStack.length : 0
+    readonly property var desktopWidgetKeys: [
+        "wClock", "wWeather", "wStats", "wMedia", "wCalendar",
+        "wFocus", "wNotes", "wQuickLaunch",
+        "wLyrics", "wVisualizer", "wPhoto", "wCountdown", "wWorldClock"
+    ]
+    readonly property bool anyDesktopWidgetEnabled: (
+        wClock || wWeather || wStats || wMedia || wCalendar || wFocus || wNotes || wQuickLaunch
+        || wLyrics || wVisualizer || wPhoto || wCountdown || wWorldClock
+    )
+    readonly property int activeDesktopWidgetCount: {
+        let n = 0;
+        const keys = desktopWidgetKeys;
+        for (let i = 0; i < keys.length; i++) {
+            if (stateAdapter[keys[i]]) n++;
+        }
+        return n;
+    }
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
     property alias dockAllMonitors: stateAdapter.dockAllMonitors
     property alias dockAppsJson: stateAdapter.dockAppsJson
@@ -737,6 +761,39 @@ QtObject {
     property alias wQuickLaunch: stateAdapter.wQuickLaunch
     property alias wQuickLaunchX: stateAdapter.wQuickLaunchX
     property alias wQuickLaunchY: stateAdapter.wQuickLaunchY
+    property alias wLyrics: stateAdapter.wLyrics
+    property alias wLyricsX: stateAdapter.wLyricsX
+    property alias wLyricsY: stateAdapter.wLyricsY
+    property alias wVisualizer: stateAdapter.wVisualizer
+    property alias wVisualizerX: stateAdapter.wVisualizerX
+    property alias wVisualizerY: stateAdapter.wVisualizerY
+    property alias wPhoto: stateAdapter.wPhoto
+    property alias wPhotoX: stateAdapter.wPhotoX
+    property alias wPhotoY: stateAdapter.wPhotoY
+    property alias wPhotoPath: stateAdapter.wPhotoPath
+    property alias wCountdown: stateAdapter.wCountdown
+    property alias wCountdownX: stateAdapter.wCountdownX
+    property alias wCountdownY: stateAdapter.wCountdownY
+    property alias wCountdownTitle: stateAdapter.wCountdownTitle
+    property alias wCountdownDate: stateAdapter.wCountdownDate
+    property alias wWorldClock: stateAdapter.wWorldClock
+    property alias wWorldClockX: stateAdapter.wWorldClockX
+    property alias wWorldClockY: stateAdapter.wWorldClockY
+    property alias wWorldClockZonesCsv: stateAdapter.wWorldClockZonesCsv
+    property alias widgetScalesJson: stateAdapter.widgetScalesJson
+
+    readonly property var widgetScales: {
+        try {
+            const o = JSON.parse(widgetScalesJson || "{}");
+            return (o && typeof o === "object" && !Array.isArray(o)) ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
+    function widgetScale(key) {
+        const v = Number(widgetScales[key]);
+        if (isNaN(v) || v <= 0) return 1.0;
+        return Math.max(0.70, Math.min(1.65, v));
+    }
 
     property alias weatherCity: stateAdapter.weatherCity
     property alias weatherLat: stateAdapter.weatherLat
@@ -768,6 +825,11 @@ QtObject {
     property alias recentSymbolsCsv: stateAdapter.recentSymbolsCsv
     property alias slideshowEnabled: stateAdapter.slideshowEnabled
     property alias slideshowMinutes: stateAdapter.slideshowMinutes
+    property alias wallpaperTransition: stateAdapter.wallpaperTransition
+    property alias wallpaperTransitionDuration: stateAdapter.wallpaperTransitionDuration
+    property alias wallpaperTransitionFps: stateAdapter.wallpaperTransitionFps
+    property alias wallpaperTransitionAngle: stateAdapter.wallpaperTransitionAngle
+    property alias wallpaperTransitionPos: stateAdapter.wallpaperTransitionPos
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
     function _findInstalledApp(candidates, fallbackEntry) {
@@ -1430,6 +1492,14 @@ QtObject {
         lockScreenOpen = false;
     }
 
+    function cycleWallpaperTransition() {
+        const order = ["grow", "wave", "wipe", "outer", "fade", "random", "none"];
+        const cur = String(stateAdapter.wallpaperTransition || "grow");
+        const idx = order.indexOf(cur);
+        stateAdapter.wallpaperTransition = order[(idx + 1) % order.length];
+        stateFile.writeAdapter();
+    }
+
     function nextRandomWallpaper() {
         const list = wallpapers || [];
         if (list.length === 0) {
@@ -1599,6 +1669,129 @@ QtObject {
         ]);
     }
 
+    function captureDesktopSnapshot() {
+        const snap = {
+            showDesktopWidgets: !!stateAdapter.showDesktopWidgets,
+            widgetScalesJson: String(stateAdapter.widgetScalesJson || "{}"),
+            enabled: {},
+            pos: {}
+        };
+        const keys = desktopWidgetKeys;
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            snap.enabled[k] = !!stateAdapter[k];
+            snap.pos[k] = [Number(stateAdapter[k + "X"] || 0), Number(stateAdapter[k + "Y"] || 0)];
+        }
+        return snap;
+    }
+
+    function applyDesktopSnapshot(snap) {
+        if (!snap) return;
+        stateAdapter.showDesktopWidgets = !!snap.showDesktopWidgets;
+        stateAdapter.widgetScalesJson = String(snap.widgetScalesJson || "{}");
+        const keys = desktopWidgetKeys;
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (snap.enabled && snap.enabled[k] !== undefined) stateAdapter[k] = !!snap.enabled[k];
+            if (snap.pos && snap.pos[k]) {
+                stateAdapter[k + "X"] = Number(snap.pos[k][0] || 0);
+                stateAdapter[k + "Y"] = Number(snap.pos[k][1] || 0);
+            }
+        }
+        stateFile.writeAdapter();
+    }
+
+    function pushDesktopUndo() {
+        const stack = (_desktopUndoStack || []).slice();
+        stack.push(captureDesktopSnapshot());
+        if (stack.length > 30) stack.shift();
+        _desktopUndoStack = stack;
+        _desktopRedoStack = [];
+    }
+
+    function undoDesktopEdit() {
+        const stack = (_desktopUndoStack || []).slice();
+        if (stack.length === 0) return;
+        const redo = (_desktopRedoStack || []).slice();
+        redo.push(captureDesktopSnapshot());
+        if (redo.length > 30) redo.shift();
+        const prev = stack.pop();
+        _desktopUndoStack = stack;
+        _desktopRedoStack = redo;
+        applyDesktopSnapshot(prev);
+    }
+
+    function redoDesktopEdit() {
+        const redo = (_desktopRedoStack || []).slice();
+        if (redo.length === 0) return;
+        const stack = (_desktopUndoStack || []).slice();
+        stack.push(captureDesktopSnapshot());
+        if (stack.length > 30) stack.shift();
+        const next = redo.pop();
+        _desktopUndoStack = stack;
+        _desktopRedoStack = redo;
+        applyDesktopSnapshot(next);
+    }
+
+    function enterDesktopEditMode() {
+        if (desktopEditMode) return;
+        closeAll();
+        _desktopCancelSnapshot = captureDesktopSnapshot();
+        _desktopUndoStack = [];
+        _desktopRedoStack = [];
+        if (!stateAdapter.showDesktopWidgets) {
+            stateAdapter.showDesktopWidgets = true;
+            stateFile.writeAdapter();
+        }
+        selectedDesktopWidget = "";
+        desktopEditMode = true;
+        refreshWallpapers();
+    }
+
+    function commitDesktopEditMode() {
+        _desktopCancelSnapshot = null;
+        _desktopUndoStack = [];
+        _desktopRedoStack = [];
+        selectedDesktopWidget = "";
+        desktopEditMode = false;
+        stateFile.writeAdapter();
+    }
+
+    function cancelDesktopEditMode() {
+        if (_desktopCancelSnapshot) applyDesktopSnapshot(_desktopCancelSnapshot);
+        _desktopCancelSnapshot = null;
+        _desktopUndoStack = [];
+        _desktopRedoStack = [];
+        selectedDesktopWidget = "";
+        desktopEditMode = false;
+    }
+
+    function toggleDesktopEditMode() {
+        if (desktopEditMode) commitDesktopEditMode();
+        else enterDesktopEditMode();
+    }
+
+    function toggleDesktopWidget(key, recordUndo) {
+        if (!key) return;
+        if (recordUndo) pushDesktopUndo();
+        const next = !stateAdapter[key];
+        stateAdapter[key] = next;
+        if (next) selectedDesktopWidget = key;
+        else if (selectedDesktopWidget === key) selectedDesktopWidget = "";
+        stateFile.writeAdapter();
+    }
+
+    function setWidgetScale(key, sc, recordUndo) {
+        if (!key) return;
+        if (recordUndo) pushDesktopUndo();
+        const clamped = Math.max(0.70, Math.min(1.65, Math.round(Number(sc) * 100) / 100));
+        const next = Object.assign({}, widgetScales);
+        if (Math.abs(clamped - 1.0) < 0.01) delete next[key];
+        else next[key] = clamped;
+        stateAdapter.widgetScalesJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+    }
+
     function setWidgetPos(key, nx, ny) {
         const cx = Math.max(0.0, Math.min(1.0, Math.round(nx * 1000) / 1000));
         const cy = Math.max(0.0, Math.min(1.0, Math.round(ny * 1000) / 1000));
@@ -1608,6 +1801,7 @@ QtObject {
     }
 
     function resetWidgetPositions() {
+        if (desktopEditMode) pushDesktopUndo();
         stateAdapter.wClockX = 0.50;       stateAdapter.wClockY = 0.04;
         stateAdapter.wWeatherX = 0.02;     stateAdapter.wWeatherY = 0.04;
         stateAdapter.wStatsX = 0.98;       stateAdapter.wStatsY = 0.04;
@@ -1616,6 +1810,12 @@ QtObject {
         stateAdapter.wFocusX = 0.02;       stateAdapter.wFocusY = 0.30;
         stateAdapter.wNotesX = 0.02;       stateAdapter.wNotesY = 0.56;
         stateAdapter.wQuickLaunchX = 0.98; stateAdapter.wQuickLaunchY = 0.66;
+        stateAdapter.wLyricsX = 0.04;      stateAdapter.wLyricsY = 0.16;
+        stateAdapter.wVisualizerX = 0.50;  stateAdapter.wVisualizerY = 0.88;
+        stateAdapter.wPhotoX = 0.72;       stateAdapter.wPhotoY = 0.08;
+        stateAdapter.wCountdownX = 0.88;   stateAdapter.wCountdownY = 0.08;
+        stateAdapter.wWorldClockX = 0.04;  stateAdapter.wWorldClockY = 0.68;
+        stateAdapter.widgetScalesJson = "{}";
         stateFile.writeAdapter();
     }
 
@@ -2982,6 +3182,26 @@ QtObject {
             property bool wQuickLaunch: false
             property real wQuickLaunchX: 0.98
             property real wQuickLaunchY: 0.66
+            property bool wLyrics: false
+            property real wLyricsX: 0.04
+            property real wLyricsY: 0.16
+            property bool wVisualizer: false
+            property real wVisualizerX: 0.50
+            property real wVisualizerY: 0.88
+            property bool wPhoto: false
+            property real wPhotoX: 0.72
+            property real wPhotoY: 0.08
+            property string wPhotoPath: ""
+            property bool wCountdown: false
+            property real wCountdownX: 0.88
+            property real wCountdownY: 0.08
+            property string wCountdownTitle: "New Year"
+            property string wCountdownDate: "2027-01-01"
+            property bool wWorldClock: false
+            property real wWorldClockX: 0.04
+            property real wWorldClockY: 0.68
+            property string wWorldClockZonesCsv: "Europe/Warsaw,Europe/London,America/New_York,Asia/Tokyo"
+            property string widgetScalesJson: "{}"
 
             property string weatherCity: "Gorzów Wlkp."
             property real weatherLat: 52.7325
@@ -2996,6 +3216,11 @@ QtObject {
             property string recentSymbolsCsv: ""
             property bool slideshowEnabled: false
             property int slideshowMinutes: 30
+            property string wallpaperTransition: "grow"
+            property real wallpaperTransitionDuration: 0.85
+            property int wallpaperTransitionFps: 60
+            property int wallpaperTransitionAngle: 30
+            property string wallpaperTransitionPos: "cursor"
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
             property bool prismWheelEnabled: true
