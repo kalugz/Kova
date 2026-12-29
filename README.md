@@ -8,7 +8,7 @@
 
 [![Stars](https://img.shields.io/github/stars/kalugz/Kova?style=flat-square&color=f9e2af&label=stars)](https://github.com/kalugz/Kova/stargazers)
 [![Release](https://img.shields.io/github/v/release/kalugz/Kova?style=flat-square&color=f38ba8)](https://github.com/kalugz/Kova/releases/latest)
-[![Installs](https://homeserver.tail91190b.ts.net/api/badge/downloads.svg)](https://homeserver.tail91190b.ts.net)
+[![Installs](https://homeserver.tail91190b.ts.net/api/badge/downloads.svg)](https://kalugz.github.io/Kova)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20Kova-f9e2af?style=flat-square&logo=ko-fi&logoColor=18130e)](https://ko-fi.com/kalugz)
 [![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-74c7ec?style=flat-square)](https://hypr.land)
 [![Quickshell](https://img.shields.io/badge/Quickshell-Qt6%20%2F%20QML-a6e3a1?style=flat-square)](https://quickshell.org)
@@ -21,7 +21,7 @@
 <img src="screenshots/kova-desktop.png" width="100%" alt="Kova Desktop Showcase" />
 
 <p>
-  <a href="https://homeserver.tail91190b.ts.net">Website</a> &middot;
+  <a href="https://kalugz.github.io/Kova">Website</a> &middot;
   <a href="#installation">Installation</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#gallery">Gallery</a> &middot;
