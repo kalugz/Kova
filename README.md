@@ -6,7 +6,7 @@
 
 **Material 3 Expressive desktop shell for Hyprland 0.57+ (Lua) and Quickshell**
 
-[![Stars](https://img.shields.io/github/stars/kalugz/Kova?style=flat-square&color=f9e2af)](https://github.com/kalugz/Kova/stargazers)
+[![Stars](https://img.shields.io/github/stars/kalugz/Kova?style=flat-square&color=f9e2af&label=stars)](https://github.com/kalugz/Kova/stargazers)
 [![Release](https://img.shields.io/github/v/release/kalugz/Kova?style=flat-square&color=f38ba8)](https://github.com/kalugz/Kova/releases/latest)
 [![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-74c7ec?style=flat-square)](https://hypr.land)
 [![Quickshell](https://img.shields.io/badge/Quickshell-Qt6%20%2F%20QML-a6e3a1?style=flat-square)](https://quickshell.org)
@@ -19,10 +19,10 @@
 <img src="screenshots/kova-desktop.png" width="100%" alt="Kova Desktop Showcase" />
 
 <p>
+  <a href="#installation">Installation</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#gallery">Gallery</a> &middot;
   <a href="#kova-studio">Kova Studio</a> &middot;
-  <a href="#installation">Installation</a> &middot;
   <a href="#keybinds">Keybinds</a> &middot;
   <a href="#cli--updates">CLI &amp; Updates</a> &middot;
   <a href="#troubleshooting">Troubleshooting</a>
@@ -45,68 +45,6 @@
 > ```bash
 > git remote set-url origin https://github.com/kalugz/Kova.git
 > ```
-
----
-
-## Features
-
-- **5 Bar Styles across all 4 Edges (`Top / Bottom / Left / Right`):** switch live between **Island (Notch)**, **Sculpted (`crown`)**, **Attached**, **Floating**, and **Pills**. Includes C1-continuous concave shoulders, **0.0 px** drawer docking, workspace/dock hover window peek, and **in-rail vertical Live Lyrics** on sidebars with zero screen intrusion.
-- **Dual Control Centers (`SUPER + Space`) & 10-Band PipeWire DSP EQ:** choose between the tall **All-in-One Side Sheet** (Hero Clock, Wi-Fi/Silent/Night/Awake tiles, inline Mini Media Player, Notifications, Audio/Bluetooth switcher, Calendar & CPU/RAM/DISK meters) or the classic **Asymmetric 3-Tab Control Center** with per-app mixer and a 10-band PipeWire `filter-chain` equalizer (per-device auto-profiles, unplug recovery, JSON presets).
-- **Kova Hub (`SUPER + A`), Ambient StandBy (`SUPER + Shift + A`) & Bento Dashboard (`SUPER + H`):** MPRIS media deck with Android 13 wavy progress bar, LRCLIB synced karaoke lyrics, 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, full lazy-loaded Bento home hub, and a **multi-monitor full-screen Ambient / Music StandBy Mode** (*Lyrics*, *StandBy Clock*, *Spinning Vinyl*, OLED Night Dim & secondary-screen companion clock).
-- **Frosted Kawase Blur or Solid Matte (`SUPER + F2`) + Per-App Opaque (`SUPER + F3`):** 6 curated surface presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) with live Kawase radius, passes, opacity, vibrancy, contrast, brightness, and grain — plus instant one-key **100% Opaque / No-Blur** rules for the active app window.
-- **Color Studio & Per-App Theming:** Matugen v4 wallpaper extraction, 9 built-in palettes, custom accent HEX & vibrancy (`65–135%`), **7-mode `awww`/`swww` Wallpaper Transition Studio** (*Cursor-Origin Ripple, Wave, Wipe, Outer, Fade, Random, 0 ms* up to **240 Hz**), and auto-detected live theming for **Discord (Vesktop / Vencord / Equibop / BetterDiscord), VS Code / VSCodium, Firefox, Spicetify (Spotify), Kitty, Neovim, Fastfetch, GTK, Qt6, Hyprland, btop, and Cava**.
-- **Depth Lockscreen & Depth SDDM + Customization Studios:** iOS-style **Depth Effect Lockscreen & SDDM** (giant two-tone clock layered behind your wallpaper's foreground mountains/trees with **0% extra GPU** via cached `qs-depth` cutouts), plus Physics Springs / **Cubic Bézier** curves (`user_animations.lua`), **Cursor** & **System Icon** pickers, **Fastfetch Studio**, and the matching **Kova SDDM Qt6 Login Theme** (`kova-sddm preview` / `install` / `sync`).
-- **Desktop Widgets Edit Mode (`SUPER + ALT + W`):** visual full-screen editor with Frosted Kawase blur, 32 px dot grid, center alignment guides, corner scaling (`70–165%`), 30-step `Ctrl+Z` Undo/Redo, and **13 draggable widgets** (including lazy-loaded **Big Desktop Lyrics**, **Transparent Cava Visualizer**, **M3 Scalloped Photo Frame**, **M3 Countdown**, and **World Clock**).
-- **Display Studio v2:** native Hyprland monitor Hz / scale / VRR / `ddcutil` controls, **1-click Monitor Profiles** (*All Monitors Dual*, *Single Primary Gaming*, *Secondary Only* + custom snapshots), and graphical **Workspace-to-Monitor Pinning** (`WS 1–10` → `user_workspaces.lua`).
-- **Power User Overlays:** Command Palette v2 (`SUPER + R`: `=` calculator/units/HEX inspector, `>` shell, `?` web, `~` `fd` files, `@` actions & profiles), 8-slice **Radial Wheel** (`SUPER + X`), **Optical Loupe** (`SUPER + Z`: `2×–12×` magnifier + `HEX/RGB/OKLCH` + 2-point pixel ruler), **3D Wallpaper Carousel + Wallhaven + Live Wallpapers & Steam Wallpaper Engine Workshop (`431960`)** (`SUPER + W`: animated GIF/WebP, `mpvpaper` videos, `linux-wallpaperengine` Scenes, Matugen frame sync & auto-pause Power Guard), **Workspace Overview** (`SUPER + Tab`), **Capture Studio** (`Print` — Screenshots, Screen Recording, Color Picker, **OCR Text**, **QR Scanner** & **Always-On-Top Pin-to-Screen**), **Game Mode** (`SUPER + F1`), and **Zen Mode** (`SUPER + Shift + Z`).
-- **5-Language UI & Release Notifications:** built-in `EN / PL / FR / DE / ES` localization, live XKB keyboard layout switcher, and an optional lightweight one-shot GitHub release checker with in-app changelog preview.
-
----
-
-## Gallery
-
-<div align="center">
-  <b>In Motion — Hub, Radial Wheel, Ambient StandBy Lyrics &amp; Kova Studio</b><br /><br />
-  <img src="screenshots/kova-demo.gif" width="100%" alt="Kova v4.4 Live Demo" />
-</div>
-
-<br />
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <b>Sculpted Bar &amp; Docked Control Center</b><br /><br />
-      <img src="screenshots/kova-control-center.png" width="100%" alt="Kova Sculpted Bar and Control Center" />
-    </td>
-    <td width="50%" align="center">
-      <b>Kova Studio Settings</b><br /><br />
-      <img src="screenshots/kova-studio.png" width="100%" alt="Kova Studio Settings" />
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <b>Kova Hub (Media / Calendar / Focus)</b><br /><br />
-      <img src="screenshots/kova-hub.png" width="100%" alt="Kova Hub" />
-    </td>
-    <td width="50%" align="center">
-      <b>Radial Wheel (SUPER + X)</b><br /><br />
-      <img src="screenshots/kova-radial-wheel.png" width="100%" alt="Kova Radial Wheel" />
-    </td>
-  </tr>
-</table>
-
----
-
-## Kova Studio
-
-Press **`SUPER + ,`** to open **Kova Studio** — 16 live configuration tabs with instant `Ctrl + F` search, zero config-file guesswork, and automatic `.bak` protection whenever Hyprland or Fastfetch configs are written:
-
-| Section | Included Tabs & Capabilities |
-| :--- | :--- |
-| **Personal** | **Appearance** (Frosted/Solid presets, Kawase controls, density, corners, fonts, **Cursor Customisation**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, **Discord & VS Code** + 9 more app toggles, **`awww` 240 Hz Transition Studio**, wallpaper scheduler) · **Lockscreen & SDDM** (**Depth Effect** clock-behind-wallpaper + live 16:9 preview, 3 clock styles, blur/dim, battery, `~/.face` avatar + **Depth SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Kova coffee art, Matugen ANSI sync, live preview, `.bak` restore) |
-| **Desktop** | **Panel & Dock** (5 bar styles, 4 edges, Kova Cup / Distro emblem, slot order, workspace style, live sidebar lyrics, Control Center layout, Dock app manager) · **Windows** (borders, shadows, Dwindle/Master, input, graphical Per-App Window Rules + `No Blur` chip) · **Notifications** (position, timeout, compact/privacy modes, muted apps) · **Keybinds** (graphical `user_binds.lua` editor) · **Desktop Widgets** (13 draggable & scalable Frosted widgets + **`SUPER + ALT + W` Visual Edit Mode**) |
-| **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, **1-Click Monitor Profiles**, **Workspace-to-Monitor Pinning**, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) |
-| **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
 
 ---
 
@@ -164,6 +102,7 @@ Existing configs are automatically backed up to `~/.local/share/kova/backups/` b
 - **Automatic Portage setup:** `./install.sh` (or `./install.sh --binpkg` to use Portage binhosts) configures `guru` and `hyproverlay`, writes clean USE flags to `/etc/portage/package.use/kova` (including `media-video/pipewire` with `sound-server bluetooth dbus pipewire-alsa echo-cancel extra`), installs `dev-lang/rust-bin` if needed for Rust packages (`matugen`, `awww`, `satty`), and falls back cleanly for Polkit GUI agents (`lxqt-base/lxqt-policykit` / `polkit-kde-agent` / `polkit-gnome`).
 - **OpenRC + elogind:** enables `dbus`, `bluetooth`, `elogind`, and `display-manager`, adds your user to `wheel,video,render,audio,input,plugdev` (and `sddm` to `video,render`), and optionally installs `/etc/polkit-1/rules.d/50-elogind-power.rules` so Power Menu / Lockscreen power actions work without authentication prompts.
 - **Session audio:** on non-systemd systems, `autostart.lua` automatically starts `gentoo-pipewire-launcher` once per Hyprland session and restores the PipeWire EQ chain.
+- **Optional Live Video Wallpapers:** install `gui-apps/mpvpaper::guru` (alongside `media-video/ffmpeg`) to enable hardware-accelerated `.mp4`/`.webm` and Steam Wallpaper Engine video wallpapers.
 - **Already installed dependencies?** Run `./deps.sh --check-only` to verify your setup, then deploy configs with `./install.sh --skip-deps`.
 
 </details>
@@ -182,6 +121,8 @@ environment.systemPackages = with pkgs; [
   eza zoxide fzf ripgrep fd
   grim slurp satty wf-recorder cliphist wl-clipboard
   playerctl kdePackages.qt6ct adw-gtk3 nwg-displays ddcutil
+  # Optional (Live Wallpapers, OCR & QR Capture):
+  mpvpaper ffmpeg tesseract zbar
   # Optional for laptops:
   brightnessctl power-profiles-daemon
 ];
@@ -192,6 +133,69 @@ fonts.packages = with pkgs; [ inter nerd-fonts.jetbrains-mono ];
 Then deploy configs with `./install.sh --skip-deps`.
 
 </details>
+
+---
+
+## Features
+
+- **5 Bar Styles across all 4 Edges (`Top / Bottom / Left / Right`):** switch live between **Island (Notch)**, **Sculpted (`crown`)**, **Attached**, **Floating**, and **Pills**. Includes C1-continuous concave shoulders, **0.0 px** drawer docking, workspace/dock hover window peek, and **in-rail vertical Live Lyrics** on sidebars with zero screen intrusion.
+- **Live Wallpapers & Steam Wallpaper Engine Workshop (`SUPER + W` → `Live`):** animated `.gif`/`.webp` via `awww`, hardware-accelerated `.mp4`/`.webm`/`.mkv` video wallpapers via `mpvpaper`, and automatic **Steam Wallpaper Engine Workshop (`AppID 431960`)** discovery across native, Flatpak & `libraryfolders.vdf` drives (Workshop **Video** items run natively via `mpvpaper`, **Scene** items via optional `linux-wallpaperengine`). Includes `ffmpeg` frame extraction for **Matugen v4 / Lockscreen / SDDM sync** and a **0% GPU Auto-Pause Power Guard** when covered by windows, in Game Mode, or locked.
+- **Dual Control Centers (`SUPER + Space`) & 10-Band PipeWire DSP EQ:** choose between the tall **All-in-One Side Sheet** (Hero Clock, Wi-Fi/Silent/Night/Awake tiles, inline Mini Media Player, Notifications, Audio/Bluetooth switcher, Calendar & CPU/RAM/DISK meters) or the classic **Asymmetric 3-Tab Control Center** with per-app mixer and a 10-band PipeWire `filter-chain` equalizer (per-device auto-profiles, unplug recovery, JSON presets).
+- **Kova Hub (`SUPER + A`), Ambient StandBy (`SUPER + Shift + A`) & Bento Dashboard (`SUPER + H`):** MPRIS media deck with Android 13 wavy progress bar, LRCLIB synced karaoke lyrics, 16-bar `cava` visualizer, calendar + Open-Meteo weather, Pomodoro + Quick Todo, full lazy-loaded Bento home hub, and a **multi-monitor full-screen Ambient / Music StandBy Mode** (*Lyrics*, *StandBy Clock*, *Spinning Vinyl*, OLED Night Dim & secondary-screen companion clock).
+- **Frosted Kawase Blur or Solid Matte (`SUPER + F2`) + Per-App Opaque (`SUPER + F3`):** 6 curated surface presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) with live Kawase radius, passes, opacity, vibrancy, contrast, brightness, and grain — plus instant one-key **100% Opaque / No-Blur** rules for the active app window.
+- **Color Studio & Per-App Theming:** Matugen v4 wallpaper extraction, 9 built-in palettes, custom accent HEX & vibrancy (`65–135%`), **7-mode `awww`/`swww` Wallpaper Transition Studio** (*Cursor-Origin Ripple, Wave, Wipe, Outer, Fade, Random, 0 ms* up to **240 Hz**), and auto-detected live theming for **Discord (Vesktop / Vencord / Equibop / BetterDiscord), VS Code / VSCodium, Firefox, Spicetify (Spotify), Kitty, Neovim, Fastfetch, GTK, Qt6, Hyprland, btop, and Cava**.
+- **Depth Lockscreen & Depth SDDM + Customization Studios:** iOS-style **Depth Effect Lockscreen & SDDM** (giant two-tone clock layered behind your wallpaper's foreground mountains/trees with **0% extra GPU** via cached `qs-depth` cutouts), plus Physics Springs / **Cubic Bézier** curves (`user_animations.lua`), **Cursor** & **System Icon** pickers, **Fastfetch Studio**, and the matching **Kova SDDM Qt6 Login Theme** (`kova-sddm preview` / `install` / `sync`).
+- **Desktop Widgets Edit Mode (`SUPER + ALT + W`):** visual full-screen editor with Frosted Kawase blur, 32 px dot grid, center alignment guides, corner scaling (`70–165%`), 30-step `Ctrl+Z` Undo/Redo, and **13 draggable widgets** (including lazy-loaded **Big Desktop Lyrics**, **Transparent Cava Visualizer**, **M3 Scalloped Photo Frame**, **M3 Countdown**, and **World Clock**).
+- **Display Studio v2:** native Hyprland monitor Hz / scale / VRR / `ddcutil` controls, **1-click Monitor Profiles** (*All Monitors Dual*, *Single Primary Gaming*, *Secondary Only* + custom snapshots), and graphical **Workspace-to-Monitor Pinning** (`WS 1–10` → `user_workspaces.lua`).
+- **Power User Overlays:** Command Palette v2 (`SUPER + R`: `=` calculator/units/HEX inspector, `>` shell, `?` web, `~` `fd` files, `@` actions & profiles), 8-slice **Radial Wheel** (`SUPER + X`), **Optical Loupe** (`SUPER + Z`: `2×–12×` magnifier + `HEX/RGB/OKLCH` + 2-point pixel ruler), **3D Wallpaper Carousel & Wallhaven Browser** (`SUPER + W`), **Workspace Overview** (`SUPER + Tab`), **Capture Studio** (`Print` — Screenshots, Screen Recording, Color Picker, **OCR Text**, **QR Scanner** & **Always-On-Top Pin-to-Screen**), **Game Mode** (`SUPER + F1`), and **Zen Mode** (`SUPER + Shift + Z`).
+- **5-Language UI & Release Notifications:** built-in `EN / PL / FR / DE / ES` localization, live XKB keyboard layout switcher, and an optional lightweight one-shot GitHub release checker with in-app changelog preview.
+
+---
+
+## Gallery
+
+<div align="center">
+  <b>In Motion — Hub, Radial Wheel, Ambient StandBy Lyrics &amp; Kova Studio</b><br /><br />
+  <img src="screenshots/kova-demo.gif" width="100%" alt="Kova Live Demo" />
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>Sculpted Bar &amp; Docked Control Center</b><br /><br />
+      <img src="screenshots/kova-control-center.png" width="100%" alt="Kova Sculpted Bar and Control Center" />
+    </td>
+    <td width="50%" align="center">
+      <b>Kova Studio Settings</b><br /><br />
+      <img src="screenshots/kova-studio.png" width="100%" alt="Kova Studio Settings" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Kova Hub (Media / Calendar / Focus)</b><br /><br />
+      <img src="screenshots/kova-hub.png" width="100%" alt="Kova Hub" />
+    </td>
+    <td width="50%" align="center">
+      <b>Radial Wheel (SUPER + X)</b><br /><br />
+      <img src="screenshots/kova-radial-wheel.png" width="100%" alt="Kova Radial Wheel" />
+    </td>
+  </tr>
+</table>
+
+---
+
+## Kova Studio
+
+Press **`SUPER + ,`** to open the **Material 3 Expressive Kova Studio** — featuring a slim `58 px` Icon Navigation Rail, a **Home Bento Hub**, an always-visible Search pill (`Ctrl + F`), contextual top pill sub-tabs, **real-wallpaper visual pickers** for Bar & Surface styles, and automatic `.bak` protection across all 16 configuration tabs:
+
+| Section | Included Tabs & Capabilities |
+| :--- | :--- |
+| **Personal** | **Appearance** (Visual Frosted/Solid surface cards, Kawase controls, density, corners, fonts, **Cursor Customisation**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, **Discord & VS Code** + 9 more app toggles, **`awww` 240 Hz Transition Studio**, wallpaper scheduler) · **Lockscreen & SDDM** (**Depth Effect** clock-behind-wallpaper + live 16:9 preview, 3 clock styles, blur/dim, battery, `~/.face` avatar + **Depth SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Kova coffee art, Matugen ANSI sync, live preview, `.bak` restore) |
+| **Desktop** | **Panel & Dock** (Visual 5-style Bar picker, 4 edges, Kova Cup / Distro emblem, slot order, workspace style, live sidebar lyrics, Control Center layout, Dock app manager) · **Windows** (borders, shadows, Dwindle/Master, input, graphical Per-App Window Rules + `No Blur` chip) · **Notifications** (position, timeout, compact/privacy modes, muted apps) · **Keybinds** (graphical `user_binds.lua` editor) · **Desktop Widgets** (13 draggable & scalable Frosted widgets + **`SUPER + ALT + W` Visual Edit Mode**) |
+| **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, **1-Click Monitor Profiles**, **Workspace-to-Monitor Pinning**, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) |
+| **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
 
 ---
 
@@ -208,7 +212,7 @@ Then deploy configs with `./install.sh --skip-deps`.
 | `SUPER + X` | 8-Slice Radial Wheel |
 | `SUPER + Z` | Optical Loupe (`2×–12×`, `HEX / RGB / OKLCH`, pixel ruler) |
 | `SUPER + Tab` | Workspace Overview & Live Window Switcher |
-| `SUPER + W` | 3D Wallpaper Carousel & Wallhaven Browser |
+| `SUPER + W` | 3D Wallpaper Carousel, Wallhaven & Live Wallpapers (`431960`) |
 | `SUPER + Alt + W` | Desktop Widgets Visual Edit Mode (Drag, Scale, Grid Snap & `Ctrl+Z` Undo) |
 | `SUPER + Shift + Z` | Zen Mode (hide Bar, Dock & Desktop Widgets) |
 | `SUPER + F1` / `F2` / `F3` | Game Mode / Frosted ↔ Solid Matte / Active App Opaque & No-Blur |
