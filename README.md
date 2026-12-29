@@ -16,6 +16,8 @@
 [![Init](https://img.shields.io/badge/Init-OpenRC%20%7C%20systemd-fab387?style=flat-square)](#installation)
 [![License](https://img.shields.io/badge/License-MIT-94e2d5?style=flat-square)](LICENSE)
 
+**Website**:https://kalugz.github.io/Kova/
+
 <br />
 
 <img src="screenshots/kova-desktop.png" width="100%" alt="Kova Desktop Showcase" />
