@@ -29,23 +29,25 @@ fi
 BACKUP_ROOT="$HOME/.cache/kova-backups"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 CHECK_ONLY=0
-DO_RESTART=0
+DO_RESTART=1
 DRY_RUN=0
 SEND_NOTIFY=1
 
 for arg in "$@"; do
     case "$arg" in
-        --check|-c)   CHECK_ONLY=1 ;;
-        --restart|-r) DO_RESTART=1 ;;
-        --dry-run|-n) DRY_RUN=1 ;;
-        --notify)     SEND_NOTIFY=1 ;;
-        --quiet|-q)   SEND_NOTIFY=0 ;;
+        --check|-c)      CHECK_ONLY=1 ;;
+        --restart|-r)    DO_RESTART=1 ;;
+        --no-restart)    DO_RESTART=0 ;;
+        --dry-run|-n)    DRY_RUN=1 ;;
+        --notify)        SEND_NOTIFY=1 ;;
+        --quiet|-q)      SEND_NOTIFY=0 ;;
         --help|-h)
             cat <<'EOF'
 Usage: kova-update [options]
   --check, -c     Check if updates are available on GitHub without modifying files
   --dry-run, -n   Preview update mode and upstream status without modifying files
-  --restart, -r   Restart Quickshell cleanly (low-RAM mode) after updating
+  --restart, -r   Restart Quickshell cleanly after updating (default)
+  --no-restart    Skip restarting Quickshell after updating
   --quiet, -q     Disable desktop notifications
   --help, -h      Show this help
 EOF
