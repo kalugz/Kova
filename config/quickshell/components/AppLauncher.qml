@@ -17,6 +17,9 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
 
     readonly property string pos: ShellState.launcherPosition || "center"
+    readonly property string lStyle: ShellState.launcherStyle || "full"
+    readonly property bool isMinimal: lStyle === "minimal"
+    readonly property bool isCompact: lStyle === "compact"
     readonly property bool isCenter: pos === "center"
     readonly property bool isBottom: pos === "bottom"
     readonly property bool isLeft:   pos === "left"
@@ -30,8 +33,12 @@ PanelWindow {
         bottom: isSide || isBottom
     }
 
-    implicitWidth: isSide ? 452 : (isBottom ? 696 : 644)
-    implicitHeight: isSide ? (screen ? screen.height : 1080) : (isBottom ? 512 : 522)
+    implicitWidth: isSide
+        ? (isMinimal ? 392 : 452)
+        : (isBottom ? (isMinimal ? 560 : 696) : (isMinimal ? 520 : (isCompact ? 564 : 644)))
+    implicitHeight: isSide
+        ? (screen ? screen.height : 1080)
+        : (isBottom ? (isMinimal ? 396 : 512) : (isMinimal ? 392 : (isCompact ? 452 : 522)))
     color: "transparent"
 
     property string query: ""
@@ -388,7 +395,10 @@ PanelWindow {
         { id: "anim-smooth",  icon: "󰓅", title: "Motion: Smooth Fluid",           desc: "Relaxed fluid springs",                k: "motion anim smooth fluid" },
         { id: "anim-minimal", icon: "󰘖", title: "Motion: Minimal Fade",           desc: "Subtle fade-only transitions",         k: "motion anim minimal fade" },
         { id: "anim-instant", icon: "󰅙", title: "Motion: Instant (0ms)",          desc: "Disable all animations",               k: "motion anim instant off zero" },
-        { id: "disks",        icon: "󰋊", title: "Kova Disks & Storage Studio",    desc: "Inspect NVMe/SSD/USB drives, temps, mount & eject", k: "disks dyski storage drives usb nvme ssd hdd mount unmount eject" }
+        { id: "disks",           icon: "󰋊", title: "Kova Disks & Storage Studio",    desc: "Inspect NVMe/SSD/USB drives, temps, mount & eject", k: "disks dyski storage drives usb nvme ssd hdd mount unmount eject" },
+        { id: "launcher-full",   icon: "󰕮", title: "Launcher Style: Full Palette",   desc: "Show mode chips, descriptions & footer",            k: "launcher style full palette" },
+        { id: "launcher-compact",icon: "󰘖", title: "Launcher Style: Compact",        desc: "Tighter single-line list with mode chips",          k: "launcher style compact" },
+        { id: "launcher-minimal",icon: "󰍉", title: "Launcher Style: Minimal Zen",    desc: "Clean Spotlight search bar & minimal list",         k: "launcher style minimal zen spotlight clean" }
     ]
 
     readonly property var dynamicActions: {
@@ -611,7 +621,10 @@ PanelWindow {
             case "dnd":       NotificationService.toggleDnd(); break;
             case "wall":      ShellState.toggleWallpaperPicker(); break;
             case "settings":  ShellState.toggleSettings(-1); break;
-            case "disks":     ShellState.toggleDisks(); break;
+            case "disks":            ShellState.toggleDisks(); break;
+            case "launcher-full":    ShellState.setSetting("launcherStyle", "full"); break;
+            case "launcher-compact": ShellState.setSetting("launcherStyle", "compact"); break;
+            case "launcher-minimal": ShellState.setSetting("launcherStyle", "minimal"); break;
             case "overview":  ShellState.toggleOverview(); break;
             case "focus":     ShellState.openFocusPopup(); break;
             case "capture":   ShellState.toggleCaptureHub(); break;
@@ -813,9 +826,32 @@ PanelWindow {
                     }
 
                     Text {
-                        visible: !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0
+                        visible: !launcher.isMinimal && !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0
                         text: launcher.filteredApps.length + " " + I18n.t("appsCount")
                         font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant; opacity: 0.72
+                    }
+
+                    // Quick Launcher Style cycle pill (Full -> Compact -> Minimal)
+                    Rectangle {
+                        visible: searchInput.text.length === 0
+                        implicitWidth: 26; implicitHeight: 26; radius: 13
+                        color: stCycM.containsMouse ? Theme.primaryContainer : Theme.tonalLow
+                        Text {
+                            anchors.centerIn: parent
+                            text: launcher.isMinimal ? "󰍉" : (launcher.isCompact ? "󰘖" : "󰕮")
+                            font.family: Theme.fontIcon; font.pixelSize: 12
+                            color: stCycM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                        }
+                        MouseArea {
+                            id: stCycM
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const ord = ["full", "compact", "minimal"];
+                                const nxt = ord[(ord.indexOf(launcher.lStyle) + 1) % ord.length];
+                                ShellState.setSetting("launcherStyle", nxt);
+                                searchInput.forceActiveFocus();
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -830,6 +866,7 @@ PanelWindow {
 
             // Quick Mode Chips (= Calc | > Shell | / Win | ; Clip | : Emoji | ! Kill | ? Web | ~ Files | @ Act)
             RowLayout {
+                visible: !launcher.isMinimal
                 Layout.fillWidth: true
                 spacing: 4
 
@@ -1011,7 +1048,7 @@ PanelWindow {
                     readonly property string resolvedIcon: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
 
                     width: ListView.view.width
-                    height: 50
+                    height: (launcher.isMinimal || launcher.isCompact) ? 38 : 50
                     radius: Theme.rMd
                     color: isSelected ? Theme.primaryContainer : (rowMouse.containsMouse ? Theme.tonalHover : "transparent")
                     Behavior on color { ColorAnimation { duration: ShellState.animMs(105) } }
@@ -1019,12 +1056,13 @@ PanelWindow {
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12; anchors.rightMargin: 12
-                        spacing: 12
+                        spacing: (launcher.isMinimal || launcher.isCompact) ? 10 : 12
 
                         Item {
-                            implicitWidth: 30; implicitHeight: 30
+                            implicitWidth: (launcher.isMinimal || launcher.isCompact) ? 22 : 30
+                            implicitHeight: (launcher.isMinimal || launcher.isCompact) ? 22 : 30
                             Image { id: appImg; anchors.fill: parent; source: appRow.resolvedIcon; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
-                            Text { anchors.centerIn: parent; visible: appImg.status !== Image.Ready; text: appRow.modelData.runInTerminal ? "󰆍" : "󰣆"; font.family: Theme.fontIcon; font.pixelSize: 18; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary }
+                            Text { anchors.centerIn: parent; visible: appImg.status !== Image.Ready; text: appRow.modelData.runInTerminal ? "󰆍" : "󰣆"; font.family: Theme.fontIcon; font.pixelSize: (launcher.isMinimal || launcher.isCompact) ? 15 : 18; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary }
                         }
 
                         ColumnLayout {
@@ -1033,9 +1071,9 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 spacing: 6
                                 Text { Layout.fillWidth: true; text: appRow.modelData.name; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: appRow.isSelected ? Font.DemiBold : Font.Medium; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurface; elide: Text.ElideRight }
-                                Text { visible: appRow.isRecent && launcher.query.length === 0; text: "󰥔"; font.family: Theme.fontIcon; font.pixelSize: 11; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary; opacity: 0.72 }
+                                Text { visible: !launcher.isMinimal && appRow.isRecent && launcher.query.length === 0; text: "󰥔"; font.family: Theme.fontIcon; font.pixelSize: 11; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.primary; opacity: 0.72 }
                             }
-                            Text { Layout.fillWidth: true; readonly property string desc: appRow.modelData.comment || appRow.modelData.genericName || ""; visible: desc.length > 0; text: desc; font.family: Theme.fontUi; font.pixelSize: 11; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.78; elide: Text.ElideRight }
+                            Text { Layout.fillWidth: true; readonly property string desc: appRow.modelData.comment || appRow.modelData.genericName || ""; visible: !launcher.isMinimal && !launcher.isCompact && desc.length > 0; text: desc; font.family: Theme.fontUi; font.pixelSize: 11; color: appRow.isSelected ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant; opacity: 0.78; elide: Text.ElideRight }
                         }
 
                         Text { visible: appRow.isSelected; text: "󰌑"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.fgPrimaryContainer }
@@ -1057,8 +1095,9 @@ PanelWindow {
 
             Item { visible: launcher.isCalcMode || launcher.isCmdMode; Layout.fillHeight: true }
 
-            // Footer + 4-position edge switcher
+            // Footer + 4-position edge switcher (hidden in Minimal Zen mode)
             RowLayout {
+                visible: !launcher.isMinimal
                 Layout.fillWidth: true
                 spacing: 10
 

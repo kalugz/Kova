@@ -562,6 +562,55 @@ def hypr_monitor_names() -> list[str]:
         return []
 
 
+def _extract_scene_preview(item_dir: str, wid: str) -> str:
+    """Return a clean still image path (.jpg/.png/.webp) for Matugen, Studio, Lockscreen & SDDM sync."""
+    cands = []
+    proj_path = os.path.join(item_dir, "project.json")
+    if os.path.isfile(proj_path):
+        try:
+            proj = json.load(open(proj_path, "r", encoding="utf-8", errors="ignore"))
+            rel_prev = str(proj.get("preview") or "").strip()
+            if rel_prev:
+                found_p = _resolve_case_insensitive_file(item_dir, rel_prev)
+                if found_p:
+                    cands.append(found_p)
+        except Exception:
+            pass
+    for pfn in ("preview.jpg", "preview.jpeg", "preview.png", "preview.webp", "preview.gif"):
+        cp = os.path.join(item_dir, pfn)
+        if os.path.isfile(cp) and cp not in cands:
+            cands.append(cp)
+
+    if not cands:
+        return ""
+    best = cands[0]
+    if not best.lower().endswith(".gif"):
+        return best
+
+    # Convert animated preview.gif frame 0 -> cached static .jpg so Lockscreen / SDDM / Matugen render cleanly
+    os.makedirs(THUMB_DIR, exist_ok=True)
+    out_jpg = os.path.join(THUMB_DIR, f"scene-{wid}.jpg")
+    if os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+        return out_jpg
+    if shutil.which("ffmpeg"):
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", best, "-vframes", "1", "-q:v", "2", out_jpg],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
+        )
+        if r.returncode == 0 and os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+            return out_jpg
+    try:
+        from PIL import Image
+        im = Image.open(best)
+        im.seek(0)
+        im.convert("RGB").save(out_jpg, "JPEG", quality=92)
+        if os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+            return out_jpg
+    except Exception:
+        pass
+    return best
+
+
 def sync_matugen_still(still_path: str, output: str = "", colors_only: bool = False) -> None:
     if not still_path or not os.path.isfile(still_path) or not os.path.isfile(RICE_THEME):
         return
@@ -743,12 +792,10 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
             notify("Wallpaper Engine Scene failed", f"{err_msg}\nLog: {LWE_LOG}", "critical")
             return {"ok": False, "error": err_msg, "log": LWE_LOG}
 
-        # Sync ONLY Matugen v4 palette from preview image (NEVER overwrite static awww backdrop with blurry square preview.jpg!)
-        for pfn in ("preview.jpg", "preview.png", "preview.webp"):
-            cp = os.path.join(item_dir, pfn)
-            if os.path.isfile(cp):
-                sync_matugen_still(cp, output, colors_only=True)
-                break
+        # Sync Matugen v4 palette + state.json wallpaper (Studio/Overview/Lockscreen/SDDM) WITHOUT covering live scene with awww!
+        prev_img = _extract_scene_preview(item_dir, wid)
+        if prev_img:
+            sync_matugen_still(prev_img, output, colors_only=True)
 
         ttl = title or f"Workshop {wid}"
         write_runtime({"engine": "lwe", "source": f"workshop:{wid}", "title": ttl, "paused": False, "pids": [proc.pid]})

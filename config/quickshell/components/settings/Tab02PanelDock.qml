@@ -239,6 +239,17 @@ ColumnLayout {
                 onSelected: id => ShellState.setGlassProp("launcherPosition", id)
             }
 
+            Text { text: I18n.t("setLauncherStyle"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+            SegmentedControl {
+                model: [
+                    { id: "full",    icon: "󰕮", label: I18n.t("launcherStyleFull") },
+                    { id: "compact", icon: "󰘖", label: I18n.t("launcherStyleCompact") },
+                    { id: "minimal", icon: "󰍉", label: I18n.t("launcherStyleMinimal") }
+                ]
+                currentValue: ShellState.launcherStyle
+                onSelected: id => ShellState.setSetting("launcherStyle", id)
+            }
+
             SettingSlider {
                 Layout.fillWidth: true
                 label: I18n.t("setBarHeight")

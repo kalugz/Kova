@@ -351,6 +351,7 @@ QtObject {
     property alias glassVibrancy: stateAdapter.glassVibrancy
     property alias glassCornerRim: stateAdapter.glassCornerRim
     property alias launcherPosition: stateAdapter.launcherPosition // "center" | "bottom" | "left" | "right"
+    property alias launcherStyle: stateAdapter.launcherStyle // "full" | "compact" | "minimal"
     property alias liveWindowRefraction: stateAdapter.liveWindowRefraction
     property alias gameModeAutoFullscreen: stateAdapter.gameModeAutoFullscreen
     property alias displayPanelEnabled: stateAdapter.displayPanelEnabled
@@ -3636,6 +3637,7 @@ QtObject {
             property real glassVibrancy: 1.26
             property bool glassCornerRim: false
             property string launcherPosition: "center"
+            property string launcherStyle: "full"
             property bool liveWindowRefraction: false
             property bool gameModeAutoFullscreen: true
             property bool displayPanelEnabled: true

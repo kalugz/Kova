@@ -282,8 +282,8 @@ if [[ "$SHOULD_MATUGEN" == "1" ]]; then
     [[ "$NVIM_THEMED" == "1" ]] && (pkill -SIGUSR1 nvim 2>/dev/null || true)
 fi
 
-# 4. Persist current state to state.json (skip overwriting static wallpaper path in --colors-only mode)
-if [[ "$COLORS_ONLY" != "1" ]] && [[ -f "$STATE_FILE" ]]; then
+# 4. Persist current state to state.json (keeps Studio Home, Overview, Lockscreen & SDDM synced even for --colors-only live scenes!)
+if [[ -f "$STATE_FILE" ]]; then
     python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" <<'PY'
 import json, sys
 path, wall, mode, scheme, forced, out = sys.argv[1:7]

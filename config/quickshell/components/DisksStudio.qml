@@ -89,7 +89,7 @@ PanelWindow {
                         RowLayout {
                             id: toSetRow; anchors.centerIn: parent; spacing: 5
                             Text { text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
-                            Text { text: I18n.t("setTitle"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
+                            Text { text: "Kova Studio"; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurface }
                         }
                         MouseArea {
                             id: toSetM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
