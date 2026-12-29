@@ -1,4 +1,4 @@
-<div align="center">
+<<div align="center">
 
 <img src="assets/kova-logo.svg" width="96" alt="Kova Logo" />
 
@@ -9,6 +9,7 @@
 [![Stars](https://img.shields.io/github/stars/kalugz/Kova?style=flat-square&color=f9e2af&label=stars)](https://github.com/kalugz/Kova/stargazers)
 [![Release](https://img.shields.io/github/v/release/kalugz/Kova?style=flat-square&color=f38ba8)](https://github.com/kalugz/Kova/releases/latest)
 [![Installs](https://homeserver.tail91190b.ts.net/api/badge/downloads.svg)](https://kalugz.github.io/Kova)
+[![Website](https://img.shields.io/badge/Website-kalugz.github.io%2FKova-f9e2af?style=flat-square&logo=googlechrome&logoColor=18130e)](https://kalugz.github.io/Kova/)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20Kova-f9e2af?style=flat-square&logo=ko-fi&logoColor=18130e)](https://ko-fi.com/kalugz)
 [![Hyprland](https://img.shields.io/badge/Hyprland-0.57%2B%20Lua-74c7ec?style=flat-square)](https://hypr.land)
 [![Quickshell](https://img.shields.io/badge/Quickshell-Qt6%20%2F%20QML-a6e3a1?style=flat-square)](https://quickshell.org)
@@ -16,9 +17,8 @@
 [![Init](https://img.shields.io/badge/Init-OpenRC%20%7C%20systemd-fab387?style=flat-square)](#installation)
 [![License](https://img.shields.io/badge/License-MIT-94e2d5?style=flat-square)](LICENSE)
 
-**Website**:https://kalugz.github.io/Kova/
-
 <br />
+
 
 <img src="screenshots/kova-desktop.png" width="100%" alt="Kova Desktop Showcase" />
 
