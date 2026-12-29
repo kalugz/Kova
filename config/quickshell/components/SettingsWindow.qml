@@ -357,8 +357,9 @@ PanelWindow {
             { tab: 5, sub: -1, icon: "󰺢", label: I18n.t("setTabEq") }
         ];
         if (rid === "hw") return [
-            { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("setTabDisplay") },
-            { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("setTabNetwork") }
+            { tab: 6,  sub: -1, icon: "󰍹", label: I18n.t("setTabDisplay") },
+            { tab: 7,  sub: -1, icon: "󰖩", label: I18n.t("setTabNetwork") },
+            { tab: 16, sub: -1, icon: "󰋊", label: I18n.t("setTabDisks") }
         ];
         if (rid === "sys") return [
             { tab: 9, sub: -1, icon: ShellState.distroIcon, label: I18n.t("setTabSystem") },

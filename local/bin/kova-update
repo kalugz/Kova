@@ -247,11 +247,22 @@ else
             fi
         done
         chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-cursor-tint,qs-disks,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
-        if [[ -f "$REPO_DIR/local/share/applications/kova-disks.desktop" ]]; then
-            mkdir -p "$HOME/.local/share/applications"
-            ln -sfn "$REPO_DIR/local/share/applications/kova-disks.desktop" "$HOME/.local/share/applications/kova-disks.desktop"
-        fi
     fi
+fi
+
+# Always sync Kova standalone .desktop entries (for BOTH symlink and copy installs)
+if [[ -d "$REPO_DIR/local/share/applications" ]]; then
+    mkdir -p "$HOME/.local/share/applications"
+    for dsrc in "$REPO_DIR/local/share/applications/"*.desktop; do
+        [[ -f "$dsrc" ]] || continue
+        dname="$(basename "$dsrc")"
+        if [[ "$IS_SYMLINK_INSTALL" == "1" ]]; then
+            ln -sfn "$dsrc" "$HOME/.local/share/applications/$dname"
+        else
+            cp -a "$dsrc" "$HOME/.local/share/applications/$dname"
+        fi
+    done
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 fi
 
 # 6. Restore preserved user state (deep-merging state.json so new keys are picked up)

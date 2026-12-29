@@ -73,6 +73,7 @@ ColumnLayout {
                         model: [
                             { icon: "󰸉", label: I18n.t("wallpapers"),      act: "wall" },
                             { icon: "󰇘", label: I18n.t("deskEditTitle"),   act: "widgets" },
+                            { icon: "󰋊", label: I18n.t("disksAppTitle"),   act: "disks" },
                             { icon: "󰌾", label: I18n.t("setTabLockscreen"), act: "lock" },
                             { icon: ShellState.mode === "dark" ? "󰖨" : "󰖔", label: ShellState.mode === "dark" ? I18n.t("lightMode") : I18n.t("darkMode"), act: "mode" }
                         ]
@@ -103,6 +104,7 @@ ColumnLayout {
                                     const a = hhChip.modelData.act;
                                     if (a === "wall") ShellState.toggleWallpaperPicker();
                                     else if (a === "widgets") ShellState.enterDesktopEditMode();
+                                    else if (a === "disks") ShellState.toggleDisks();
                                     else if (a === "lock") win.navigateTo(14);
                                     else if (a === "mode") ShellState.toggleMode();
                                 }
@@ -128,7 +130,7 @@ ColumnLayout {
                 { tab: 2,  sub: 0,  icon: "󰘮", title: I18n.t("setTabBar"),        subTxt: win.activeBarLabel + " · " + ShellState.barPosition + " · Dock", col: Theme.primary },
                 { tab: 14, sub: -1, icon: "󰌾", title: I18n.t("setTabLockscreen"), subTxt: (ShellState.lockDepthEnabled ? "Depth Effect" : ShellState.lockClockStyle) + " · SDDM", col: Theme.secondary },
                 { tab: 3,  sub: -1, icon: "󰖲", title: I18n.t("setTabWidgets"),    subTxt: ShellState.activeDesktopWidgetCount + " / 13 · Super+Alt+W", col: Theme.tertiary },
-                { tab: 6,  sub: -1, icon: "󰍹", title: I18n.t("setTabDisplay"),    subTxt: I18n.t("setTabAudio") + " · EQ · Wi-Fi", col: Theme.primary },
+                { tab: 6,  sub: -1, icon: "󰍹", title: I18n.t("setTabDisplay"),    subTxt: "Calibration · Wi-Fi · " + I18n.t("setTabDisks"), col: Theme.primary },
                 { tab: 11, sub: -1, icon: "󰌌", title: I18n.t("setTabWindows"),    subTxt: ShellState.windowLayout + " · " + ShellState.userKeybinds.length + " binds", col: Theme.secondary },
                 { tab: 15, sub: -1, icon: "󰆍", title: I18n.t("setTabFastfetch"),  subTxt: ShellState.fastfetchPreset + (ShellState.fastfetchUseMatugen ? " · Matugen" : ""), col: Theme.primary },
                 { tab: 9,  sub: -1, icon: ShellState.distroIcon, title: I18n.t("setTabSystem"), subTxt: UpdateService.showKovaUpdateBadge ? ("Update v" + UpdateService.kovaLatestVersion) : (ShellState.distroName + " · v" + UpdateService.kovaCurrentVersion), col: UpdateService.showKovaUpdateBadge ? Theme.tertiary : Theme.primary }
