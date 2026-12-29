@@ -3998,6 +3998,17 @@ PanelWindow {
                                             onSelected: id => ShellState.setSetting("dockMode", id)
                                         }
 
+                                        SegmentedControl {
+                                            Layout.fillWidth: true
+                                            model: [
+                                                { id: "auto",     label: I18n.t("setDockStyleAuto") },
+                                                { id: "sculpted", label: I18n.t("barStyleCrown") },
+                                                { id: "floating", label: I18n.t("barStyleFloating") }
+                                            ]
+                                            currentValue: ShellState.dockStyle
+                                            onSelected: id => ShellState.setSetting("dockStyle", id)
+                                        }
+
                                         SettingSlider {
                                             Layout.fillWidth: true
                                             label: I18n.t("setDockIconSize")

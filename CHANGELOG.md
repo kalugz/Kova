@@ -10,6 +10,8 @@
   - Rebuilt `SUPER + Shift + V` into a dedicated lazy-loaded (`0 MB` idle) **2-Pane Material 3 Clipboard Studio (`804×522`)** with category filter pills (*All / Pinned / Images / Links / Colors / Multi-line*).
   - **Persistent Pinned Snippets (`~/.config/quickshell/pinned_clips.json`):** Star any text snippet (`Ctrl+P` or inline ★ button) — preserved permanently across `cliphist wipe`, reboots, and `kova-update`.
   - **Live Right-Side Preview Studio:** On-demand full multi-line text viewer (`qs-cliphist preview`, preserving every real newline with live line/char counts), large crisp image previews, interactive HEX color cards (`HEX / RGB / HSL`), 1-click URL opener, detached Wayland `wl-copy` persistence (eliminating truncated/flattened multi-line pastes), and `StdioCollector` upgrade in `ShellState.qml`.
+- **Sculpted Edge-Fused Dock (`Dock.qml` + `CrownSurface.qml`):**
+  - Added **Sculpted Dock** geometry (`dockStyle`: *Auto / Sculpted / Floating* in `Kova Studio → Panel & Dock`) — in Sculpted / Attached / Island modes the Dock now fuses flush (`0 px` gap) into the bottom screen edge with C1-continuous concave shoulder wings matching the Sculpted Bar.
 
 ---
 

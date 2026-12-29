@@ -700,6 +700,7 @@ QtObject {
         return n;
     }
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
+    property alias dockStyle: stateAdapter.dockStyle           // "auto" | "sculpted" | "floating"
     property alias dockAllMonitors: stateAdapter.dockAllMonitors
     property alias dockAppsJson: stateAdapter.dockAppsJson
     property alias dockIconSize: stateAdapter.dockIconSize
@@ -1051,6 +1052,7 @@ QtObject {
 
     function resetDockApps() {
         dockAppsJson = "";
+        dockStyle = "auto";
         dockIconSize = 42;
         dockShowUtilities = true;
         dockShowRunningUnpinned = true;
@@ -3388,6 +3390,7 @@ QtObject {
             property string monitorWallpapersJson: "{}"
 
             property string dockMode: "auto"
+            property string dockStyle: "auto"
             property bool dockAllMonitors: false
             property string dockAppsJson: ""
             property int dockIconSize: 42
