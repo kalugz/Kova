@@ -50,6 +50,16 @@ local win_layout     = get_str("windowLayout", "dwindle")
 if win_layout ~= "master" then win_layout = "dwindle" end
 local active_opacity = get_num("activeOpacity", 0.94)
 local inactive_op    = math.max(0.65, active_opacity - 0.06)
+local screen_shader_id = get_str("screenShader", "off")
+local active_shader_path = ""
+if screen_shader_id ~= "off" and screen_shader_id ~= "" then
+    local cand = (os.getenv("HOME") or "") .. "/.cache/kova/active-shader.glsl"
+    local sf = io.open(cand, "r")
+    if sf then
+        sf:close()
+        active_shader_path = cand
+    end
+end
 
 -- Kova Motion & Animations Studio: "instant" | "snappy" | "smooth" | "bouncy" | "minimal"
 local anim_speed     = get_str("animSpeed", "snappy")
@@ -97,6 +107,7 @@ hl.config({
     decoration = {
         rounding       = rounding,
         rounding_power = 2.6,
+        screen_shader  = active_shader_path,
 
         active_opacity   = is_solid and 1.0 or active_opacity,
         inactive_opacity = is_solid and 1.0 or inactive_op,

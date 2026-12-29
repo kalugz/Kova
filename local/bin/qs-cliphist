@@ -1,57 +1,263 @@
 #!/usr/bin/env python3
+"""Kova Clipboard Studio v2 backend (cliphist + persistent pinned snippets + rich preview)."""
+
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 
+HOME = os.path.expanduser("~")
 THUMB_DIR = "/tmp/qs-cliphist-thumbs"
+PINNED_FILE = os.path.join(HOME, ".config/quickshell/pinned_clips.json")
+
 IMG_RE = re.compile(r"^\[\[ binary data .* (png|jpe?g|webp|bmp|gif) .* \]\]$", re.IGNORECASE)
+URL_RE = re.compile(r"^(https?://\S+|www\.\S+)$", re.IGNORECASE)
+HEX_RE = re.compile(r"(?:^|\s)(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3}))(?:\b|$)")
 
 
-def cmd_list():
+def _load_pinned() -> list[dict]:
+    if not os.path.isfile(PINNED_FILE):
+        return []
+    try:
+        data = json.load(open(PINNED_FILE, "r", encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_pinned(items: list[dict]) -> None:
+    os.makedirs(os.path.dirname(PINNED_FILE), exist_ok=True)
+    with open(PINNED_FILE, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def _extract_hex(txt: str) -> str:
+    if not txt:
+        return ""
+    s = txt.strip()
+    if re.match(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3})$", s):
+        return s
+    m = HEX_RE.search(s)
+    return m.group(1) if m else ""
+
+
+def _classify_text(txt: str, preview_hint: str = "") -> tuple[str, str]:
+    s = (txt or preview_hint or "").strip()
+    hx = _extract_hex(s)
+    if hx and len(s) <= 40:
+        return "color", hx
+    if URL_RE.match(s):
+        return "link", ""
+    if "\n" in txt or len(s) > 120:
+        return "multiline", hx
+    return "text", hx
+
+
+def _wl_copy_detached(payload: bytes, mime: str | None = None) -> None:
+    """Spawn wl-copy in its own session so it stays alive as Wayland clipboard owner after qs-cliphist exits."""
+    cmd = ["wl-copy"]
+    if mime:
+        cmd.extend(["--type", mime])
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        if proc.stdin:
+            proc.stdin.write(payload)
+            proc.stdin.close()
+    except Exception:
+        pass
+
+
+def cmd_list() -> None:
     os.makedirs(THUMB_DIR, exist_ok=True)
-    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
-    if res.returncode != 0:
-        print("[]")
-        return
+    items: list[dict] = []
 
-    items = []
-    for line in res.stdout.splitlines()[:60]:
-        if "\t" not in line:
+    # 1. Persistent pinned snippets first (immune to cliphist wipe)
+    for p in _load_pinned():
+        content = str(p.get("content") or "")
+        if not content:
             continue
-        cid, preview = line.split("\t", 1)
-        m = IMG_RE.match(preview.strip())
-        is_img = bool(m)
-        img_path = ""
-        if is_img:
-            ext = m.group(1).lower()
-            img_path = os.path.join(THUMB_DIR, f"{cid}.{ext}")
-            if not os.path.exists(img_path):
-                dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
-                if dec.returncode == 0 and dec.stdout:
-                    with open(img_path, "wb") as f:
-                        f.write(dec.stdout)
-                else:
-                    img_path = ""
+        kind, hx = _classify_text(content)
+        first_line = " ".join(content.splitlines()[:2]).strip()
         items.append({
-            "id": cid,
-            "raw": line,
-            "preview": preview.strip(),
-            "isImage": is_img,
-            "imagePath": img_path,
+            "id": str(p.get("id") or ""),
+            "raw": first_line,
+            "preview": first_line[:220],
+            "fullText": content[:16000],
+            "isImage": False,
+            "imagePath": "",
+            "pinned": True,
+            "kind": kind,
+            "hexColor": hx,
+            "lines": max(1, content.count("\n") + 1),
+            "chars": len(content),
         })
+
+    # 2. Live cliphist history
+    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
+    if res.returncode == 0:
+        for line in res.stdout.splitlines()[:60]:
+            if "\t" not in line:
+                continue
+            cid, preview = line.split("\t", 1)
+            prev_s = preview.strip()
+            m = IMG_RE.match(prev_s)
+            is_img = bool(m)
+            img_path = ""
+            if is_img:
+                ext = m.group(1).lower()
+                img_path = os.path.join(THUMB_DIR, f"{cid}.{ext}")
+                if not os.path.exists(img_path):
+                    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+                    if dec.returncode == 0 and dec.stdout:
+                        with open(img_path, "wb") as f:
+                            f.write(dec.stdout)
+                    else:
+                        img_path = ""
+                kind, hx = "image", ""
+            else:
+                kind, hx = _classify_text("", prev_s)
+                if prev_s.endswith("…"):
+                    kind = "multiline"
+            items.append({
+                "id": cid,
+                "raw": line,
+                "preview": prev_s,
+                "fullText": "",
+                "isImage": is_img,
+                "imagePath": img_path,
+                "pinned": False,
+                "kind": kind,
+                "hexColor": hx,
+                "lines": 1,
+                "chars": len(prev_s),
+            })
+
     print(json.dumps(items, ensure_ascii=False))
 
 
-def cmd_copy(cid):
+def cmd_preview(cid: str) -> None:
+    if cid.startswith("pin:"):
+        for p in _load_pinned():
+            if str(p.get("id")) == cid:
+                content = str(p.get("content") or "")
+                kind, hx = _classify_text(content)
+                print(json.dumps({
+                    "id": cid,
+                    "text": content[:16000],
+                    "truncated": len(content) > 16000,
+                    "lines": max(1, content.count("\n") + 1),
+                    "chars": len(content),
+                    "kind": kind,
+                    "hexColor": hx,
+                    "isImage": False,
+                    "imagePath": "",
+                    "pinned": True,
+                }, ensure_ascii=False))
+                return
+        print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": True}))
+        return
+
     dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
-    if dec.returncode == 0:
-        subprocess.run(["wl-copy"], input=dec.stdout)
+    if dec.returncode != 0:
+        print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": False}))
+        return
+    raw = dec.stdout or b""
+    # Check for binary image headers
+    if raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8", b"BM"):
+        img_path = ""
+        if os.path.isdir(THUMB_DIR):
+            for fn in os.listdir(THUMB_DIR):
+                if fn.startswith(cid + "."):
+                    img_path = os.path.join(THUMB_DIR, fn)
+                    break
+        print(json.dumps({
+            "id": cid,
+            "text": "",
+            "bytes": len(raw),
+            "kind": "image",
+            "isImage": True,
+            "imagePath": img_path,
+            "pinned": False,
+        }, ensure_ascii=False))
+        return
+
+    txt = raw.decode("utf-8", errors="replace")
+    kind, hx = _classify_text(txt)
+    print(json.dumps({
+        "id": cid,
+        "text": txt[:16000],
+        "truncated": len(txt) > 16000,
+        "lines": max(1, txt.count("\n") + 1),
+        "chars": len(txt),
+        "kind": kind,
+        "hexColor": hx,
+        "isImage": False,
+        "imagePath": "",
+        "pinned": False,
+    }, ensure_ascii=False))
 
 
-def cmd_delete(cid):
+def cmd_pin(cid: str) -> None:
+    if cid.startswith("pin:"):
+        print(json.dumps({"ok": True, "id": cid}))
+        return
+    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if dec.returncode != 0 or not dec.stdout:
+        print(json.dumps({"ok": False, "error": "Could not decode clipboard item"}))
+        return
+    raw = dec.stdout
+    if raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8"):
+        print(json.dumps({"ok": False, "error": "Binary images cannot be pinned as text snippets"}))
+        return
+    txt = raw.decode("utf-8", errors="replace")
+    pid = "pin:" + hashlib.sha1(txt.encode("utf-8")).hexdigest()[:12]
+    pinned = [p for p in _load_pinned() if str(p.get("id")) != pid]
+    pinned.insert(0, {
+        "id": pid,
+        "content": txt,
+        "pinnedAt": int(time.time()),
+    })
+    _save_pinned(pinned[:40])
+    print(json.dumps({"ok": True, "id": pid}))
+
+
+def cmd_unpin(pid: str) -> None:
+    pinned = [p for p in _load_pinned() if str(p.get("id")) != pid]
+    _save_pinned(pinned)
+    print(json.dumps({"ok": True}))
+
+
+def cmd_copy(cid: str) -> None:
+    if cid.startswith("pin:"):
+        for p in _load_pinned():
+            if str(p.get("id")) == cid:
+                content = str(p.get("content") or "")
+                _wl_copy_detached(content.encode("utf-8"), mime="text/plain;charset=utf-8")
+                return
+        return
+
+    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if dec.returncode == 0 and dec.stdout is not None:
+        raw = dec.stdout
+        is_bin_img = raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8")
+        _wl_copy_detached(raw, mime=None if is_bin_img else "text/plain;charset=utf-8")
+
+
+def cmd_delete(cid: str) -> None:
+    if cid.startswith("pin:"):
+        cmd_unpin(cid)
+        return
     res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
     if res.returncode == 0:
         for line in res.stdout.splitlines():
@@ -67,7 +273,8 @@ def cmd_delete(cid):
                     pass
 
 
-def cmd_wipe():
+def cmd_wipe() -> None:
+    # Wipes transient cliphist history ONLY — persistent pinned snippets stay intact!
     subprocess.run(["cliphist", "wipe"], capture_output=True)
     shutil.rmtree(THUMB_DIR, ignore_errors=True)
 
@@ -75,6 +282,12 @@ def cmd_wipe():
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] == "list":
         cmd_list()
+    elif sys.argv[1] == "preview" and len(sys.argv) >= 3:
+        cmd_preview(sys.argv[2])
+    elif sys.argv[1] == "pin" and len(sys.argv) >= 3:
+        cmd_pin(sys.argv[2])
+    elif sys.argv[1] == "unpin" and len(sys.argv) >= 3:
+        cmd_unpin(sys.argv[2])
     elif sys.argv[1] == "copy" and len(sys.argv) >= 3:
         cmd_copy(sys.argv[2])
     elif sys.argv[1] == "delete" and len(sys.argv) >= 3:

@@ -138,6 +138,7 @@ trap 'rm -rf "$TMP_PRESERVE"' EXIT
 [[ -f "$HOME/.config/quickshell/user_rules.json" ]]    && cp -aL "$HOME/.config/quickshell/user_rules.json"    "$TMP_PRESERVE/user_rules.json"
 [[ -f "$HOME/.config/quickshell/display_profiles.json" ]] && cp -aL "$HOME/.config/quickshell/display_profiles.json" "$TMP_PRESERVE/display_profiles.json"
 [[ -f "$HOME/.config/quickshell/app_freq.json" ]]      && cp -aL "$HOME/.config/quickshell/app_freq.json"      "$TMP_PRESERVE/app_freq.json"
+[[ -f "$HOME/.config/quickshell/pinned_clips.json" ]]  && cp -aL "$HOME/.config/quickshell/pinned_clips.json"  "$TMP_PRESERVE/pinned_clips.json"
 [[ -f "$HOME/.config/hypr/monitors.lua" ]]             && cp -aL "$HOME/.config/hypr/monitors.lua"             "$TMP_PRESERVE/monitors.lua"
 [[ -f "$HOME/.config/hypr/colors.lua" ]]               && cp -aL "$HOME/.config/hypr/colors.lua"               "$TMP_PRESERVE/colors.lua"
 [[ -f "$HOME/.config/hypr/modules/user_binds.lua" ]]   && cp -aL "$HOME/.config/hypr/modules/user_binds.lua"   "$TMP_PRESERVE/user_binds.lua"
@@ -177,6 +178,7 @@ PY
     [[ -f "$TMP_PRESERVE/user_rules.json" ]]    && cp -a "$TMP_PRESERVE/user_rules.json"    "$HOME/.config/quickshell/user_rules.json"
     [[ -f "$TMP_PRESERVE/display_profiles.json" ]] && cp -a "$TMP_PRESERVE/display_profiles.json" "$HOME/.config/quickshell/display_profiles.json"
     [[ -f "$TMP_PRESERVE/app_freq.json" ]]      && cp -a "$TMP_PRESERVE/app_freq.json"      "$HOME/.config/quickshell/app_freq.json"
+    [[ -f "$TMP_PRESERVE/pinned_clips.json" ]]  && cp -a "$TMP_PRESERVE/pinned_clips.json"  "$HOME/.config/quickshell/pinned_clips.json"
     [[ -f "$TMP_PRESERVE/monitors.lua" ]]       && cp -a "$TMP_PRESERVE/monitors.lua"       "$HOME/.config/hypr/monitors.lua"
     [[ -f "$TMP_PRESERVE/colors.lua" ]]         && cp -a "$TMP_PRESERVE/colors.lua"         "$HOME/.config/hypr/colors.lua"
     [[ -f "$TMP_PRESERVE/user_binds.lua" ]]     && cp -a "$TMP_PRESERVE/user_binds.lua"     "$HOME/.config/hypr/modules/user_binds.lua"
@@ -242,7 +244,7 @@ else
                 cp -a "$src" "$dst"
             fi
         done
-        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
     fi
 fi
 

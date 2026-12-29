@@ -340,6 +340,11 @@ PanelWindow {
     readonly property var allActions: [
         { id: "weather",   icon: "󰖕", title: "Open Solar Arc Weather",            desc: "5-day forecast, solar arc & 3h wave",  k: "weather forecast solar arc pogoda" },
         { id: "widgets",   icon: "󰕮", title: "Edit Desktop Widgets (SUPER+ALT+W)",desc: "Visual full-screen widget layout mode",k: "widgets edit desktop layout" },
+        { id: "shader-off",icon: "󰈉", title: "GPU Shader: Off (0% GPU)",          desc: "Disable Hyprland screen shader",       k: "shader filter off reset gpu clear" },
+        { id: "shader-vib",icon: "󰏘", title: "GPU Shader: Digital Vibrance",      desc: "Boost gaming color vibrance (1.25x)",  k: "shader vibrance gaming saturation gpu" },
+        { id: "shader-gry",icon: "󰆗", title: "GPU Shader: Grayscale Focus",       desc: "Monochrome desktop for deep focus",    k: "shader grayscale monochrome focus bw" },
+        { id: "shader-pap",icon: "󰖔", title: "GPU Shader: Warm Paper",            desc: "Warm reading screen shader",           k: "shader warm paper reading night" },
+        { id: "shader-crt",icon: "󰟴", title: "GPU Shader: Retro CRT",             desc: "Retro scanlines & phosphor vignette",  k: "shader crt retro scanlines" },
         { id: "glass",     icon: "󰂵", title: "Toggle Frosted Blur / Solid Matte", desc: "Switch native Kawase blur vs matte",   k: "frosted solid blur surface matte" },
         { id: "theme",     icon: "󰖔", title: "Toggle Dark / Light Mode",          desc: "Switch Matugen palette mode",          k: "dark light mode theme matugen" },
         { id: "night",     icon: "󰈈", title: "Toggle Night Light",                desc: "Toggle hyprsunset warm filter",        k: "night light sunset warm" },
@@ -569,6 +574,11 @@ PanelWindow {
         switch (aid) {
             case "weather":   ShellState.openWeatherPopup(); break;
             case "widgets":   ShellState.toggleDesktopEditMode(); break;
+            case "shader-off": ShellState.applyScreenShader("off"); break;
+            case "shader-vib": ShellState.applyScreenShader("vibrance", 1.25); break;
+            case "shader-gry": ShellState.applyScreenShader("grayscale", 1.0); break;
+            case "shader-pap": ShellState.applyScreenShader("warm_paper", 0.45); break;
+            case "shader-crt": ShellState.applyScreenShader("crt", 0.55); break;
             case "glass":     ShellState.toggleSurfaceMode(); break;
             case "theme":     ShellState.toggleMode(); break;
             case "night":     ShellState.toggleNightLight(); break;

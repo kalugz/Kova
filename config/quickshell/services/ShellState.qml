@@ -852,6 +852,8 @@ QtObject {
     property alias liveWallAutoPause: stateAdapter.liveWallAutoPause
     property alias liveWallPauseOnBattery: stateAdapter.liveWallPauseOnBattery
     property alias liveWallExtraDirs: stateAdapter.liveWallExtraDirs
+    property alias screenShader: stateAdapter.screenShader
+    property alias screenShaderStrength: stateAdapter.screenShaderStrength
     property bool liveWallPaused: false
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
@@ -1192,7 +1194,15 @@ QtObject {
 
     function toggleControlCenter() { openControlCenterTab(0); }
     function toggleNotifications() { openControlCenterTab(1); }
-    function toggleClipboard()     { clipSubTab = 0; openControlCenterTab(2); }
+    function toggleClipboard() {
+        const was = clipboardOpen;
+        closeAll();
+        if (!was) {
+            activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            clipboardOpen = true;
+            refreshClipboard();
+        }
+    }
     function toggleEmojiPicker()   {
         if (controlCenterOpen && controlCenterTab === 2 && clipSubTab === 1) {
             closeControlCenterSmooth();
@@ -1666,6 +1676,66 @@ QtObject {
         target: PowerService
         function onChargingChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
         function onHasBatteryChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
+    }
+
+    function shaderMeta(sid) {
+        switch (String(sid || "off")) {
+            case "vibrance":      return { id: "vibrance",      name: "Digital Vibrance", icon: "󰏘", min: 1.00, max: 1.60, step: 0.05, def: 1.25, suffix: "x" };
+            case "grayscale":     return { id: "grayscale",     name: "Grayscale Focus",  icon: "󰆗", min: 0.20, max: 1.00, step: 0.05, def: 1.00, suffix: "" };
+            case "warm_paper":    return { id: "warm_paper",    name: "Warm Paper",       icon: "󰖔", min: 0.15, max: 0.85, step: 0.05, def: 0.45, suffix: "" };
+            case "crt":           return { id: "crt",           name: "Retro CRT",        icon: "󰟴", min: 0.20, max: 1.00, step: 0.05, def: 0.55, suffix: "" };
+            case "high_contrast": return { id: "high_contrast", name: "High Contrast",    icon: "󰆨", min: 1.05, max: 1.50, step: 0.05, def: 1.20, suffix: "x" };
+            case "protanopia":    return { id: "protanopia",    name: "Protanopia",       icon: "󰈈", min: 0.40, max: 1.00, step: 0.05, def: 0.85, suffix: "" };
+            case "deuteranopia":  return { id: "deuteranopia",  name: "Deuteranopia",     icon: "󰈈", min: 0.40, max: 1.00, step: 0.05, def: 0.85, suffix: "" };
+            case "tritanopia":    return { id: "tritanopia",    name: "Tritanopia",       icon: "󰈈", min: 0.40, max: 1.00, step: 0.05, def: 0.85, suffix: "" };
+            default:              return { id: "off",           name: "Off",              icon: "󰈉", min: 0.0,  max: 1.0,  step: 0.05, def: 1.00, suffix: "" };
+        }
+    }
+
+    function applyScreenShader(shaderId, strengthOpt) {
+        const sid = String(shaderId || "off").trim().toLowerCase();
+        if (sid === "" || sid === "off" || sid === "none") {
+            stateAdapter.screenShader = "off";
+            stateFile.writeAdapter();
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-shader", "off"]);
+            showStatusOsd("󰈉", I18n.t("setCardShaders"), I18n.t("shaderOffShort"), false);
+            return;
+        }
+        const meta = shaderMeta(sid);
+        const rawVal = (strengthOpt !== undefined && strengthOpt !== null) ? Number(strengthOpt) : meta.def;
+        const val = Math.max(meta.min, Math.min(meta.max, Math.round(rawVal * 100) / 100));
+        stateAdapter.screenShader = sid;
+        stateAdapter.screenShaderStrength = val;
+        stateFile.writeAdapter();
+        Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-shader",
+            "apply", sid, "--strength", String(val)
+        ]);
+        showStatusOsd(meta.icon, meta.name, val.toFixed(2) + meta.suffix, true);
+    }
+
+    function setScreenShaderStrength(val) {
+        const sid = String(stateAdapter.screenShader || "off");
+        if (sid === "off" || sid === "") return;
+        const meta = shaderMeta(sid);
+        const clamped = Math.max(meta.min, Math.min(meta.max, Math.round(Number(val) * 100) / 100));
+        stateAdapter.screenShaderStrength = clamped;
+        stateFile.writeAdapter();
+        shaderStrengthDebounce.restart();
+    }
+
+    property Timer shaderStrengthDebounce: Timer {
+        interval: 90
+        repeat: false
+        onTriggered: {
+            const sid = String(stateAdapter.screenShader || "off");
+            if (sid !== "off" && sid !== "") {
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/qs-shader",
+                    "apply", sid, "--strength", String(stateAdapter.screenShaderStrength)
+                ]);
+            }
+        }
     }
 
     function cycleWallpaperTransition() {
@@ -2901,13 +2971,30 @@ QtObject {
         closeAll();
     }
 
+    function pinClipboardItem(id) {
+        if (!id) return;
+        clipPinProc.running = false;
+        clipPinProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "pin", String(id)];
+        clipPinProc.running = true;
+        showStatusOsd("󰓎", I18n.t("clipPinnedOsd"), I18n.t("clipPinnedOsdSub"), true);
+    }
+
+    function unpinClipboardItem(id) {
+        if (!id) return;
+        clipboardItems = clipboardItems.filter(it => it.id !== id);
+        clipPinProc.running = false;
+        clipPinProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "unpin", String(id)];
+        clipPinProc.running = true;
+        showStatusOsd("󰓏", I18n.t("clipUnpinnedOsd"), "", false);
+    }
+
     function deleteClipboardItem(id) {
         clipboardItems = clipboardItems.filter(it => it.id !== id);
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "delete", id]);
     }
 
     function wipeClipboard() {
-        clipboardItems = [];
+        clipboardItems = (clipboardItems || []).filter(it => it && !!it.pinned);
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "wipe"]);
     }
 
@@ -3418,6 +3505,8 @@ QtObject {
             property bool liveWallAutoPause: true
             property bool liveWallPauseOnBattery: true
             property string liveWallExtraDirs: ""
+            property string screenShader: "off"
+            property real screenShaderStrength: 1.25
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
             property bool prismWheelEnabled: true
@@ -3526,15 +3615,22 @@ QtObject {
         }
     }
 
+    property Process clipPinProc: Process {
+        onRunningChanged: {
+            if (!running) root.refreshClipboard();
+        }
+    }
+
     property Process clipboardScanner: Process {
         id: clipboardScanner
         command: [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "list"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: clipListCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const parsed = JSON.parse(data.trim() || "[]");
-                    root.clipboardItems = parsed;
+                    const parsed = JSON.parse(String(clipListCollector.text || "[]").trim() || "[]");
+                    root.clipboardItems = Array.isArray(parsed) ? parsed : [];
                 } catch (e) {
                     root.clipboardItems = [];
                 }

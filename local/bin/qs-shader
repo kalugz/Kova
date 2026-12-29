@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Kova Hyprland GPU Screen Shaders & Visual Filters controller (v4.5.4).
+
+Applies native GLES 3.00 post-processing shaders via `decoration:screen_shader`.
+Zero background daemons; 0% GPU overhead when off (`""`).
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
+CACHE_DIR = os.path.join(HOME, ".cache/kova")
+ACTIVE_LINK = os.path.join(CACHE_DIR, "active-shader.glsl")
+
+SHADER_SEARCH_DIRS = (
+    os.path.join(HOME, ".config/hypr/shaders"),
+    os.path.join(HOME, "Kova/config/hypr/shaders"),
+)
+
+SHADERS = [
+    {
+        "id": "vibrance",
+        "name": "Digital Vibrance",
+        "icon": "󰏘",
+        "category": "gaming",
+        "min": 1.00,
+        "max": 1.60,
+        "step": 0.05,
+        "default": 1.25,
+        "unit": "x",
+        "desc": "Perceptual color boost for gaming without clipping",
+    },
+    {
+        "id": "grayscale",
+        "name": "Grayscale Focus",
+        "icon": "󰆗",
+        "category": "focus",
+        "min": 0.20,
+        "max": 1.00,
+        "step": 0.05,
+        "default": 1.00,
+        "unit": "",
+        "desc": "Rec.709 monochrome desaturation for deep focus",
+    },
+    {
+        "id": "warm_paper",
+        "name": "Warm Paper",
+        "icon": "󰖔",
+        "category": "comfort",
+        "min": 0.15,
+        "max": 0.85,
+        "step": 0.05,
+        "default": 0.45,
+        "unit": "",
+        "desc": "Shader-level warm reading filter (works in fullscreen games)",
+    },
+    {
+        "id": "crt",
+        "name": "Retro CRT",
+        "icon": "󰟴",
+        "category": "style",
+        "min": 0.20,
+        "max": 1.00,
+        "step": 0.05,
+        "default": 0.55,
+        "unit": "",
+        "desc": "Subtle horizontal CRT scanlines & phosphor vignette",
+    },
+    {
+        "id": "high_contrast",
+        "name": "High Contrast",
+        "icon": "󰆨",
+        "category": "accessibility",
+        "min": 1.05,
+        "max": 1.50,
+        "step": 0.05,
+        "default": 1.20,
+        "unit": "x",
+        "desc": "Crisp dark-room contrast curve for sharper text",
+    },
+    {
+        "id": "protanopia",
+        "name": "Protanopia",
+        "icon": "󰈈",
+        "category": "accessibility",
+        "min": 0.40,
+        "max": 1.00,
+        "step": 0.05,
+        "default": 0.85,
+        "unit": "",
+        "desc": "Red-blind LMS Daltonization color correction",
+    },
+    {
+        "id": "deuteranopia",
+        "name": "Deuteranopia",
+        "icon": "󰈈",
+        "category": "accessibility",
+        "min": 0.40,
+        "max": 1.00,
+        "step": 0.05,
+        "default": 0.85,
+        "unit": "",
+        "desc": "Green-blind LMS Daltonization color correction",
+    },
+    {
+        "id": "tritanopia",
+        "name": "Tritanopia",
+        "icon": "󰈈",
+        "category": "accessibility",
+        "min": 0.40,
+        "max": 1.00,
+        "step": 0.05,
+        "default": 0.85,
+        "unit": "",
+        "desc": "Blue-yellow blind LMS Daltonization color correction",
+    },
+]
+
+SHADER_BY_ID = {s["id"]: s for s in SHADERS}
+
+
+def read_state() -> dict:
+    if not os.path.isfile(STATE_FILE):
+        return {}
+    try:
+        d = json.load(open(STATE_FILE, "r", encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_state_patch(patch: dict) -> None:
+    if not os.path.isfile(STATE_FILE):
+        return
+    try:
+        data = read_state()
+        data.update(patch)
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except Exception:
+        pass
+
+
+def find_template(shader_id: str) -> str | None:
+    for d in SHADER_SEARCH_DIRS:
+        p = os.path.join(d, f"{shader_id}.glsl")
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _cleanup_old_shaders(keep_path: str = "") -> None:
+    if not os.path.isdir(CACHE_DIR):
+        return
+    for fn in os.listdir(CACHE_DIR):
+        if fn.startswith("shader-") and fn.endswith(".glsl"):
+            fp = os.path.join(CACHE_DIR, fn)
+            if fp != keep_path:
+                try:
+                    os.remove(fp)
+                except OSError:
+                    pass
+
+
+def hypr_set_shader(path: str) -> tuple[bool, str]:
+    if not shutil.which("hyprctl"):
+        return False, "hyprctl not found"
+    # Hyprland 0.57+ Lua native IPC (`hyprctl eval`) — `hyprctl keyword` is a no-op in Lua mode!
+    lua_str = path.replace("\\", "\\\\").replace('"', '\\"')
+    lua_code = f'hl.config({{ decoration = {{ screen_shader = "{lua_str}" }} }})'
+    r = subprocess.run(
+        ["hyprctl", "eval", lua_code],
+        capture_output=True, text=True, check=False,
+    )
+    if r.returncode == 0 and "ok" in (r.stdout or "").lower():
+        return True, "ok"
+    # Fallback for older Hyprland (non-Lua)
+    arg = path if path else "[[EMPTY]]"
+    r2 = subprocess.run(
+        ["hyprctl", "keyword", "decoration:screen_shader", arg],
+        capture_output=True, text=True, check=False,
+    )
+    if r2.returncode != 0:
+        return False, (r2.stderr or r2.stdout or "hyprctl error").strip()
+    return True, "ok"
+
+
+def apply_off(persist: bool = True) -> dict:
+    ok, msg = hypr_set_shader("")
+    _cleanup_old_shaders("")
+    try:
+        if os.path.lexists(ACTIVE_LINK):
+            os.remove(ACTIVE_LINK)
+    except OSError:
+        pass
+    if persist:
+        write_state_patch({"screenShader": "off"})
+    return {"ok": ok, "active": "off", "path": "", "message": msg}
+
+
+def apply_shader(shader_id: str, strength: float | None = None, persist: bool = True) -> dict:
+    sid = shader_id.strip().lower()
+    if sid in ("", "off", "none", "clear", "reset"):
+        return apply_off(persist=persist)
+
+    meta = SHADER_BY_ID.get(sid)
+    if not meta:
+        return {"ok": False, "error": f"Unknown shader: {sid}"}
+
+    tpl_path = find_template(sid)
+    if not tpl_path:
+        return {"ok": False, "error": f"Shader template missing: {sid}.glsl"}
+
+    val = meta["default"] if strength is None else float(strength)
+    val = max(meta["min"], min(meta["max"], val))
+
+    raw = open(tpl_path, "r", encoding="utf-8").read()
+    rendered = re.sub(
+        r"/\*KOVA_STRENGTH\*/\s*[0-9]+(?:\.[0-9]+)?",
+        f"/*KOVA_STRENGTH*/{val:.3f}",
+        raw,
+    )
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    # Unique filename per (shader, strength) forces Hyprland to immediately recompile on slider drags
+    tag = f"{val:.2f}".replace(".", "_")
+    shader_path = os.path.join(CACHE_DIR, f"shader-{sid}-{tag}.glsl")
+    with open(shader_path, "w", encoding="utf-8") as f:
+        f.write(rendered)
+    try:
+        if os.path.lexists(ACTIVE_LINK):
+            os.remove(ACTIVE_LINK)
+        os.symlink(shader_path, ACTIVE_LINK)
+    except OSError:
+        pass
+
+    ok, msg = hypr_set_shader(shader_path)
+    if not ok:
+        apply_off(persist=False)
+        return {"ok": False, "error": msg}
+
+    _cleanup_old_shaders(shader_path)
+
+    # Guard against GPU shader compile errors (auto-rollback to avoid black screen)
+    chk = subprocess.run(["hyprctl", "configerrors"], capture_output=True, text=True, check=False)
+    if chk.returncode == 0 and "shader" in (chk.stdout or "").lower():
+        apply_off(persist=False)
+        return {"ok": False, "error": f"Shader rejected by Hyprland: {chk.stdout.strip()}"}
+
+    if persist:
+        write_state_patch({"screenShader": sid, "screenShaderStrength": round(val, 2)})
+    return {"ok": True, "active": sid, "strength": round(val, 2), "path": shader_path}
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args or args[0] == "list":
+        print(json.dumps({"shaders": SHADERS}))
+        return 0
+
+    cmd = args[0].lower()
+    if cmd == "status":
+        st = read_state()
+        cur = str(st.get("screenShader") or "off")
+        val = float(st.get("screenShaderStrength") or 1.25)
+        real_p = os.path.realpath(ACTIVE_LINK) if os.path.exists(ACTIVE_LINK) else ""
+        print(json.dumps({
+            "active": cur if real_p else "off",
+            "strength": val,
+            "path": real_p,
+        }))
+        return 0
+
+    if cmd in ("off", "none", "reset", "clear"):
+        res = apply_off(persist=True)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
+
+    if cmd == "restore":
+        st = read_state()
+        cur = str(st.get("screenShader") or "off")
+        if cur in ("", "off", "none"):
+            return 0
+        val = st.get("screenShaderStrength")
+        res = apply_shader(cur, float(val) if val is not None else None, persist=False)
+        return 0 if res.get("ok") else 1
+
+    if cmd == "apply" and len(args) >= 2:
+        sid = args[1]
+        strength = None
+        for i in range(2, len(args)):
+            if args[i] == "--strength" and i + 1 < len(args):
+                try:
+                    strength = float(args[i + 1])
+                except ValueError:
+                    strength = None
+            elif not args[i].startswith("--") and strength is None:
+                try:
+                    strength = float(args[i])
+                except ValueError:
+                    pass
+        res = apply_shader(sid, strength, persist=True)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
+
+    # Shorthand: `qs-shader vibrance 1.35`
+    if cmd in SHADER_BY_ID:
+        strength = None
+        if len(args) >= 2:
+            try:
+                strength = float(args[1])
+            except ValueError:
+                pass
+        res = apply_shader(cmd, strength, persist=True)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
+
+    print("Usage: qs-shader list | status | off | restore | apply <id> [--strength <val>]", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

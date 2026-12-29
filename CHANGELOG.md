@@ -1,3 +1,18 @@
+# Kova v4.5.4
+
+**Hyprland GPU Screen Shaders Studio (8 GLES 3.00 Filters) & 2-Pane Clipboard Studio v2 with Persistent Pinned Snippets**
+
+### What's New in v4.5.4
+- **Hyprland GPU Screen Shaders & Visual Filters Studio (`qs-shader` + `config/hypr/shaders/*.glsl` + `appearance.lua` + `Kova Studio → Display & Night`):**
+  - Added **8 native Hyprland GLES 3.00 post-processing shaders** (`0%` extra GPU when off, zero background daemons): **Digital Vibrance** (`1.00–1.60×` perceptual gaming saturation boost without clipping), **Grayscale Focus**, **Warm Paper** (shader-level reading filter that works even in fullscreen games), **Retro CRT** (scanlines & phosphor vignette), **High Contrast**, and **Colorblind LMS Daltonization** (*Protanopia*, *Deuteranopia*, *Tritanopia*).
+  - Uses native **Hyprland 0.57+ Lua IPC** (`hyprctl eval 'hl.config({ decoration = { screen_shader = ... } })'`) with unique per-strength cache paths for instant live slider recompilation, automatic `hyprctl configerrors` rollback protection, `appearance.lua` startup persistence, `kova-ctl shader <id|off>`, and `@shader` Command Palette actions.
+- **Clipboard Studio v2 (`SUPER + Shift + V` — `ClipboardPopup.qml` + `qs-cliphist`):**
+  - Rebuilt `SUPER + Shift + V` into a dedicated lazy-loaded (`0 MB` idle) **2-Pane Material 3 Clipboard Studio (`804×522`)** with category filter pills (*All / Pinned / Images / Links / Colors / Multi-line*).
+  - **Persistent Pinned Snippets (`~/.config/quickshell/pinned_clips.json`):** Star any text snippet (`Ctrl+P` or inline ★ button) — preserved permanently across `cliphist wipe`, reboots, and `kova-update`.
+  - **Live Right-Side Preview Studio:** On-demand full multi-line text viewer (`qs-cliphist preview`, preserving every real newline with live line/char counts), large crisp image previews, interactive HEX color cards (`HEX / RGB / HSL`), 1-click URL opener, detached Wayland `wl-copy` persistence (eliminating truncated/flattened multi-line pastes), and `StdioCollector` upgrade in `ShellState.qml`.
+
+---
+
 # Kova v4.5.3
 
 **Kova Solar Arc Weather, Dock v2 (Unpinned Running Apps + Live `ScreencopyView` Previews + Right-Click Menu), Command Palette v3, 7 New App Theming Targets & Live Wallpapers v2 QoL**

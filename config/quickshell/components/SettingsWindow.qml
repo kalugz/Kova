@@ -258,6 +258,7 @@ PanelWindow {
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("dispMonitorsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor display hz refresh rate scale vrr position monitors.lua ddcutil brightness" },
         { tab: 6, sub: -1, icon: "󰍺", label: I18n.t("dispProfilesTitle") + " & " + I18n.t("dispWsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor profile dual single gaming workspace pin split persistent user_workspaces.lua" },
         { tab: 6, sub: -1, icon: "󰈈", label: I18n.t("nightLight"), subLbl: I18n.t("setTabDisplay"), kw: "night light warmth temperature blue filter hyprsunset" },
+        { tab: 6, sub: -1, icon: "󰏘", label: I18n.t("setCardShaders"), subLbl: I18n.t("setTabDisplay"), kw: "shader gpu screen filter digital vibrance gaming grayscale warm paper crt scanlines high contrast colorblind protanopia deuteranopia tritanopia" },
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
         { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
         { tab: 9, sub: -1, icon: "󰚰", label: I18n.t("setUpdateVitrum") + " / Doctor", subLbl: I18n.t("setTabSystem"), kw: "system update restart reload sync doctor about keybinds device laptop desktop welcome" }
@@ -4736,6 +4737,151 @@ PanelWindow {
                                             ShellState.setSetting("autoNightLight", !ShellState.autoNightLight);
                                             ShellState.checkDayNightSchedule();
                                         }
+                                    }
+                                }
+
+                                // GPU Screen Shaders & Visual Filters Studio (Hyprland decoration:screen_shader — 0% GPU when Off)
+                                SettingsCard {
+                                    title: I18n.t("setCardShaders")
+                                    subtitle: I18n.t("setCardShadersSub")
+                                    icon: "󰏘"
+                                    accentColor: Theme.primary
+
+                                    headerExtra: RowLayout {
+                                        spacing: 6
+                                        Rectangle {
+                                            implicitWidth: shStLbl.implicitWidth + 14
+                                            implicitHeight: 24
+                                            radius: 12
+                                            color: ShellState.screenShader !== "off" ? Theme.primaryContainer : Theme.tonalMid
+                                            Text {
+                                                id: shStLbl
+                                                anchors.centerIn: parent
+                                                text: ShellState.screenShader !== "off"
+                                                    ? ("● " + ShellState.shaderMeta(ShellState.screenShader).name)
+                                                    : I18n.t("shaderOffShort")
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: ShellState.screenShader !== "off" ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                            }
+                                        }
+                                        Rectangle {
+                                            visible: ShellState.screenShader !== "off"
+                                            implicitWidth: shOffLbl.implicitWidth + 14
+                                            implicitHeight: 24
+                                            radius: 12
+                                            color: shOffM.containsMouse ? Theme.errorColor : Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20)
+                                            Text {
+                                                id: shOffLbl
+                                                anchors.centerIn: parent
+                                                text: "󰅖 " + I18n.t("shaderResetBtn")
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: shOffM.containsMouse ? Theme.contrastInk(Theme.errorColor) : Theme.errorColor
+                                            }
+                                            MouseArea {
+                                                id: shOffM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: ShellState.applyScreenShader("off")
+                                            }
+                                        }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 3
+                                        rowSpacing: Theme.gapSm
+                                        columnSpacing: Theme.gapSm
+
+                                        Repeater {
+                                            model: [
+                                                { id: "off",           icon: "󰈉", title: I18n.t("shaderOptOff"),      sub: "0% GPU" },
+                                                { id: "vibrance",      icon: "󰏘", title: "Digital Vibrance",          sub: I18n.t("shaderSubVibrance") },
+                                                { id: "grayscale",     icon: "󰆗", title: "Grayscale Focus",           sub: I18n.t("shaderSubGray") },
+                                                { id: "warm_paper",    icon: "󰖔", title: "Warm Paper",                sub: I18n.t("shaderSubPaper") },
+                                                { id: "crt",           icon: "󰟴", title: "Retro CRT",                 sub: I18n.t("shaderSubCrt") },
+                                                { id: "high_contrast", icon: "󰆨", title: "High Contrast",             sub: I18n.t("shaderSubContrast") },
+                                                { id: "protanopia",    icon: "󰈈", title: "Protanopia",                sub: I18n.t("shaderSubColorblind") },
+                                                { id: "deuteranopia",  icon: "󰈈", title: "Deuteranopia",              sub: I18n.t("shaderSubColorblind") },
+                                                { id: "tritanopia",    icon: "󰈈", title: "Tritanopia",                sub: I18n.t("shaderSubColorblind") }
+                                            ]
+
+                                            Rectangle {
+                                                id: shCard
+                                                required property var modelData
+                                                readonly property bool isSel: ShellState.screenShader === modelData.id
+                                                Layout.fillWidth: true
+                                                implicitHeight: 54
+                                                radius: Theme.rMd
+                                                color: isSel ? Theme.primaryContainer : (shCardM.containsMouse ? Theme.tonalHover : Theme.tonalMid)
+                                                border.width: isSel ? 1 : 0
+                                                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
+                                                Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 8
+                                                    spacing: 8
+
+                                                    Text {
+                                                        text: shCard.modelData.icon
+                                                        font.family: Theme.fontIcon
+                                                        font.pixelSize: 17
+                                                        color: shCard.isSel ? Theme.primary : Theme.fgSurfaceVariant
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 1
+                                                        Text {
+                                                            text: shCard.modelData.title
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 11
+                                                            font.weight: shCard.isSel ? Font.Bold : Font.DemiBold
+                                                            color: shCard.isSel ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                        Text {
+                                                            text: shCard.modelData.sub
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 9
+                                                            color: shCard.isSel ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                                            opacity: 0.78
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: shCardM
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: ShellState.applyScreenShader(shCard.modelData.id)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    SettingSlider {
+                                        visible: ShellState.screenShader !== "off"
+                                        readonly property var shMeta: ShellState.shaderMeta(ShellState.screenShader)
+                                        Layout.fillWidth: true
+                                        icon: "󰓅"
+                                        label: I18n.t("shaderStrengthLbl") + " (" + shMeta.name + ")"
+                                        from: shMeta.min
+                                        to: shMeta.max
+                                        step: shMeta.step
+                                        suffix: shMeta.suffix
+                                        value: ShellState.screenShaderStrength
+                                        onChangedValue: v => ShellState.setScreenShaderStrength(v)
                                     }
                                 }
 

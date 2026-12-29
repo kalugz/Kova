@@ -14,3 +14,4 @@ config/hypr/modules/user_rules.lua
 config/hypr/modules/user_workspaces.lua
 config/quickshell/display_profiles.json
 config/quickshell/app_freq.json
+config/quickshell/pinned_clips.json
