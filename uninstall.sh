@@ -37,6 +37,8 @@ TARGETS=(
     "$BIN_DIR/qs-shader"
     "$BIN_DIR/qs-scratchpad"
     "$BIN_DIR/qs-cursor-tint"
+    "$BIN_DIR/qs-disks"
+    "$HOME/.local/share/applications/kova-disks.desktop"
     "$BIN_DIR/qs-display"
     "$BIN_DIR/qs-cliphist"
     "$BIN_DIR/qs-eq"

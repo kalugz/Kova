@@ -19,6 +19,9 @@ QtObject {
     property bool cheatSheetOpen: false
     property bool aboutOpen: false
     property bool settingsOpen: false
+    property bool settingsVisible: false
+    property bool disksOpen: false
+    property bool disksVisible: false
     property int settingsTab: -1
     property bool overviewOpen: false
     property bool lockScreenOpen: false
@@ -1122,7 +1125,8 @@ QtObject {
         powerMenuOpen = false;
         cheatSheetOpen = false;
         aboutOpen = false;
-        settingsOpen = false;
+        closeSettingsSmooth();
+        closeDisksSmooth();
         overviewOpen = false;
         captureHubOpen = false;
         notesOpen = false;
@@ -1361,15 +1365,68 @@ QtObject {
         aboutOpen = next;
     }
 
+    function closeSettingsSmooth() {
+        if (!settingsVisible) {
+            settingsOpen = false;
+            return;
+        }
+        settingsOpen = false;
+        settingsCloseTimer.restart();
+    }
+
+    function closeDisksSmooth() {
+        if (!disksVisible) {
+            disksOpen = false;
+            return;
+        }
+        disksOpen = false;
+        disksCloseTimer.restart();
+    }
+
+    function toggleDisks() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        if (disksOpen) {
+            closeDisksSmooth();
+        } else {
+            closeModals();
+            disksCloseTimer.stop();
+            disksVisible = true;
+            disksOpen = true;
+        }
+    }
+
+    function openSettingsTab(tabIdx) {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        if (tabIdx !== undefined && tabIdx >= -1) settingsTab = tabIdx;
+        closeModals();
+        settingsCloseTimer.stop();
+        settingsVisible = true;
+        settingsOpen = true;
+    }
+
     function toggleSettings(tabIdx) {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
+        closeSysMonSmooth();
         if (tabIdx !== undefined && tabIdx >= -1) settingsTab = tabIdx;
-        const next = !settingsOpen;
-        closeModals();
-        settingsOpen = next;
+        if (settingsOpen) {
+            closeSettingsSmooth();
+        } else {
+            closeModals();
+            settingsCloseTimer.stop();
+            settingsVisible = true;
+            settingsOpen = true;
+        }
     }
 
     function toggleOverview() {
@@ -3264,6 +3321,22 @@ QtObject {
         repeat: false
         onTriggered: {
             if (!root.sysMonOpen) root.sysMonVisible = false;
+        }
+    }
+
+    property Timer settingsCloseTimer: Timer {
+        interval: Math.max(20, root.animMs(185))
+        repeat: false
+        onTriggered: {
+            if (!root.settingsOpen) root.settingsVisible = false;
+        }
+    }
+
+    property Timer disksCloseTimer: Timer {
+        interval: Math.max(20, root.animMs(185))
+        repeat: false
+        onTriggered: {
+            if (!root.disksOpen) root.disksVisible = false;
         }
     }
 

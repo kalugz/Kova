@@ -40,6 +40,8 @@ LINKS=(
     "local/bin/qs-shader|$BIN_DIR/qs-shader"
     "local/bin/qs-scratchpad|$BIN_DIR/qs-scratchpad"
     "local/bin/qs-cursor-tint|$BIN_DIR/qs-cursor-tint"
+    "local/bin/qs-disks|$BIN_DIR/qs-disks"
+    "local/share/applications/kova-disks.desktop|$HOME/.local/share/applications/kova-disks.desktop"
     "local/bin/qs-display|$BIN_DIR/qs-display"
     "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
     "local/bin/qs-eq|$BIN_DIR/qs-eq"
@@ -69,6 +71,8 @@ GENTOO_BINPKG=false
 ORIG_ARGS=("$@")
 DEVICE_TYPE=""
 GPU_MODE=""
+LOGIN_MANAGER="none"
+ONLY_DM=false
 BACKUP_CREATED=false
 
 C_CYAN='\033[1;36m'
@@ -100,6 +104,7 @@ Options:
   --gpu <mode>   Pass GPU driver mode to deps.sh (auto|nvidia|amd|intel|none)
   --skip-gpu     Skip automatic GPU driver detection/installation in deps.sh
   --binpkg       Gentoo only: pass --getbinpkg to emerge in deps.sh
+  --dm <choice>  Install & enable login manager: sddm (with Kova Qt6 theme), ly, or none
   --no-chsh      Skip prompting to change default login shell to Zsh
   --tui          Launch the full-screen interactive Kova TUI installer (default on TTY)
   --no-tui       Use the classic non-TUI text installer
@@ -123,6 +128,23 @@ while [[ $# -gt 0 ]]; do
             fi
             GPU_MODE="${2,,}"
             shift 2
+            ;;
+        --dm|--login-manager)
+            if [[ $# -lt 2 ]]; then
+                err "--dm requires an argument: sddm, ly, or none"
+                exit 1
+            fi
+            LOGIN_MANAGER="${2,,}"
+            case "$LOGIN_MANAGER" in
+                sddm|ly|none|keep) [[ "$LOGIN_MANAGER" == "keep" ]] && LOGIN_MANAGER="none" ;;
+                *) err "Invalid --dm value '$2' (use: sddm, ly, or none)"; exit 1 ;;
+            esac
+            shift 2
+            ;;
+        --only-dm)
+            ONLY_DM=true
+            NO_TUI=true
+            shift
             ;;
         --no-chsh)                  SKIP_CHSH=true; shift ;;
         --tui)                      FORCE_TUI=true; shift ;;
@@ -558,6 +580,135 @@ offer_zsh_shell() {
     fi
 }
 
+setup_login_manager() {
+    [[ "$LOGIN_MANAGER" == "none" || -z "$LOGIN_MANAGER" ]] && return 0
+
+    local priv=""
+    if command -v doas >/dev/null 2>&1; then
+        priv="doas"
+    elif command -v sudo >/dev/null 2>&1; then
+        priv="sudo"
+    else
+        warn "Neither doas nor sudo found — cannot install/enable login manager ($LOGIN_MANAGER)."
+        return 0
+    fi
+
+    local init_sys
+    init_sys="$(detect_init_system)"
+    local os_id="" id_like=""
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        source /etc/os-release
+        os_id="${ID:-}"
+        os_id="${os_id,,}"
+        id_like="${ID_LIKE:-}"
+        id_like="${id_like,,}"
+    fi
+    local ids=" ${os_id} ${id_like} "
+
+    if [[ "$LOGIN_MANAGER" == "sddm" ]]; then
+        info "Configuring login manager: SDDM + Kova Material 3 Qt6 Theme..."
+        if $DRY_RUN; then
+            printf "  ${C_YELLOW}[dry-run]${C_RESET} Install SDDM + Qt6 QML/SVG via distro package manager (%s)\n" "${os_id:-linux}"
+            printf "  ${C_YELLOW}[dry-run]${C_RESET} Enable SDDM service (%s) and run: %s ~/.local/bin/kova-sddm install\n" "$init_sys" "$priv"
+            return 0
+        fi
+
+        if ! command -v sddm >/dev/null 2>&1; then
+            if [[ "$ids" == *" arch "* || "$ids" == *" cachyos "* || "$ids" == *" endeavouros "* || "$ids" == *" manjaro "* || "$ids" == *" garuda "* || "$ids" == *" artix "* ]]; then
+                "$priv" pacman -S --needed --noconfirm sddm qt6-declarative qt6-svg qt6-5compat || warn "Could not install SDDM via pacman."
+            elif is_gentoo; then
+                local eflags=(--ask=n --noreplace)
+                $GENTOO_BINPKG && eflags+=(--getbinpkg)
+                "$priv" emerge "${eflags[@]}" x11-misc/sddm dev-qt/qtdeclarative dev-qt/qtsvg || warn "Could not install SDDM via emerge."
+            elif [[ "$ids" == *" fedora "* ]]; then
+                "$priv" dnf install -y sddm qt6-qtdeclarative qt6-qtsvg || warn "Could not install SDDM via dnf."
+            elif [[ "$ids" == *" suse "* || "$ids" == *" opensuse "* ]]; then
+                "$priv" zypper --non-interactive install sddm qt6-declarative-imports qt6-svg || warn "Could not install SDDM via zypper."
+            elif [[ "$ids" == *" debian "* || "$ids" == *" ubuntu "* ]]; then
+                "$priv" apt-get update -y && "$priv" apt-get install -y sddm qml6-module-qtquick qml6-module-qtquick-controls || warn "Could not install SDDM via apt."
+            else
+                warn "Unsupported distro for automatic SDDM install; install 'sddm' manually."
+            fi
+        fi
+
+        if [[ "$init_sys" == "systemd" ]]; then
+            "$priv" systemctl disable gdm lightdm ly ly@tty2 2>/dev/null || true
+            "$priv" systemctl enable sddm.service || warn "Could not enable sddm.service."
+        elif [[ "$init_sys" == "openrc" ]]; then
+            if [[ -f /etc/conf.d/display-manager ]]; then
+                "$priv" cp -a /etc/conf.d/display-manager /etc/conf.d/display-manager.bak 2>/dev/null || true
+                if grep -q '^DISPLAYMANAGER=' /etc/conf.d/display-manager; then
+                    "$priv" sed -i 's/^DISPLAYMANAGER=.*/DISPLAYMANAGER="sddm"/' /etc/conf.d/display-manager
+                else
+                    printf 'DISPLAYMANAGER="sddm"\n' | "$priv" tee -a /etc/conf.d/display-manager >/dev/null
+                fi
+            fi
+            "$priv" usermod -aG video,render sddm 2>/dev/null || true
+            "$priv" rc-update del ly default 2>/dev/null || true
+            "$priv" rc-update add display-manager default || warn "Could not add display-manager to OpenRC default runlevel."
+        fi
+
+        local sddm_bin="$BIN_DIR/kova-sddm"
+        [[ -x "$sddm_bin" ]] || sddm_bin="$REPO_DIR/local/bin/kova-sddm"
+        if [[ -x "$sddm_bin" ]]; then
+            "$priv" "$sddm_bin" install || warn "kova-sddm install reported warnings."
+            ok "SDDM + Kova Qt6 login theme configured!"
+        fi
+        return 0
+    fi
+
+    if [[ "$LOGIN_MANAGER" == "ly" ]]; then
+        info "Configuring login manager: Ly (Minimalist TUI)..."
+        if $DRY_RUN; then
+            printf "  ${C_YELLOW}[dry-run]${C_RESET} Install Ly display manager via distro package manager (%s)\n" "${os_id:-linux}"
+            printf "  ${C_YELLOW}[dry-run]${C_RESET} Disable conflicting DMs and enable Ly service (%s)\n" "$init_sys"
+            return 0
+        fi
+
+        if ! command -v ly >/dev/null 2>&1 && ! command -v ly-dm >/dev/null 2>&1; then
+            if [[ "$ids" == *" arch "* || "$ids" == *" cachyos "* || "$ids" == *" endeavouros "* || "$ids" == *" manjaro "* || "$ids" == *" garuda "* || "$ids" == *" artix "* ]]; then
+                "$priv" pacman -S --needed --noconfirm ly || warn "Could not install Ly via pacman."
+            elif is_gentoo; then
+                local eflags=(--ask=n --noreplace)
+                $GENTOO_BINPKG && eflags+=(--getbinpkg)
+                "$priv" emerge "${eflags[@]}" gui-apps/ly 2>/dev/null || "$priv" emerge "${eflags[@]}" x11-misc/ly || warn "Could not install Ly via emerge (enable guru overlay or install manually)."
+            elif [[ "$ids" == *" fedora "* ]]; then
+                "$priv" dnf install -y ly || warn "Could not install Ly via dnf."
+            elif [[ "$ids" == *" suse "* || "$ids" == *" opensuse "* ]]; then
+                "$priv" zypper --non-interactive install ly || warn "Could not install Ly via zypper."
+            elif [[ "$ids" == *" void "* ]]; then
+                "$priv" xbps-install -Sy ly || warn "Could not install Ly via xbps-install."
+            else
+                warn "Unsupported distro for automatic Ly install; install 'ly' manually."
+            fi
+        fi
+
+        if [[ "$init_sys" == "systemd" ]]; then
+            "$priv" systemctl disable sddm gdm lightdm 2>/dev/null || true
+            if [[ -f /usr/lib/systemd/system/ly@.service || -f /etc/systemd/system/ly@.service ]]; then
+                "$priv" systemctl disable getty@tty2.service 2>/dev/null || true
+                "$priv" systemctl enable ly@tty2.service || warn "Could not enable ly@tty2.service."
+            else
+                "$priv" systemctl enable ly.service || warn "Could not enable ly.service."
+            fi
+            ok "Ly TUI login manager enabled (systemd)!"
+        elif [[ "$init_sys" == "openrc" ]]; then
+            "$priv" rc-update del display-manager default 2>/dev/null || true
+            if [[ -f /etc/init.d/ly ]]; then
+                "$priv" rc-update add ly default || warn "Could not enable OpenRC service 'ly'."
+            elif [[ -f /etc/init.d/ly-dm ]]; then
+                "$priv" rc-update add ly-dm default || warn "Could not enable OpenRC service 'ly-dm'."
+            elif [[ -f /etc/init.d/ly-tty2 ]]; then
+                "$priv" rc-update add ly-tty2 default || warn "Could not enable OpenRC service 'ly-tty2'."
+            else
+                warn "Ly installed, but no /etc/init.d/ly* service found — enable your init service manually."
+            fi
+            ok "Ly TUI login manager configured (OpenRC)!"
+        fi
+    fi
+}
+
 print_quickstart() {
     printf "\n"
     printf "${C_GREEN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
@@ -581,6 +732,11 @@ print_quickstart() {
 }
 
 main() {
+    if $ONLY_DM; then
+        setup_login_manager
+        return $?
+    fi
+
     print_banner_and_confirm
     $DRY_RUN && warn "DRY-RUN mode active - no files will be modified."
 
@@ -604,6 +760,7 @@ main() {
     finalize_environment
     save_state
     offer_zsh_shell
+    setup_login_manager
     print_quickstart
 }
 

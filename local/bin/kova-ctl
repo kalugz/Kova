@@ -18,6 +18,7 @@ Usage:
   kova-ctl monitor <list|save|...>          Manage Hyprland monitors & Hz (qs-display)
   kova-ctl eq <status|on|off|export|target> Manage 10-band PipeWire Equalizer
   kova-ctl shader <list|status|off|vibrance|...> Manage Hyprland GPU Screen Shaders
+  kova-ctl disks [scan|mount|unmount|eject]  Open Kova Disks Studio app or run qs-disks CLI
   kova-ctl scratchpad <terminal|monitor|music|list> Toggle Drop-Down Quake Scratchpad
   kova-ctl sddm <status|preview|install|sync|uninstall> Manage Kova SDDM login theme
   kova-ctl restart                          Cleanly restart Quickshell with low-RAM tuning
@@ -305,7 +306,7 @@ def cmd_export_profile(out_path=None, as_json=False):
     rules = _load_json_safe(os.path.join(qs_dir, "user_rules.json"), {})
 
     ver_file = os.path.join(qs_dir, "VERSION")
-    kova_ver = "4.7.0"
+    kova_ver = "4.8.0"
     if os.path.isfile(ver_file):
         try:
             with open(ver_file, encoding="utf-8", errors="ignore") as f:
@@ -503,6 +504,11 @@ def main():
         os.execv(os.path.join(BIN_DIR, "qs-eq"), ["qs-eq", *args[1:]])
     elif cmd == "shader":
         os.execv(os.path.join(BIN_DIR, "qs-shader"), ["qs-shader", *args[1:]])
+    elif cmd in ("disks", "disk", "storage"):
+        if len(args) == 1:
+            qs_ipc("toggleDisks")
+        else:
+            os.execv(os.path.join(BIN_DIR, "qs-disks"), ["qs-disks", *args[1:]])
     elif cmd in ("scratchpad", "scratch"):
         os.execv(os.path.join(BIN_DIR, "qs-scratchpad"), ["qs-scratchpad", *args[1:]])
     elif cmd == "sddm":

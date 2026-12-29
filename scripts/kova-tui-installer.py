@@ -109,8 +109,11 @@ I18N = {
         "comp_zsh_desc": "Ustawia Zsh z autosuggestions, kolorowaniem składni i Starship.",
         "comp_ff_title": "Fastfetch Kova Branded",
         "comp_ff_desc": "Aplikuje preset Kova Branded z synchronizacją kolorów Matugen (z kopią .bak).",
-        "comp_sddm_title": "Motyw logowania Kova SDDM (Qt6)",
-        "comp_sddm_desc": "Ekran logowania Qt6 dopasowany 1:1 do Lockscreena (wymaga hasła doas/sudo).",
+        "comp_sddm_title": "Menedżer logowania",
+        "comp_sddm_desc": "Space / ← → : Zostaw obecny · SDDM + Motyw Kova Qt6 · Ly (Minimal TUI).",
+        "dm_none": "Zostaw obecny",
+        "dm_sddm": "SDDM + Kova Qt6",
+        "dm_ly": "Ly (Minimal TUI)",
         "sum_os": "System / Init",
         "sum_hw": "Sprzęt / GPU",
         "sum_style": "Pasek / Materiał",
@@ -124,7 +127,7 @@ I18N = {
         "stage_deps": "Zależności systemowe",
         "stage_links": "Backup, symlinki i skrypty",
         "stage_style": "Styl Kovy, język i Fastfetch",
-        "stage_sddm": "Motyw logowania SDDM",
+        "stage_sddm": "Menedżer logowania (SDDM / Ly)",
         "stage_verify": "Weryfikacja końcowa",
         "next_steps": "Skróty na start: SUPER+Space (Panel) · SUPER+, (Studio) · SUPER+Shift+A (StandBy)",
         "sddm_tip": "SDDM zainstalujesz w dowolnej chwili przez: doas ~/.local/bin/kova-sddm install",
@@ -181,8 +184,11 @@ I18N = {
         "comp_zsh_desc": "Switches login shell to Zsh with autosuggestions, highlighting & Starship.",
         "comp_ff_title": "Fastfetch Kova Branded",
         "comp_ff_desc": "Applies the Kova Branded Fastfetch preset with Matugen color sync (.bak safe).",
-        "comp_sddm_title": "Kova SDDM Login Theme (Qt6)",
-        "comp_sddm_desc": "Qt6 login screen matching Lockscreen 1:1 (asks for doas/sudo password).",
+        "comp_sddm_title": "Login Manager",
+        "comp_sddm_desc": "Space / ← → : Keep current · SDDM + Kova Qt6 Theme · Ly (Minimal TUI).",
+        "dm_none": "Keep current",
+        "dm_sddm": "SDDM + Kova Qt6",
+        "dm_ly": "Ly (Minimal TUI)",
         "sum_os": "OS / Init",
         "sum_hw": "Device / GPU",
         "sum_style": "Bar / Surface",
@@ -196,7 +202,7 @@ I18N = {
         "stage_deps": "System dependencies",
         "stage_links": "Backup, symlinks & scripts",
         "stage_style": "Kova style, language & Fastfetch",
-        "stage_sddm": "SDDM login theme",
+        "stage_sddm": "Login Manager (SDDM / Ly)",
         "stage_verify": "Final verification",
         "next_steps": "Shortcuts: SUPER+Space (Panel) · SUPER+, (Studio) · SUPER+Shift+A (StandBy)",
         "sddm_tip": "Install SDDM anytime later via: doas ~/.local/bin/kova-sddm install",
@@ -213,7 +219,7 @@ def read_version():
                 return "v" + v.lstrip("vV")
     except OSError:
         pass
-    return "v4.7.0"
+    return "v4.8.0"
 
 
 def probe_system():
@@ -265,6 +271,7 @@ def probe_system():
     is_zsh = cur_shell == "zsh"
     sddm_installed = os.path.isfile("/usr/share/sddm/themes/kova/Main.qml")
     has_sddm = bool(shutil.which("sddm") or shutil.which("sddm-greeter-qt6"))
+    has_ly = bool(shutil.which("ly") or shutil.which("ly-dm"))
     priv_cmd = "doas" if shutil.which("doas") else ("sudo" if shutil.which("sudo") else "")
     env_lang = (os.environ.get("LANG", "") or os.environ.get("LC_ALL", "")).lower()
 
@@ -279,6 +286,7 @@ def probe_system():
         "is_zsh": is_zsh,
         "sddm_installed": sddm_installed,
         "has_sddm": has_sddm,
+        "has_ly": has_ly,
         "priv_cmd": priv_cmd,
         "prefer_pl": env_lang.startswith("pl"),
     }
@@ -665,7 +673,9 @@ class KovaInstallerApp:
         self.do_links = True
         self.do_zsh = (not args.no_chsh) and (not self.sys["is_zsh"])
         self.do_fastfetch = True
-        self.do_sddm = False
+        self.dm_modes = ["none", "sddm", "ly"]
+        req_dm = (args.dm or "none").lower()
+        self.login_manager = req_dm if req_dm in self.dm_modes else "none"
         self.dry_run = bool(args.dry_run)
 
     def t(self, key):
@@ -837,10 +847,7 @@ class KovaInstallerApp:
         if self.step == 2:
             return ["crown", "island", "vertical", "pills", "surface"]
         if self.step == 3:
-            items = ["deps", "links", "zsh", "fastfetch"]
-            if self.sys["has_sddm"]:
-                items.append("sddm")
-            return items
+            return ["deps", "links", "zsh", "fastfetch", "dm"]
         return []
 
     def _add_desc(self, body, text, w):
@@ -964,10 +971,10 @@ class KovaInstallerApp:
                 (self.t("comp_zsh_title"), zsh_badge, zsh_col, self.t("comp_zsh_desc"), self.do_zsh),
                 (self.t("comp_ff_title"), self.t("recommended"), C_AMBER, self.t("comp_ff_desc"), self.do_fastfetch),
             ]
-            if self.sys["has_sddm"]:
-                s_badge = self.t("installed") if self.sys["sddm_installed"] else self.t("optional")
-                s_col = C_CYAN if self.sys["sddm_installed"] else C_MUTED
-                cards.append((self.t("comp_sddm_title"), s_badge, s_col, self.t("comp_sddm_desc"), self.do_sddm))
+            dm_lbl = self.t(f"dm_{self.login_manager}")
+            dm_badge = f"{self.t('detected')}: SDDM" if self.sys["has_sddm"] else (f"{self.t('detected')}: Ly" if self.sys["has_ly"] else self.t("optional"))
+            dm_col = C_CYAN if self.login_manager != "none" else C_MUTED
+            cards.append((f"{self.t('comp_sddm_title')}: {dm_lbl}", dm_badge, dm_col, self.t("comp_sddm_desc"), self.login_manager != "none"))
 
             blocks = [self.render_card(w, title, badge, bcol, desc, self.cursor == idx, checked, None) for idx, (title, badge, bcol, desc, checked) in enumerate(cards)]
             body.extend(self._fit_cards(blocks, avail_cards))
@@ -989,8 +996,10 @@ class KovaInstallerApp:
             chosen_actions.append("Zsh")
         if self.do_fastfetch:
             chosen_actions.append("Fastfetch Kova")
-        if self.do_sddm:
-            chosen_actions.append("Kova SDDM Qt6")
+        if self.login_manager == "sddm":
+            chosen_actions.append("SDDM + Kova Qt6")
+        elif self.login_manager == "ly":
+            chosen_actions.append("Ly TUI DM")
 
         bar_lbl = {"crown": "Sculpted Crown", "island": "Island (Notch)", "vertical": "Vertical Sidebar", "pills": "Floating Pills"}[self.bar_style]
         surf_lbl = "Frosted (Silk)" if self.surface_mode == "frosted" else "Pure Solid"
@@ -1077,17 +1086,19 @@ class KovaInstallerApp:
 
         if self.step == 3:
             cur_id = items[self.cursor]
-            if key == "SPACE":
-                if cur_id == "deps":
+            if key in ("SPACE", "LEFT", "RIGHT"):
+                if cur_id == "deps" and key == "SPACE":
                     self.do_deps = not self.do_deps
-                elif cur_id == "links":
+                elif cur_id == "links" and key == "SPACE":
                     self.do_links = not self.do_links
-                elif cur_id == "zsh":
+                elif cur_id == "zsh" and key == "SPACE":
                     self.do_zsh = not self.do_zsh
-                elif cur_id == "fastfetch":
+                elif cur_id == "fastfetch" and key == "SPACE":
                     self.do_fastfetch = not self.do_fastfetch
-                elif cur_id == "sddm":
-                    self.do_sddm = not self.do_sddm
+                elif cur_id == "dm":
+                    idx = self.dm_modes.index(self.login_manager)
+                    delta = -1 if key == "LEFT" else 1
+                    self.login_manager = self.dm_modes[(idx + delta) % len(self.dm_modes)]
             elif key == "ENTER":
                 self.step = 4
                 self.cursor = 0
@@ -1193,7 +1204,7 @@ class KovaInstallerApp:
             body.append("")
             for ln in wrap_plain(self.t("next_steps"), w):
                 body.append(f"{C_AMBER}{ln}{RESET}")
-            if self.sys["has_sddm"] and not self.do_sddm and not self.sys["sddm_installed"]:
+            if self.sys["has_sddm"] and self.login_manager == "none" and not self.sys["sddm_installed"]:
                 for ln in wrap_plain(self.t("sddm_tip"), w):
                     body.append(f"{C_MUTED}{ln}{RESET}")
 
@@ -1320,7 +1331,7 @@ class KovaInstallerApp:
             {"id": "deps",   "label": self.t("stage_deps"),   "state": "pending" if self.do_deps else "skipped", "elapsed": 0.0},
             {"id": "links",  "label": self.t("stage_links"),  "state": "pending" if self.do_links else "skipped", "elapsed": 0.0},
             {"id": "style",  "label": self.t("stage_style"),  "state": "pending", "elapsed": 0.0},
-            {"id": "sddm",   "label": self.t("stage_sddm"),   "state": "pending" if self.do_sddm else "skipped", "elapsed": 0.0},
+            {"id": "sddm",   "label": self.t("stage_sddm"),   "state": "pending" if self.login_manager != "none" else "skipped", "elapsed": 0.0},
             {"id": "verify", "label": self.t("stage_verify"), "state": "pending", "elapsed": 0.0},
         ]
         logs = []
@@ -1379,28 +1390,25 @@ class KovaInstallerApp:
             time.sleep(0.06)
         stages[3]["state"] = "done"
 
-        # Stage 4: Optional Kova SDDM Qt6 Theme (84 -> 92%)
-        if self.do_sddm:
-            sddm_bin = os.path.expanduser("~/.local/bin/kova-sddm")
-            if not os.path.isfile(sddm_bin):
-                sddm_bin = os.path.join(REPO_DIR, "local/bin/kova-sddm")
+        # Stage 4: Optional Login Manager Setup (SDDM + Kova Qt6 Theme OR Ly TUI) (84 -> 92%)
+        if self.login_manager != "none":
+            dm_cmd = [INSTALL_SH, "--only-dm", "--dm", self.login_manager]
+            if self.sys["is_gentoo"] and self.gentoo_binpkg:
+                dm_cmd.append("--binpkg")
             if self.dry_run:
-                stages[4]["state"] = "running"
-                priv = self.sys["priv_cmd"] or "doas"
-                logs.append(f"[dry-run] {priv} {sddm_bin} install")
-                time.sleep(0.25)
-                stages[4]["state"] = "done"
-            elif self.sys["priv_cmd"] and os.path.isfile(sddm_bin):
+                dm_cmd.append("--dry-run")
+                self._run_streamed_stage(dm_cmd, env, stages, 4, 84, 92, logs, start_ts, f"install.sh --only-dm --dm {self.login_manager}")
+            else:
                 stages[4]["state"] = "running"
                 s4 = time.monotonic()
                 self.term.leave()
-                print(f"\n{C_CYAN}{BOLD}── Kova: Installing Qt6 SDDM Theme ({self.sys['priv_cmd']} kova-sddm install) ──{RESET}\n")
-                rc = subprocess.call([self.sys["priv_cmd"], sddm_bin, "install"])
+                print(f"\n{C_CYAN}{BOLD}── Kova: Setting up Login Manager ({self.login_manager.upper()}) ──{RESET}\n")
+                rc = subprocess.call(dm_cmd, env=env)
                 time.sleep(0.6)
                 self.term.enter()
                 stages[4]["elapsed"] = time.monotonic() - s4
                 stages[4]["state"] = "done" if rc == 0 else "warn"
-                logs.append("[OK] Kova SDDM theme installed" if rc == 0 else "[WARN] SDDM theme install skipped or cancelled")
+                logs.append(f"[OK] Login Manager ({self.login_manager.upper()}) configured" if rc == 0 else f"[WARN] Login Manager ({self.login_manager}) setup skipped or warned")
 
         # Stage 5: Final Runtime Verification via deps.sh --check-only (92 -> 100%)
         if os.path.isfile(DEPS_SH):
@@ -1455,6 +1463,7 @@ def parse_args():
     p.add_argument("--gpu", default="auto")
     p.add_argument("--skip-gpu", dest="gpu", action="store_const", const="none")
     p.add_argument("--binpkg", "--gentoo-binpkg", dest="binpkg", action="store_true")
+    p.add_argument("--dm", "--login-manager", dest="dm", default="none")
     p.add_argument("--no-chsh", dest="no_chsh", action="store_true")
     known, _ = p.parse_known_args()
     return known

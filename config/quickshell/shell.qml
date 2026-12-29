@@ -70,6 +70,10 @@ ShellRoot {
             ShellState.toggleSettings(-1);
         }
 
+        function toggleDisks(): void {
+            ShellState.toggleDisks();
+        }
+
         function toggleOverview(): void {
             ShellState.toggleOverview();
         }
@@ -348,14 +352,27 @@ ShellRoot {
         }
     }
 
-    // Vitrum Settings window (SUPER + , or gear icon in Control Center / Dock)
+    // Kova Studio Settings window (SUPER + , or gear icon in Control Center / Dock; smooth open & close fade)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            active: ShellState.settingsOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            active: ShellState.settingsVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
             sourceComponent: SettingsWindow {
+                screen: modelData
+            }
+        }
+    }
+
+    // Standalone Kova Disks & Storage Studio App (SUPER + R -> Kova Disks / @disks / kova-ctl disks)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.disksVisible && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            sourceComponent: DisksStudio {
                 screen: modelData
             }
         }

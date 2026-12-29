@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""Kova Disks & Storage Studio Backend (v4.8.0).
+
+Zero background polling, zero sudo required:
+- `scan`: Inspects physical NVMe / SSD / HDD / USB drives via `lsblk -J -b`,
+  `/proc/mounts`, `/dev/disk/by-label`, `os.statvfs`, and `/sys/class/hwmon` temps.
+- `mount <dev>`: Mounts a partition cleanly via `udisksctl` (or returns install hint).
+- `unmount <dev>`: Safely unmounts a non-system partition via `udisksctl`.
+- `eject <disk>`: Unmounts all partitions on a removable drive and powers it off.
+- `open <mountpoint>`: Opens the mounted folder in the user's file manager.
+"""
+
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var", "/etc", "[SWAP]"}
+
+
+def is_gentoo() -> bool:
+    try:
+        return os.path.isfile("/etc/gentoo-release")
+    except Exception:
+        return False
+
+
+def fmt_bytes(n: int | float | None) -> str:
+    if n is None or n < 0:
+        return "0 B"
+    val = float(n)
+    for unit in ("B", "KB", "MB", "GB", "TB", "PB"):
+        if val < 1024.0 or unit == "PB":
+            if unit in ("B", "KB"):
+                return f"{int(round(val))} {unit}"
+            return f"{val:.1f} {unit}" if val < 100 else f"{val:.0f} {unit}"
+        val /= 1024.0
+    return f"{val:.1f} TB"
+
+
+def read_proc_mounts() -> dict[str, list[tuple[str, str]]]:
+    """Return map of real device path -> list of (mountpoint, fstype), shortest mountpoint first."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    if not os.path.isfile("/proc/mounts"):
+        return out
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                dev, mp, fst = parts[0], parts[1].replace("\\040", " "), parts[2]
+                if not dev.startswith("/dev/"):
+                    continue
+                real_dev = os.path.realpath(dev)
+                out.setdefault(real_dev, []).append((mp, fst))
+    except OSError:
+        pass
+    for k in out:
+        out[k].sort(key=lambda pair: (len(pair[0]), pair[0]))
+    return out
+
+
+def read_disk_symlinks(folder: str) -> dict[str, str]:
+    """Map real /dev/... path -> label or partlabel from /dev/disk/by-*."""
+    res: dict[str, str] = {}
+    if not os.path.isdir(folder):
+        return res
+    try:
+        for entry in os.scandir(folder):
+            try:
+                real = os.path.realpath(entry.path)
+                # Unescape udev \x20 style escapes
+                clean = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), entry.name)
+                if real not in res:
+                    res[real] = clean
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return res
+
+
+def read_drive_temps() -> dict[str, int]:
+    """Read live NVMe / SATA drive temperatures from /sys/class/hwmon (zero sudo)."""
+    temps: dict[str, int] = {}
+    for hw in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            name = open(os.path.join(hw, "name"), "r", encoding="utf-8").read().strip().lower()
+        except OSError:
+            continue
+        if name not in ("nvme", "drivetemp"):
+            continue
+        tfile = os.path.join(hw, "temp1_input")
+        if not os.path.isfile(tfile):
+            continue
+        try:
+            mc = int(open(tfile, "r", encoding="utf-8").read().strip())
+            temp_c = int(round(mc / 1000.0))
+        except Exception:
+            continue
+        if not (0 < temp_c < 130):
+            continue
+        dev_dir = os.path.realpath(os.path.join(hw, "device"))
+        # Match NVMe controller (e.g. .../nvme/nvme0 -> nvme0n1, nvme0n2...)
+        if name == "nvme":
+            ctrl = os.path.basename(dev_dir)
+            if ctrl.startswith("nvme"):
+                temps[ctrl] = temp_c
+                for blk in glob.glob(os.path.join("/sys/block", f"{ctrl}n*")):
+                    temps[os.path.basename(blk)] = temp_c
+        else:
+            # drivetemp points to SCSI device .../block/sdX
+            for blk in glob.glob(os.path.join(dev_dir, "block", "*")):
+                temps[os.path.basename(blk)] = temp_c
+    return temps
+
+
+def read_swap_devs() -> set[str]:
+    swaps: set[str] = set()
+    if not os.path.isfile("/proc/swaps"):
+        return swaps
+    try:
+        with open("/proc/swaps", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f.readlines()[1:]:
+                p = line.split()
+                if p and p[0].startswith("/dev/"):
+                    swaps.add(os.path.realpath(p[0]))
+    except OSError:
+        pass
+    return swaps
+
+
+def stat_mount(mp: str) -> tuple[int, int, int, int]:
+    """Return (total, used, avail, pct) in bytes for a mountpoint."""
+    try:
+        st = os.statvfs(mp)
+        total = st.f_blocks * st.f_frsize
+        avail = st.f_bavail * st.f_frsize
+        free_all = st.f_bfree * st.f_frsize
+        used = max(0, total - free_all)
+        pct = int(round((used / total) * 100)) if total > 0 else 0
+        return total, used, avail, max(0, min(100, pct))
+    except OSError:
+        return 0, 0, 0, 0
+
+
+def build_partition(node: dict, parent_disk: dict, mounts: dict, labels: dict, partlabels: dict, swaps: set) -> dict:
+    dev = str(node.get("path") or ("/dev/" + str(node.get("name") or "")))
+    real_dev = os.path.realpath(dev) if os.path.exists(dev) else dev
+    size_b = int(node.get("size") or 0)
+
+    # Prefer shortest real mountpoint from /proc/mounts (avoids /.snapshots masking /)
+    m_list = mounts.get(real_dev) or []
+    mp = m_list[0][0] if m_list else str(node.get("mountpoint") or "")
+    fstype = (m_list[0][1] if m_list else "") or str(node.get("fstype") or "")
+    if real_dev in swaps or mp == "[SWAP]":
+        mp = "[SWAP]"
+        fstype = fstype or "swap"
+
+    label = str(node.get("label") or "").strip() or labels.get(real_dev, "") or partlabels.get(real_dev, "")
+    used_b = 0
+    avail_b = 0
+    use_pct = 0
+    mounted = bool(mp and mp != "[SWAP]")
+    if mounted:
+        tot_m, used_b, avail_b, use_pct = stat_mount(mp)
+        if tot_m > 0 and size_b == 0:
+            size_b = tot_m
+    elif node.get("fsused") is not None and size_b > 0:
+        try:
+            used_b = int(node.get("fsused") or 0)
+            avail_b = int(node.get("fsavail") or max(0, size_b - used_b))
+            use_pct = int(round((used_b / size_b) * 100))
+        except Exception:
+            pass
+
+    all_mps = [m[0] for m in m_list] if m_list else ([mp] if mp else [])
+    is_sys = (
+        mp in SYSTEM_MOUNTS
+        or any(m in SYSTEM_MOUNTS for m in all_mps)
+        or (mp.startswith("/boot") if mp else False)
+    )
+    is_swap = mp == "[SWAP]" or fstype == "swap"
+
+    return {
+        "name": str(node.get("name") or ""),
+        "path": dev,
+        "label": label,
+        "fstype": fstype or "unmounted",
+        "mountpoint": mp,
+        "mounted": mounted,
+        "isSwap": is_swap,
+        "isSystem": is_sys,
+        "isRemovable": bool(parent_disk.get("removable", False)),
+        "size": size_b,
+        "sizeLabel": fmt_bytes(size_b),
+        "used": used_b,
+        "usedLabel": fmt_bytes(used_b) if mounted else "",
+        "avail": avail_b,
+        "availLabel": fmt_bytes(avail_b) if mounted else "",
+        "usePct": use_pct,
+        "canMount": (not mounted) and (not is_swap),
+        "canUnmount": mounted and (not is_sys),
+    }
+
+
+def scan_disks() -> dict:
+    if not shutil.which("lsblk"):
+        return {"ok": False, "error": "lsblk not found", "disks": [], "summary": {}}
+
+    try:
+        raw = subprocess.check_output(
+            [
+                "lsblk", "-J", "-b",
+                "-o", "NAME,PATH,TYPE,SIZE,MODEL,TRAN,ROTA,RM,HOTPLUG,FSTYPE,FSUSED,FSAVAIL,LABEL,MOUNTPOINT",
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        )
+        doc = json.loads(raw)
+    except Exception as exc:
+        return {"ok": False, "error": f"lsblk failed: {exc}", "disks": [], "summary": {}}
+
+    mounts = read_proc_mounts()
+    labels = read_disk_symlinks("/dev/disk/by-label")
+    partlabels = read_disk_symlinks("/dev/disk/by-partlabel")
+    temps = read_drive_temps()
+    swaps = read_swap_devs()
+
+    disks = []
+    total_storage = 0
+    total_mounted_used = 0
+    total_mounted_cap = 0
+    mounted_count = 0
+
+    for bd in (doc.get("blockdevices") or []):
+        btype = str(bd.get("type") or "")
+        bname = str(bd.get("name") or "")
+        if btype != "disk" or bname.startswith(("loop", "zram", "ram", "sr", "fd")):
+            continue
+        size_b = int(bd.get("size") or 0)
+        if size_b <= 0:
+            continue
+
+        tran = str(bd.get("tran") or "").lower()
+        rota = bool(bd.get("rota", False))
+        rm = bool(bd.get("rm", False)) or bool(bd.get("hotplug", False)) or tran == "usb"
+        if tran == "usb":
+            kind = "USB"
+            icon = "󰕓"
+        elif tran == "nvme" or bname.startswith("nvme"):
+            kind = "NVMe"
+            icon = "󰋊"
+        elif not rota:
+            kind = "SSD"
+            icon = "󰋊"
+        else:
+            kind = "HDD"
+            icon = "󰆼"
+
+        model = re.sub(r"\s+", " ", str(bd.get("model") or "")).strip() or f"{kind} Drive ({bname})"
+        temp_c = temps.get(bname)
+        if temp_c is None and bname.startswith("nvme"):
+            ctrl = re.sub(r"n\d+$", "", bname)
+            temp_c = temps.get(ctrl)
+
+        disk_obj = {
+            "name": bname,
+            "path": str(bd.get("path") or f"/dev/{bname}"),
+            "model": model,
+            "kind": kind,
+            "transport": tran.upper() if tran else kind,
+            "icon": icon,
+            "removable": rm,
+            "size": size_b,
+            "sizeLabel": fmt_bytes(size_b),
+            "tempC": temp_c if temp_c is not None else -1,
+            "partitions": [],
+            "hasSystem": False,
+            "mountedParts": 0,
+            "canEject": False,
+        }
+
+        children = bd.get("children") or []
+        if children:
+            for ch in children:
+                # Flatten dm-crypt / LVM children if present
+                sub = ch.get("children") or []
+                if sub:
+                    for s in sub:
+                        disk_obj["partitions"].append(build_partition(s, disk_obj, mounts, labels, partlabels, swaps))
+                else:
+                    disk_obj["partitions"].append(build_partition(ch, disk_obj, mounts, labels, partlabels, swaps))
+        else:
+            # Whole-disk filesystem (common on USB sticks)
+            disk_obj["partitions"].append(build_partition(bd, disk_obj, mounts, labels, partlabels, swaps))
+
+        for p in disk_obj["partitions"]:
+            if p["isSystem"]:
+                disk_obj["hasSystem"] = True
+            if p["mounted"]:
+                disk_obj["mountedParts"] += 1
+                mounted_count += 1
+                total_mounted_used += p["used"]
+                total_mounted_cap += p["size"]
+
+        disk_obj["canEject"] = disk_obj["removable"] and (not disk_obj["hasSystem"])
+        total_storage += size_b
+        disks.append(disk_obj)
+
+    # Sort: System/NVMe first, then internal SSD/HDD, then removable USB
+    disks.sort(key=lambda d: (0 if d["hasSystem"] else (2 if d["removable"] else 1), d["name"]))
+
+    has_udisks = bool(shutil.which("udisksctl"))
+    udisks_hint = "emerge sys-fs/udisks" if is_gentoo() else "sudo pacman -S udisks2"
+
+    return {
+        "ok": True,
+        "error": "",
+        "disks": disks,
+        "capabilities": {
+            "hasUdisksctl": has_udisks,
+            "udisksHint": udisks_hint,
+            "isGentoo": is_gentoo(),
+        },
+        "summary": {
+            "diskCount": len(disks),
+            "mountedCount": mounted_count,
+            "totalStorageLabel": fmt_bytes(total_storage),
+            "mountedUsedLabel": fmt_bytes(total_mounted_used),
+            "mountedCapLabel": fmt_bytes(total_mounted_cap),
+            "mountedPct": int(round((total_mounted_used / total_mounted_cap) * 100)) if total_mounted_cap > 0 else 0,
+        },
+    }
+
+
+def _udisks_missing() -> dict:
+    hint = "emerge sys-fs/udisks" if is_gentoo() else "sudo pacman -S udisks2"
+    return {"ok": False, "error": f"udisksctl not installed — install: {hint}", "installHint": hint}
+
+
+def _valid_dev(dev: str) -> bool:
+    return bool(re.match(r"^/dev/[a-zA-Z0-9._-]+$", str(dev or "")))
+
+
+def cmd_mount(dev: str) -> dict:
+    if not _valid_dev(dev):
+        return {"ok": False, "error": "Invalid device path"}
+    if not shutil.which("udisksctl"):
+        return _udisks_missing()
+    r = subprocess.run(
+        ["udisksctl", "mount", "-b", dev, "--no-user-interaction"],
+        capture_output=True, text=True, timeout=15,
+    )
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or "Mount failed").strip().splitlines()[-1]
+        return {"ok": False, "error": msg}
+    return {"ok": True, "message": r.stdout.strip()}
+
+
+def cmd_unmount(dev: str) -> dict:
+    if not _valid_dev(dev):
+        return {"ok": False, "error": "Invalid device path"}
+    # Protect system mountpoints
+    mounts = read_proc_mounts().get(os.path.realpath(dev), [])
+    if any(mp in SYSTEM_MOUNTS or mp.startswith("/boot") for mp, _ in mounts):
+        return {"ok": False, "error": "Refusing to unmount active system partition"}
+    if not shutil.which("udisksctl"):
+        return _udisks_missing()
+    r = subprocess.run(
+        ["udisksctl", "unmount", "-b", dev, "--no-user-interaction"],
+        capture_output=True, text=True, timeout=15,
+    )
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or "Unmount failed").strip().splitlines()[-1]
+        return {"ok": False, "error": msg}
+    return {"ok": True, "message": r.stdout.strip() or f"Unmounted {dev}"}
+
+
+def cmd_eject(disk_dev: str) -> dict:
+    if not _valid_dev(disk_dev):
+        return {"ok": False, "error": "Invalid disk path"}
+    if not shutil.which("udisksctl"):
+        return _udisks_missing()
+    st = scan_disks()
+    target = next((d for d in st.get("disks", []) if d["path"] == disk_dev), None)
+    if not target:
+        return {"ok": False, "error": "Disk not found"}
+    if target["hasSystem"] or not target["removable"]:
+        return {"ok": False, "error": "Only removable non-system drives can be ejected"}
+    for p in target["partitions"]:
+        if p["mounted"]:
+            u = cmd_unmount(p["path"])
+            if not u.get("ok"):
+                return u
+    r = subprocess.run(
+        ["udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
+        capture_output=True, text=True, timeout=15,
+    )
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or "Power-off failed").strip().splitlines()[-1]
+        return {"ok": False, "error": msg}
+    return {"ok": True, "message": f"Safely ejected {target['model']}"}
+
+
+def cmd_open(mp: str) -> dict:
+    clean = str(mp or "").strip()
+    if not clean or not os.path.isdir(clean):
+        return {"ok": False, "error": "Mountpoint not accessible"}
+    if not shutil.which("xdg-open"):
+        return {"ok": False, "error": "xdg-open not found"}
+    subprocess.Popen(["xdg-open", clean], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"ok": True}
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    cmd = args[0].lower() if args else "scan"
+    if cmd == "scan":
+        print(json.dumps(scan_disks(), ensure_ascii=False))
+        return 0
+    if cmd == "mount" and len(args) >= 2:
+        res = cmd_mount(args[1])
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if cmd == "unmount" and len(args) >= 2:
+        res = cmd_unmount(args[1])
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if cmd == "eject" and len(args) >= 2:
+        res = cmd_eject(args[1])
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if cmd == "open" and len(args) >= 2:
+        res = cmd_open(args[1])
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    print(json.dumps({"ok": False, "error": f"Unknown command: {cmd}"}))
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

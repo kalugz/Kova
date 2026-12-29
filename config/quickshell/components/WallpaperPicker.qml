@@ -50,11 +50,21 @@ PanelWindow {
     property var liveItems: []
     property var liveCaps: ({ hasMpvpaper: false, hasLwe: false, hasFfmpeg: false, hasAwww: true, isGentoo: false, workshopDirs: [] })
     property bool loadingLive: false
-    property string liveFilter: "all" // "all" | "local" | "workshop"
+    property string liveFilter: "all" // "all" | "local" | "workshop" | "discover"
     property string liveQuery: ""
     property string liveStatusHint: ""
     property bool liveShowDirsBar: false
     property bool liveShowGuide: false
+
+    // Steam Workshop Discover online search state (431960)
+    property var wsDiscoverItems: []
+    property bool wsDiscoverLoading: false
+    property string wsDiscoverError: ""
+    property string wsDiscoverQuery: ""
+    property string wsDiscoverKind: "video" // "video" | "all" | "scene"
+    property string wsDiscoverSort: "totaluniquesubscribers"
+    property int wsDiscoverPage: 1
+    property string wsSubscribeBanner: ""
 
     readonly property var filteredLiveItems: {
         const raw = liveItems || [];
@@ -188,6 +198,63 @@ PanelWindow {
         }
         ShellState.applyLiveWallpaper(item.source, item.kind || "", item.title || "", picker.targetOutput);
         ShellState.closeAll();
+    }
+
+    function searchWorkshop(queryStr, pageNum) {
+        wsDiscoverQuery = queryStr !== undefined ? String(queryStr) : wsDiscoverQuery;
+        wsDiscoverPage = Math.max(1, pageNum !== undefined ? Number(pageNum) : 1);
+        wsDiscoverLoading = true;
+        wsDiscoverError = "";
+        wsSearchProc.running = false;
+        wsSearchProc.command = [
+            Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+            "search-workshop",
+            "--query", wsDiscoverQuery,
+            "--kind", wsDiscoverKind,
+            "--sort", wsDiscoverSort,
+            "--page", String(wsDiscoverPage)
+        ];
+        wsSearchProc.running = true;
+    }
+
+    function subscribeWorkshopItem(item) {
+        if (!item || !item.id) return;
+        if (item.installed) {
+            // Already downloaded locally — jump straight to local Workshop list & apply if found
+            const match = (picker.liveItems || []).find(it => it && String(it.source || "").includes("/" + item.id));
+            if (match) {
+                picker.applyLiveItem(match);
+                return;
+            }
+            picker.liveFilter = "workshop";
+            picker.scanLiveWallpapers();
+            return;
+        }
+        picker.wsSubscribeBanner = String(item.title || item.id);
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-livewall", "subscribe", String(item.id)]);
+    }
+
+    Process {
+        id: wsSearchProc
+        stdout: StdioCollector {
+            id: wsSearchCollector
+            waitForEnd: true
+            onStreamFinished: {
+                picker.wsDiscoverLoading = false;
+                try {
+                    const obj = JSON.parse(String(wsSearchCollector.text || "{}").trim());
+                    picker.wsDiscoverError = obj.error || "";
+                    picker.wsDiscoverItems = Array.isArray(obj.items) ? obj.items : [];
+                    if (wsDiscoverGrid) wsDiscoverGrid.contentY = 0;
+                } catch (e) {
+                    picker.wsDiscoverError = "Parse error";
+                    picker.wsDiscoverItems = [];
+                }
+            }
+        }
+        onRunningChanged: {
+            if (!running) picker.wsDiscoverLoading = false;
+        }
     }
 
     Process {
@@ -1305,7 +1372,8 @@ PanelWindow {
                             model: [
                                 { id: "all",      label: I18n.t("wallLiveAll") },
                                 { id: "local",    label: I18n.t("wallLiveLocal") },
-                                { id: "workshop", label: "Steam Workshop" }
+                                { id: "workshop", label: "Steam Workshop" },
+                                { id: "discover", label: "󰓓 " + I18n.t("wallLiveDiscover") }
                             ]
 
                             GlassPill {
@@ -1326,7 +1394,16 @@ PanelWindow {
                                     font.weight: picker.liveFilter === lfChip.modelData.id ? Font.Bold : Font.Medium
                                     color: picker.liveFilter === lfChip.modelData.id ? Theme.fgPrimaryContainer : Theme.fgSurface
                                 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveFilter = lfChip.modelData.id }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        picker.liveFilter = lfChip.modelData.id;
+                                        if (lfChip.modelData.id === "discover" && picker.wsDiscoverItems.length === 0 && !picker.wsDiscoverLoading) {
+                                            picker.searchWorkshop(picker.wsDiscoverQuery, 1);
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1689,15 +1766,326 @@ PanelWindow {
                         }
                     }
 
+                    // Steam Workshop Discover Toolbar (Search + Video/Scene + Sort + Pager)
+                    ColumnLayout {
+                        visible: picker.liveFilter === "discover"
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 32
+                                radius: 16
+                                color: Theme.tonalMid
+                                border.width: wsSearchIn.activeFocus ? 1.5 : 1
+                                border.color: wsSearchIn.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, 0.12)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 6
+                                    spacing: 6
+                                    Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                                    TextInput {
+                                        id: wsSearchIn
+                                        Layout.fillWidth: true
+                                        text: picker.wsDiscoverQuery
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        color: Theme.fgSurface
+                                        clip: true
+                                        Keys.onReturnPressed: picker.searchWorkshop(text, 1)
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: wsSearchIn.text.length === 0
+                                            text: I18n.t("wallWsSearchHint")
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            color: Theme.fgSurfaceVariant
+                                            opacity: 0.65
+                                        }
+                                    }
+                                    Rectangle {
+                                        implicitWidth: wsGoLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
+                                        color: Theme.primary
+                                        Text { id: wsGoLbl; anchors.centerIn: parent; text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.contrastInk(Theme.primary) }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.searchWorkshop(wsSearchIn.text, 1) }
+                                    }
+                                }
+                            }
+
+                            // Type pills: Video (mpvpaper) | All | Scenes
+                            Repeater {
+                                model: [
+                                    { id: "video", lbl: I18n.t("wallWsVideoReady") },
+                                    { id: "all",   lbl: I18n.t("wallWsAllTypes") },
+                                    { id: "scene", lbl: I18n.t("wallWsScenes") }
+                                ]
+                                GlassPill {
+                                    id: wsTypeP
+                                    required property var modelData
+                                    implicitWidth: wsTLbl.implicitWidth + 14; implicitHeight: 28; cornerRadius: 14; interactive: true
+                                    active: picker.wsDiscoverKind === modelData.id
+                                    Text { id: wsTLbl; anchors.centerIn: parent; text: wsTypeP.modelData.lbl; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: parent.active ? Font.Bold : Font.Medium; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            picker.wsDiscoverKind = wsTypeP.modelData.id;
+                                            picker.searchWorkshop(wsSearchIn.text, 1);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Pager Prev / Page / Next
+                            GlassPill {
+                                implicitWidth: 26; implicitHeight: 26; cornerRadius: 13
+                                interactive: picker.wsDiscoverPage > 1 && !picker.wsDiscoverLoading
+                                opacity: picker.wsDiscoverPage > 1 ? 1.0 : 0.40
+                                Text { anchors.centerIn: parent; text: "󰅁"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                MouseArea {
+                                    anchors.fill: parent; enabled: picker.wsDiscoverPage > 1 && !picker.wsDiscoverLoading; cursorShape: Qt.PointingHandCursor
+                                    onClicked: picker.searchWorkshop(wsSearchIn.text, picker.wsDiscoverPage - 1)
+                                }
+                            }
+                            Text { text: String(picker.wsDiscoverPage); font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.fgSurfaceVariant }
+                            GlassPill {
+                                implicitWidth: 26; implicitHeight: 26; cornerRadius: 13
+                                interactive: picker.wsDiscoverItems.length >= 20 && !picker.wsDiscoverLoading
+                                opacity: picker.wsDiscoverItems.length >= 20 ? 1.0 : 0.40
+                                Text { anchors.centerIn: parent; text: "󰅂"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                                MouseArea {
+                                    anchors.fill: parent; enabled: picker.wsDiscoverItems.length >= 20 && !picker.wsDiscoverLoading; cursorShape: Qt.PointingHandCursor
+                                    onClicked: picker.searchWorkshop(wsSearchIn.text, picker.wsDiscoverPage + 1)
+                                }
+                            }
+                        }
+
+                        // Quick Tags + Sort pills
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+                            Repeater {
+                                model: [
+                                    { q: "",          lbl: "All" },
+                                    { q: "cyberpunk", lbl: "Cyberpunk" },
+                                    { q: "anime",     lbl: "Anime" },
+                                    { q: "nature",    lbl: "Nature" },
+                                    { q: "minimal",   lbl: "Minimal" },
+                                    { q: "car",       lbl: "Cars" },
+                                    { q: "space",     lbl: "Space" },
+                                    { q: "abstract",  lbl: "Abstract" }
+                                ]
+                                Rectangle {
+                                    id: wsTagChip
+                                    required property var modelData
+                                    readonly property bool sel: picker.wsDiscoverQuery.toLowerCase() === modelData.q
+                                    implicitWidth: wsTagTxt.implicitWidth + 14; implicitHeight: 22; radius: 11
+                                    color: sel ? Theme.primaryContainer : Theme.tonalMid
+                                    Text { id: wsTagTxt; anchors.centerIn: parent; text: wsTagChip.modelData.lbl; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: wsTagChip.sel ? Font.Bold : Font.Medium; color: wsTagChip.sel ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            wsSearchIn.text = wsTagChip.modelData.q;
+                                            picker.searchWorkshop(wsTagChip.modelData.q, 1);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Repeater {
+                                model: [
+                                    { id: "totaluniquesubscribers", lbl: I18n.t("wallWsSortSubs") },
+                                    { id: "trend",                  lbl: I18n.t("wallWsSortTrend") },
+                                    { id: "toprated",               lbl: I18n.t("wallWsSortTop") },
+                                    { id: "mostrecent",             lbl: I18n.t("wallWsSortNew") }
+                                ]
+                                Rectangle {
+                                    id: wsSrtChip
+                                    required property var modelData
+                                    readonly property bool sel: picker.wsDiscoverSort === modelData.id
+                                    implicitWidth: wsSrtTxt.implicitWidth + 12; implicitHeight: 22; radius: 11
+                                    color: sel ? Theme.primary : Theme.tonalMid
+                                    Text { id: wsSrtTxt; anchors.centerIn: parent; text: wsSrtChip.modelData.lbl; font.family: Theme.fontUi; font.pixelSize: 9; font.weight: wsSrtChip.sel ? Font.Bold : Font.Medium; color: wsSrtChip.sel ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            picker.wsDiscoverSort = wsSrtChip.modelData.id;
+                                            picker.searchWorkshop(wsSearchIn.text, 1);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Opened-in-Steam Subscribe Feedback Banner (with 1-click Rescan!)
+                        Rectangle {
+                            visible: picker.wsSubscribeBanner.length > 0
+                            Layout.fillWidth: true
+                            implicitHeight: 30
+                            radius: 12
+                            color: Theme.primaryContainer
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8; spacing: 8
+                                Text { text: "󰓓"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgPrimaryContainer }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("wallWsOpenedSteam") + " (" + picker.wsSubscribeBanner + ")"
+                                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium
+                                    color: Theme.fgPrimaryContainer; elide: Text.ElideRight
+                                }
+                                Rectangle {
+                                    implicitWidth: wsRescLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
+                                    color: Theme.primary
+                                    Text { id: wsRescLbl; anchors.centerIn: parent; text: "󰑐 " + I18n.t("wallWsRescanBtn"); font.family: Theme.fontUi; font.pixelSize: 10; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                    MouseArea {
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            picker.wsSubscribeBanner = "";
+                                            picker.liveFilter = "workshop";
+                                            picker.scanLiveWallpapers();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 4-column scrollable Live & Steam Workshop grid
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
 
+                        // Online Steam Workshop Discover 4-column Grid
+                        GridView {
+                            id: wsDiscoverGrid
+                            anchors.fill: parent
+                            visible: picker.liveFilter === "discover" && picker.wsDiscoverItems.length > 0
+                            cellWidth: Math.floor(width / 4)
+                            cellHeight: 180
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: picker.wsDiscoverItems
+
+                            delegate: Item {
+                                id: wsCell
+                                required property var modelData
+                                readonly property bool isInst: !!modelData.installed
+                                width: wsDiscoverGrid.cellWidth
+                                height: wsDiscoverGrid.cellHeight
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    radius: 18
+                                    color: Theme.tonalMid
+                                    border.width: (wsCell.isInst || wsCM.containsMouse) ? 2 : 1
+                                    border.color: wsCell.isInst ? Theme.primary : (wsCM.containsMouse ? Theme.tertiary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.35))
+                                    scale: wsCM.containsMouse ? 1.025 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                                    RoundedImage {
+                                        id: wsThumbImg
+                                        anchors.fill: parent
+                                        anchors.margins: 2
+                                        radius: 16
+                                        source: wsCell.modelData.thumb || ""
+                                        sourceWidth: 320
+                                        sourceHeight: 190
+                                        cacheImage: false
+                                    }
+
+                                    // Bottom gradient scrim + title + subscribers
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 2
+                                        height: 46; radius: 15
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: "transparent" }
+                                            GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90) }
+                                        }
+                                        RowLayout {
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                            anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.bottomMargin: 8; spacing: 6
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: wsCell.modelData.title || ""
+                                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                                color: Theme.fgSurface; elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                visible: String(wsCell.modelData.subsLabel || "").length > 0
+                                                text: "★ " + (wsCell.modelData.subsLabel || "")
+                                                font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.primary
+                                            }
+                                        }
+                                    }
+
+                                    // Top-left Type + Resolution Badge
+                                    Rectangle {
+                                        anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 8
+                                        implicitWidth: wsKndLbl.implicitWidth + 12; implicitHeight: 20; radius: 10
+                                        color: wsCell.modelData.kind === "video"
+                                            ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.94)
+                                            : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.84)
+                                        Text {
+                                            id: wsKndLbl; anchors.centerIn: parent
+                                            text: "󰓓 " + String(wsCell.modelData.kind || "live").toUpperCase() + (wsCell.modelData.resShort ? (" · " + wsCell.modelData.resShort) : "")
+                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                            color: wsCell.modelData.kind === "video" ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        }
+                                    }
+
+                                    // Top-right Subscribe / Installed pill
+                                    Rectangle {
+                                        anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 8
+                                        implicitWidth: wsActLbl.implicitWidth + 12; implicitHeight: 20; radius: 10
+                                        color: wsCell.isInst
+                                            ? Theme.primary
+                                            : (wsCM.containsMouse ? Theme.primary : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.82))
+                                        Text {
+                                            id: wsActLbl; anchors.centerIn: parent
+                                            text: wsCell.isInst
+                                                ? ("✓ " + I18n.t("wallWsInstalled"))
+                                                : (wsCM.containsMouse ? ("󰇚 " + I18n.t("wallWsSubSteam")) : (wsCell.modelData.sizeLabel || I18n.t("wallWsSubSteam")))
+                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                            color: (wsCell.isInst || wsCM.containsMouse) ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: wsCM
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: picker.subscribeWorkshopItem(wsCell.modelData)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Discover Loading / Error / Empty pill
+                        Rectangle {
+                            visible: picker.liveFilter === "discover" && (picker.wsDiscoverLoading || picker.wsDiscoverError.length > 0 || picker.wsDiscoverItems.length === 0)
+                            anchors.centerIn: parent
+                            implicitWidth: wsStatLbl.implicitWidth + 40; implicitHeight: 42; radius: 21
+                            color: Theme.panelBg; border.width: 1; border.color: picker.wsDiscoverError.length > 0 ? Theme.errorColor : Theme.primary
+                            Text {
+                                id: wsStatLbl; anchors.centerIn: parent
+                                text: picker.wsDiscoverLoading
+                                    ? ("󰑐  " + I18n.t("wallWsSearching"))
+                                    : (picker.wsDiscoverError.length > 0 ? picker.wsDiscoverError : I18n.t("wallWsNoResults"))
+                                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium; color: Theme.fgSurface
+                            }
+                        }
+
                         GridView {
                             id: liveGrid
                             anchors.fill: parent
-                            visible: picker.filteredLiveItems.length > 0
+                            visible: picker.liveFilter !== "discover" && picker.filteredLiveItems.length > 0
                             cellWidth: Math.floor(width / 4)
                             cellHeight: 180
                             clip: true
@@ -1842,7 +2230,7 @@ PanelWindow {
 
                         // Empty state guide (Local Videos/GIFs + Steam Wallpaper Engine Workshop 431960)
                         ColumnLayout {
-                            visible: !picker.loadingLive && picker.filteredLiveItems.length === 0 && picker.liveFilter !== "workshop"
+                            visible: !picker.loadingLive && picker.liveFilter !== "discover" && picker.filteredLiveItems.length === 0 && picker.liveFilter !== "workshop"
                             anchors.centerIn: parent
                             width: Math.min(560, parent.width - 40)
                             spacing: 10
@@ -1928,7 +2316,7 @@ PanelWindow {
 
                         // Scanning overlay
                         Rectangle {
-                            visible: picker.loadingLive
+                            visible: picker.loadingLive && picker.liveFilter !== "discover"
                             anchors.centerIn: parent
                             implicitWidth: lvLoadLbl.implicitWidth + 40
                             implicitHeight: 42

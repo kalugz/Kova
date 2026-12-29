@@ -12,6 +12,7 @@ Supports:
 
 import glob
 import hashlib
+import html as html_mod
 import json
 import os
 import re
@@ -20,6 +21,9 @@ import signal
 import socket
 import subprocess
 import sys
+import time
+import urllib.parse
+import urllib.request
 
 HOME = os.path.expanduser("~")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
@@ -27,6 +31,8 @@ RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
 THUMB_DIR = os.path.join(HOME, ".cache/kova/live-thumbs")
 MPV_SOCK = "/tmp/kova-mpvpaper.sock"
 RUNTIME_FILE = "/tmp/kova-livewall.json"
+LWE_LOG = "/tmp/kova-lwe.log"
+MPV_LOG = "/tmp/kova-mpvpaper.log"
 
 VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
 ANIM_EXTS = (".gif", ".webp")
@@ -110,15 +116,15 @@ def is_animated_webp(path: str) -> bool:
         return False
 
 
-def find_workshop_dirs() -> list[str]:
+def _all_steam_roots() -> list[str]:
     roots = [
         os.path.join(HOME, ".local/share/Steam"),
         os.path.join(HOME, ".steam/steam"),
         os.path.join(HOME, ".steam/root"),
+        os.path.join(HOME, ".steam/debian-installation"),
         os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam"),
         os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.steam/steam"),
     ]
-    # Parse Steam libraryfolders.vdf to discover secondary drives / custom libraries
     extra_libs = []
     for r in roots:
         vdf = os.path.join(r, "steamapps/libraryfolders.vdf")
@@ -131,10 +137,21 @@ def find_workshop_dirs() -> list[str]:
                         extra_libs.append(p)
             except Exception:
                 pass
-    all_roots = roots + extra_libs
+    out = []
+    seen = set()
+    for r in roots + extra_libs:
+        if os.path.isdir(r):
+            real = os.path.realpath(r)
+            if real not in seen:
+                seen.add(real)
+                out.append(real)
+    return out
+
+
+def find_workshop_dirs() -> list[str]:
     found = []
     seen = set()
-    for r in all_roots:
+    for r in _all_steam_roots():
         ws = os.path.join(r, "steamapps/workshop/content/431960")
         if os.path.isdir(ws):
             real = os.path.realpath(ws)
@@ -142,6 +159,41 @@ def find_workshop_dirs() -> list[str]:
                 seen.add(real)
                 found.append(real)
     return found
+
+
+def find_lwe_assets_dir() -> str:
+    """Locate Wallpaper Engine's base `assets/` dir across native, Flatpak & custom Steam drives."""
+    cands = []
+    for r in _all_steam_roots():
+        cands.append(os.path.join(r, "steamapps/common/wallpaper_engine/assets"))
+    cands.extend([
+        os.path.join(HOME, ".local/share/linux-wallpaperengine/assets"),
+        "/usr/share/linux-wallpaperengine/assets",
+        "/usr/local/share/linux-wallpaperengine/assets",
+    ])
+    for c in cands:
+        if os.path.isdir(c):
+            return os.path.realpath(c)
+    return ""
+
+
+def _resolve_case_insensitive_file(base_dir: str, rel_name: str) -> str:
+    if not rel_name:
+        return ""
+    direct = os.path.join(base_dir, rel_name)
+    if os.path.isfile(direct):
+        return direct
+    target_low = rel_name.replace("\\", "/").strip("/").lower()
+    try:
+        for rdir, _, files in os.walk(base_dir):
+            for fn in files:
+                full = os.path.join(rdir, fn)
+                rel = os.path.relpath(full, base_dir).replace("\\", "/").lower()
+                if rel == target_low:
+                    return full
+    except OSError:
+        pass
+    return ""
 
 
 def find_workshop_item_dir(wid: str) -> str | None:
@@ -338,10 +390,10 @@ def scan_items(extra_dirs_arg: str = "") -> dict:
                         break
 
             # Workshop Video items can run natively on mpvpaper (no linux-wallpaperengine needed!)
-            vid_file = os.path.join(item_dir, rel_file) if rel_file else ""
+            vid_file = _resolve_case_insensitive_file(item_dir, rel_file) if rel_file else ""
             raw_tags = proj.get("tags")
             tag_label = str(raw_tags[0]).strip() if isinstance(raw_tags, list) and len(raw_tags) > 0 else ""
-            if wtype == "video" and vid_file and os.path.isfile(vid_file):
+            if (wtype == "video" or (vid_file and vid_file.lower().endswith(VIDEO_EXTS))) and vid_file and os.path.isfile(vid_file):
                 src = vid_file
                 if src in seen_sources:
                     continue
@@ -420,10 +472,35 @@ def stop_processes(keep_state: bool = False) -> None:
             except OSError:
                 pass
 
-    user = os.environ.get("USER", "")
-    for proc_name in ("mpvpaper", "linux-wallpaperengine"):
-        cmd = ["pkill", "-u", user, "-x", proc_name] if user else ["pkill", "-x", proc_name]
-        subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Surgically stop running mpvpaper / linux-wallpaperengine owned by current UID
+    # (checks /proc/<pid>/cmdline argv[0] directly — avoids 15-char comm truncation AND pkill -f self-hits!)
+    my_uid = os.getuid()
+    my_pid = os.getpid()
+    targets = {"mpvpaper", "linux-wallpaperengine"}
+    try:
+        for ent in os.scandir("/proc"):
+            if not ent.name.isdigit():
+                continue
+            pid = int(ent.name)
+            if pid == my_pid:
+                continue
+            try:
+                if os.stat(ent.path).st_uid != my_uid:
+                    continue
+                raw_cmd = open(os.path.join(ent.path, "cmdline"), "rb").read()
+                if not raw_cmd:
+                    continue
+                argv0 = raw_cmd.split(b"\x00", 1)[0].decode("utf-8", errors="ignore")
+                if os.path.basename(argv0) in targets:
+                    try:
+                        os.kill(pid, signal.SIGCONT)
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+    except OSError:
+        pass
 
     for fp in (MPV_SOCK, RUNTIME_FILE):
         try:
@@ -485,13 +562,31 @@ def hypr_monitor_names() -> list[str]:
         return []
 
 
-def sync_matugen_still(still_path: str, output: str = "") -> None:
+def sync_matugen_still(still_path: str, output: str = "", colors_only: bool = False) -> None:
     if not still_path or not os.path.isfile(still_path) or not os.path.isfile(RICE_THEME):
         return
     cmd = [RICE_THEME, "--keep-live", "--wallpaper", still_path]
+    if colors_only:
+        cmd.append("--colors-only")
     if output:
         cmd.extend(["--output", output])
     subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _read_last_error(log_path: str, fallback: str) -> str:
+    if not os.path.isfile(log_path):
+        return fallback
+    try:
+        lines = [ln.strip() for ln in open(log_path, "r", encoding="utf-8", errors="ignore").read().splitlines() if ln.strip()]
+        if not lines:
+            return fallback
+        for ln in reversed(lines):
+            low = ln.lower()
+            if any(k in low for k in ("error", "failed", "cannot", "unable", "missing", "fatal", "not found", "invalid", "unknown")):
+                return ln[:180]
+        return lines[-1][:180]
+    except OSError:
+        return fallback
 
 
 def apply_live(source: str, kind: str = "", title: str = "", output: str = "", muted: bool = True, fps: int = 60) -> dict:
@@ -559,13 +654,23 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
             mpv_opts.append("vf=fps=30")
 
         target_out = output if output else "*"
-        proc = subprocess.Popen(
-            ["mpvpaper", "-o", " ".join(mpv_opts), target_out, src],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        logf = open(MPV_LOG, "wb")
+        try:
+            proc = subprocess.Popen(
+                ["mpvpaper", "-o", " ".join(mpv_opts), target_out, src],
+                stdin=subprocess.DEVNULL,
+                stdout=logf,
+                stderr=logf,
+                start_new_session=True,
+            )
+        finally:
+            logf.close()
+        time.sleep(0.35)
+        if proc.poll() is not None:
+            err_msg = _read_last_error(MPV_LOG, f"mpvpaper exited with code {proc.returncode}")
+            notify("Live Video failed", err_msg, "critical")
+            return {"ok": False, "error": err_msg, "log": MPV_LOG}
+
         ttl = title or os.path.splitext(os.path.basename(src))[0]
         write_runtime({"engine": "mpvpaper", "source": src, "title": ttl, "paused": False, "pids": [proc.pid]})
         write_state_patch({
@@ -592,29 +697,59 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
 
         stop_processes(keep_state=True)
 
-        # Sync Matugen v4 + Lockscreen + SDDM from Workshop preview image!
+        mons = [output] if output else [m for m in hypr_monitor_names() if m]
+        assets_dir = find_lwe_assets_dir()
+
+        def build_lwe_cmd(include_scaling: bool) -> list[str]:
+            c = ["linux-wallpaperengine", "--fps", str(fps)]
+            if assets_dir:
+                c.extend(["--assets-dir", assets_dir])
+            if muted:
+                c.append("--silent")
+            if mons:
+                for m in mons:
+                    if include_scaling:
+                        c.extend(["--scaling", "fill"])
+                    c.extend(["--screen-root", m, "--bg", item_dir])
+            else:
+                c.append(item_dir)
+            return c
+
+        # Launch linux-wallpaperengine FIRST and verify it stays alive before syncing colors!
+        proc = None
+        for inc_scale in (True, False):
+            cmd = build_lwe_cmd(inc_scale)
+            logf = open(LWE_LOG, "wb")
+            try:
+                logf.write(("CMD: " + " ".join(cmd) + "\n").encode("utf-8"))
+                logf.flush()
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=logf,
+                    stderr=logf,
+                    start_new_session=True,
+                )
+            finally:
+                logf.close()
+            time.sleep(0.75)
+            if proc.poll() is None:
+                break
+
+        if proc is None or proc.poll() is not None:
+            err_msg = _read_last_error(LWE_LOG, "linux-wallpaperengine exited immediately (check /tmp/kova-lwe.log)")
+            if not assets_dir:
+                err_msg += " — make sure Wallpaper Engine itself is installed in Steam (assets folder missing)"
+            notify("Wallpaper Engine Scene failed", f"{err_msg}\nLog: {LWE_LOG}", "critical")
+            return {"ok": False, "error": err_msg, "log": LWE_LOG}
+
+        # Sync ONLY Matugen v4 palette from preview image (NEVER overwrite static awww backdrop with blurry square preview.jpg!)
         for pfn in ("preview.jpg", "preview.png", "preview.webp"):
             cp = os.path.join(item_dir, pfn)
             if os.path.isfile(cp):
-                sync_matugen_still(cp, output)
+                sync_matugen_still(cp, output, colors_only=True)
                 break
 
-        mons = [output] if output else (hypr_monitor_names() or [""])
-        cmd = ["linux-wallpaperengine", "--fps", str(fps)]
-        if muted:
-            cmd.append("--silent")
-        for m in mons:
-            if m:
-                cmd.extend(["--screen-root", m])
-        cmd.extend(["--bg", item_dir])
-
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
         ttl = title or f"Workshop {wid}"
         write_runtime({"engine": "lwe", "source": f"workshop:{wid}", "title": ttl, "paused": False, "pids": [proc.pid]})
         write_state_patch({
@@ -645,6 +780,236 @@ def restore_from_state() -> int:
     fps = int(st.get("liveWallFps", 60) or 60)
     res = apply_live(src, kind=kind, title=title, output=out, muted=muted, fps=fps)
     return 0 if res.get("ok") else 1
+
+
+def _fmt_subs(n: int) -> str:
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}M"
+    if n >= 1_000:
+        return f"{n / 1_000:.1f}k" if n < 100_000 else f"{n // 1_000}k"
+    return str(n)
+
+
+def _installed_workshop_ids() -> set[str]:
+    ids: set[str] = set()
+    for wdir in find_workshop_dirs():
+        try:
+            for entry in os.scandir(wdir):
+                if entry.is_dir() and entry.name.isdigit():
+                    ids.add(entry.name)
+        except OSError:
+            pass
+    return ids
+
+
+def search_workshop(query: str = "", kind: str = "video", sort: str = "totaluniquesubscribers", page: int = 1) -> dict:
+    """Search public Steam Wallpaper Engine Workshop (AppID 431960) with zero API keys."""
+    sort_map = {
+        "subs": "totaluniquesubscribers",
+        "totaluniquesubscribers": "totaluniquesubscribers",
+        "trend": "trend",
+        "toprated": "toprated",
+        "mostrecent": "mostrecent",
+    }
+    clean_sort = sort_map.get(str(sort or "").lower(), "totaluniquesubscribers")
+    clean_kind = str(kind or "video").lower()
+    if clean_kind not in ("video", "scene", "all"):
+        clean_kind = "video"
+    clean_page = max(1, min(50, int(page or 1)))
+    clean_q = str(query or "").strip()
+
+    params = [
+        ("appid", "431960"),
+        ("section", "readytouseitems"),
+        ("browsesort", clean_sort),
+        ("actualsort", clean_sort),
+        ("p", str(clean_page)),
+        ("numperpage", "24"),
+        ("requiredtags[]", "Everyone"),
+    ]
+    if clean_q:
+        params.append(("searchtext", clean_q))
+    if clean_kind == "video":
+        params.append(("requiredtags[]", "Video"))
+    elif clean_kind == "scene":
+        params.append(("requiredtags[]", "Scene"))
+
+    url = "https://steamcommunity.com/workshop/browse/?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    )
+    try:
+        raw_html = urllib.request.urlopen(req, timeout=12).read().decode("utf-8", errors="ignore")
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Steam Workshop request failed: {exc}",
+            "items": [],
+            "page": clean_page,
+        }
+
+    installed_ids = _installed_workshop_ids()
+    items = []
+
+    # Primary: extract official Steam SSR JSON payload (immune to CSS class hash changes)
+    marker = r'\"results\":[{\"publishedfileid\"'
+    idx = raw_html.find(marker)
+    results = []
+    if idx != -1:
+        pos = idx
+        start = -1
+        while pos > 0:
+            p = raw_html.rfind('"{', 0, pos)
+            if p == -1:
+                break
+            if p == 0 or raw_html[p - 1] != "\\":
+                start = p
+                break
+            pos = p
+        if start != -1:
+            end = start + 1
+            while end < len(raw_html):
+                ch = raw_html[end]
+                if ch == "\\":
+                    end += 2
+                    continue
+                if ch == '"':
+                    break
+                end += 1
+            try:
+                inner_str = json.loads(raw_html[start:end + 1])
+                data = json.loads(inner_str)
+                stack = [data]
+                while stack:
+                    cur = stack.pop()
+                    if isinstance(cur, dict):
+                        res_list = cur.get("results")
+                        if isinstance(res_list, list) and res_list and isinstance(res_list[0], dict) and "publishedfileid" in res_list[0]:
+                            results = res_list
+                            break
+                        stack.extend(cur.values())
+                    elif isinstance(cur, list):
+                        stack.extend(cur)
+            except Exception:
+                results = []
+
+    for r in results:
+        wid = str(r.get("publishedfileid") or "").strip()
+        if not wid.isdigit():
+            continue
+        tags = [str(t.get("tag") or "") for t in (r.get("tags") or []) if isinstance(t, dict)]
+        tag_low = {t.lower() for t in tags}
+        wkind = "video" if "video" in tag_low else ("scene" if "scene" in tag_low else ("web" if "web" in tag_low else "live"))
+        res_short = ""
+        for t in tags:
+            tl = t.lower()
+            if "3840" in tl or "4k" in tl:
+                res_short = "4K"
+                break
+            if "2560" in tl:
+                res_short = "1440p"
+                break
+            if "1920" in tl:
+                res_short = "1080p"
+                break
+            if "3440" in tl or "ultrawide" in tl:
+                res_short = "UW"
+                break
+        try:
+            fsize = int(r.get("file_size") or 0)
+        except Exception:
+            fsize = 0
+        sz_lbl = f"{fsize / (1024 * 1024):.0f} MB" if fsize >= 1024 * 1024 else (f"{fsize // 1024} KB" if fsize > 0 else "")
+        prev = str(r.get("preview_url") or "")
+        if prev and "imw=" not in prev:
+            prev += ("&" if "?" in prev else "?") + "imw=420&imh=250&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false"
+        try:
+            subs = int(r.get("subscriptions") or 0)
+        except Exception:
+            subs = 0
+        items.append({
+            "id": wid,
+            "title": str(r.get("title") or wid).strip(),
+            "thumb": prev,
+            "kind": wkind,
+            "resShort": res_short,
+            "sizeLabel": sz_lbl,
+            "subs": subs,
+            "subsLabel": _fmt_subs(subs),
+            "installed": wid in installed_ids,
+            "webUrl": f"https://steamcommunity.com/sharedfiles/filedetails/?id={wid}",
+        })
+
+    # Fallback regex in case Steam changes SSR encoding
+    if not items:
+        seen = set()
+        for m in re.finditer(r'filedetails/\?id=(\d+)[^>]*>\s*<img[^>]+src="([^"]+)"[^>]*alt="([^"]*)"', raw_html):
+            wid, prev, title = m.group(1), html_mod.unescape(m.group(2)), html_mod.unescape(m.group(3))
+            if wid in seen:
+                continue
+            seen.add(wid)
+            items.append({
+                "id": wid,
+                "title": title or wid,
+                "thumb": prev,
+                "kind": clean_kind if clean_kind != "all" else "live",
+                "resShort": "",
+                "sizeLabel": "",
+                "subs": 0,
+                "subsLabel": "",
+                "installed": wid in installed_ids,
+                "webUrl": f"https://steamcommunity.com/sharedfiles/filedetails/?id={wid}",
+            })
+
+    return {
+        "ok": True,
+        "error": "",
+        "items": items[:24],
+        "page": clean_page,
+        "query": clean_q,
+        "kind": clean_kind,
+        "sort": clean_sort,
+    }
+
+
+def subscribe_workshop(wid: str) -> dict:
+    """Open a Steam Workshop item directly in the Steam client (or web fallback) for 1-click Subscribe."""
+    clean_id = str(wid or "").strip()
+    if not clean_id.isdigit():
+        return {"ok": False, "error": "Invalid Workshop ID"}
+    steam_uri = f"steam://url/CommunityFilePage/{clean_id}"
+    web_url = f"https://steamcommunity.com/sharedfiles/filedetails/?id={clean_id}"
+
+    cmd = None
+    via = "web"
+    if shutil.which("steam"):
+        cmd = ["steam", steam_uri]
+        via = "steam"
+    elif shutil.which("flatpak"):
+        chk = subprocess.run(
+            ["flatpak", "info", "com.valvesoftware.Steam"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+        )
+        if chk.returncode == 0:
+            cmd = ["flatpak", "run", "com.valvesoftware.Steam", steam_uri]
+            via = "steam-flatpak"
+
+    if cmd is None and shutil.which("xdg-open"):
+        cmd = ["xdg-open", steam_uri if find_workshop_dirs() else web_url]
+        via = "xdg-open"
+
+    if cmd is None:
+        return {"ok": False, "error": "Neither steam nor xdg-open found", "url": web_url}
+
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "url": web_url}
+    return {"ok": True, "id": clean_id, "via": via, "url": web_url}
 
 
 def main() -> int:
@@ -681,6 +1046,33 @@ def main() -> int:
                 break
         print(json.dumps(scan_items(extra_arg)))
         return 0
+
+    if cmd == "search-workshop":
+        q, kind, sort, page = "", "video", "totaluniquesubscribers", 1
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a == "--query" and i + 1 < len(args):
+                q = args[i + 1]; i += 2
+            elif a == "--kind" and i + 1 < len(args):
+                kind = args[i + 1]; i += 2
+            elif a == "--sort" and i + 1 < len(args):
+                sort = args[i + 1]; i += 2
+            elif a == "--page" and i + 1 < len(args):
+                try:
+                    page = int(args[i + 1])
+                except ValueError:
+                    page = 1
+                i += 2
+            else:
+                i += 1
+        print(json.dumps(search_workshop(q, kind, sort, page)))
+        return 0
+
+    if cmd == "subscribe" and len(args) >= 2:
+        res = subscribe_workshop(args[1])
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
 
     if cmd == "stop":
         stop_processes(keep_state=("--keep-state" in args[1:]))

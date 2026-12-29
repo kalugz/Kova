@@ -9,6 +9,7 @@ OUTPUT=""
 FORCE_MATUGEN=0
 RESTORE_MONITORS=0
 KEEP_LIVE=0
+COLORS_ONLY=0
 
 # Read current state & transition settings from state.json in a single fast pass
 DEFAULT_WALL="/usr/share/hypr/wall0.png"
@@ -68,6 +69,7 @@ while [[ $# -gt 0 ]]; do
         --force-matugen)    FORCE_MATUGEN=1; shift ;;
         --restore-monitors) RESTORE_MONITORS=1; shift ;;
         --keep-live)        KEEP_LIVE=1; shift ;;
+        --colors-only)      COLORS_ONLY=1; shift ;;
         *)
             if [[ -z "$WALLPAPER" && -f "$1" ]]; then
                 WALLPAPER="$1"
@@ -227,8 +229,10 @@ if [[ "$KEEP_LIVE" != "1" ]] && [[ -x "$HOME/.local/bin/qs-livewall" ]]; then
     "$HOME/.local/bin/qs-livewall" stop >/dev/null 2>&1 || true
 fi
 
-# 1. Set wallpaper with smooth transition (all outputs or a single targeted monitor)
-apply_img "$WALLPAPER" "$OUTPUT"
+# 1. Set wallpaper with smooth transition (skip when --colors-only so low-res previews never cover live scenes)
+if [[ "$COLORS_ONLY" != "1" ]]; then
+    apply_img "$WALLPAPER" "$OUTPUT"
+fi
 
 # Determine whether to regenerate Matugen colors:
 # - Always when applying to all monitors or --force-matugen
@@ -278,8 +282,8 @@ if [[ "$SHOULD_MATUGEN" == "1" ]]; then
     [[ "$NVIM_THEMED" == "1" ]] && (pkill -SIGUSR1 nvim 2>/dev/null || true)
 fi
 
-# 4. Persist current state to state.json (keeps CLI invocations & per-monitor map in sync)
-if [[ -f "$STATE_FILE" ]]; then
+# 4. Persist current state to state.json (skip overwriting static wallpaper path in --colors-only mode)
+if [[ "$COLORS_ONLY" != "1" ]] && [[ -f "$STATE_FILE" ]]; then
     python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" <<'PY'
 import json, sys
 path, wall, mode, scheme, forced, out = sys.argv[1:7]

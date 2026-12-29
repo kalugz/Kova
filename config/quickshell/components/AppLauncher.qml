@@ -387,7 +387,8 @@ PanelWindow {
         { id: "anim-snappy",  icon: "󱐋", title: "Motion: Snappy (Default)",       desc: "Crisp fast Material 3 curves",         k: "motion anim snappy fast" },
         { id: "anim-smooth",  icon: "󰓅", title: "Motion: Smooth Fluid",           desc: "Relaxed fluid springs",                k: "motion anim smooth fluid" },
         { id: "anim-minimal", icon: "󰘖", title: "Motion: Minimal Fade",           desc: "Subtle fade-only transitions",         k: "motion anim minimal fade" },
-        { id: "anim-instant", icon: "󰅙", title: "Motion: Instant (0ms)",          desc: "Disable all animations",               k: "motion anim instant off zero" }
+        { id: "anim-instant", icon: "󰅙", title: "Motion: Instant (0ms)",          desc: "Disable all animations",               k: "motion anim instant off zero" },
+        { id: "disks",        icon: "󰋊", title: "Kova Disks & Storage Studio",    desc: "Inspect NVMe/SSD/USB drives, temps, mount & eject", k: "disks dyski storage drives usb nvme ssd hdd mount unmount eject" }
     ]
 
     readonly property var dynamicActions: {
@@ -610,6 +611,7 @@ PanelWindow {
             case "dnd":       NotificationService.toggleDnd(); break;
             case "wall":      ShellState.toggleWallpaperPicker(); break;
             case "settings":  ShellState.toggleSettings(-1); break;
+            case "disks":     ShellState.toggleDisks(); break;
             case "overview":  ShellState.toggleOverview(); break;
             case "focus":     ShellState.openFocusPopup(); break;
             case "capture":   ShellState.toggleCaptureHub(); break;

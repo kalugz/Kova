@@ -14,7 +14,7 @@ PanelWindow {
     // Lazy-loaded via ShellState.settingsOpen (0 MB idle RAM when closed)
     WlrLayershell.namespace: "quickshell-glass-settings"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    WlrLayershell.keyboardFocus: ShellState.settingsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     implicitWidth: Math.min(1060, Math.max(740, (screen ? screen.width : 1920) - 48))
@@ -45,11 +45,13 @@ PanelWindow {
             case 13: return "settings/Tab13Keybinds.qml";
             case 14: return "settings/Tab14Lockscreen.qml";
             case 15: return "settings/Tab15Fastfetch.qml";
+            case 16: return "settings/Tab16Disks.qml";
             default: return "settings/TabHome.qml";
         }
     }
 
     property bool entered: false
+    readonly property bool isShown: win.entered && ShellState.settingsOpen
     property int prevTab: -1
     property string hoveredRailLabel: ""
     property real hoveredRailY: 0
@@ -253,7 +255,8 @@ PanelWindow {
         { idx: 12, grp: "work",   icon: "󰂚", label: I18n.t("setTabNotifications"), kw: "notifications toast alerts position timeout compact privacy sound mute app dnd" },
         { idx: 13, grp: "work",   icon: "󰌌", label: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys super bind exec dispatch hyprland custom editor" },
         { idx: 14, grp: "appear", icon: "󰌾", label: I18n.t("setTabLockscreen"), kw: "lockscreen lock depth glebia głębia mountain cutout ios parallax rembg clock stacked horizontal minimal size position top center bottom date format battery avatar media weather blur dim greeting" },
-        { idx: 15, grp: "appear", icon: "󰆍", label: I18n.t("setTabFastfetch"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs image matugen preview" }
+        { idx: 15, grp: "appear", icon: "󰆍", label: I18n.t("setTabFastfetch"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs image matugen preview" },
+        { idx: 16, grp: "hw",     icon: "󰋊", label: I18n.t("setTabDisks"),     kw: "disks dyski storage drives nvme ssd hdd usb mount unmount eject partitions temperature smart udisks" }
     ]
 
     readonly property var searchIndex: [
@@ -289,6 +292,7 @@ PanelWindow {
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("setCardCalib"), subLbl: I18n.t("setTabDisplay"), kw: "nvidia control panel display calibration brightness contrast gamma digital vibrance rgb color balance desktop monitor dim fps gaming" },
         { tab: 6, sub: -1, icon: "󰏘", label: I18n.t("setCardShaders"), subLbl: I18n.t("setTabDisplay"), kw: "shader gpu screen filter digital vibrance gaming grayscale warm paper crt scanlines high contrast colorblind protanopia deuteranopia tritanopia" },
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
+        { tab: 16, sub: -1, icon: "󰋊", label: I18n.t("disksAppTitle"), subLbl: I18n.t("setTabDisks"), kw: "disks dyski storage drives nvme ssd hdd usb mount unmount eject partitions temperature smart udisks" },
         { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
         { tab: 9, sub: -1, icon: "󱐋", label: I18n.t("setCardRoutines"), subLbl: I18n.t("setTabSystem"), kw: "smart routines automation sunrise sunset solar dark light auto game eq vibrance battery eco laptop" },
         { tab: 9, sub: -1, icon: "󰚰", label: I18n.t("setUpdateVitrum") + " / Doctor", subLbl: I18n.t("setTabSystem"), kw: "system update restart reload sync doctor about keybinds device laptop desktop welcome" }
@@ -319,7 +323,7 @@ PanelWindow {
         { id: "widgets", icon: "󰖲", label: I18n.t("setTabWidgets"),    tabs: [3],          def: 3,  badge: false },
         { id: "wm",      icon: "󰌌", label: I18n.t("setGrpWork"),       tabs: [11, 13, 12], def: 11, badge: false },
         { id: "audio",   icon: "󰕾", label: I18n.t("setTabAudio"),      tabs: [4, 5],       def: 4,  badge: false },
-        { id: "hw",      icon: "󰍹", label: I18n.t("setTabDisplay"),    tabs: [6, 7],       def: 6,  badge: false },
+        { id: "hw",      icon: "󰍹", label: I18n.t("setTabDisplay"),    tabs: [6, 7, 16],   def: 6,  badge: false },
         { id: "sys",     icon: "󰒓", label: I18n.t("setTabSystem"),     tabs: [9, 8],       def: 9,  badge: UpdateService.showKovaUpdateBadge }
     ]
 
@@ -809,12 +813,18 @@ PanelWindow {
             border.width: 1
             border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.24 : 0.18)
             clip: true
+            enabled: win.isShown
 
-            opacity: win.entered ? 1.0 : 0.0
-            scale: win.entered ? 1.0 : 0.96
+            opacity: win.isShown ? 1.0 : 0.0
+            scale: win.isShown ? 1.0 : 0.962
 
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
+            transform: Translate {
+                y: win.isShown ? 0 : 10
+                Behavior on y { NumberAnimation { duration: ShellState.animMs(175); easing.type: Easing.OutCubic } }
+            }
+
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(155); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
             Behavior on radius { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
 
             RowLayout {

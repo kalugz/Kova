@@ -246,7 +246,11 @@ else
                 cp -a "$src" "$dst"
             fi
         done
-        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-cursor-tint,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-cursor-tint,qs-disks,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
+        if [[ -f "$REPO_DIR/local/share/applications/kova-disks.desktop" ]]; then
+            mkdir -p "$HOME/.local/share/applications"
+            ln -sfn "$REPO_DIR/local/share/applications/kova-disks.desktop" "$HOME/.local/share/applications/kova-disks.desktop"
+        fi
     fi
 fi
 

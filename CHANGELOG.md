@@ -1,3 +1,26 @@
+# Kova v4.8.0
+
+**Steam Wallpaper Engine Workshop Discover & 1-Click Subscribe + Scene Engine Fix, Standalone Kova Disks & Storage Studio App, Smooth Kova Studio Close Fade & Automatic Login Manager Setup (`SDDM + Kova Qt6` / `Ly`)**
+
+### What's New in v4.8.0
+- **Steam Wallpaper Engine Scene Fix (`qs-livewall` + `rice-theme`):**
+  - Fixed `linux-wallpaperengine` multi-monitor launch arguments by properly pairing `--scaling fill --screen-root <monitor> --bg <item_dir>` per monitor (with automatic fallback if an older fork lacks `--scaling`).
+  - Added automatic `--assets-dir` discovery across native Steam, Flatpak Steam, and custom `libraryfolders.vdf` drives (`steamapps/common/wallpaper_engine/assets`).
+  - Added launch liveness verification (`0.75 s`) and real error logging (`/tmp/kova-lwe.log` + desktop `notify-send` alert on failure) plus `rice-theme --colors-only` so low-res square Workshop `preview.jpg` thumbnails **only** extract Matugen v4 colors and never overwrite your `awww` wallpaper with a blurry static preview.
+  - Replaced `pkill -x linux-wallpaperengine` (broken by Linux's 15-char `/proc/comm` limit) with surgical `/proc/<pid>/cmdline` matching and added case-insensitive Workshop video file lookup.
+- **Steam Workshop Discover & 1-Click Subscribe (`SUPER + W` → `Live` → `Discover Workshop`):**
+  - Browse and search public Steam Wallpaper Engine Workshop (`AppID 431960`, SFW `Everyone` filter, zero API keys!) directly inside the Wallpaper Picker with quick tags, **Video (`mpvpaper`-ready) / All / Scene** filters, **Popular / Trending / Top Rated / Newest** sorting, resolution (`4K`/`1440p`/`1080p`), file size, subscriber counts, and `✓ Installed` detection.
+  - Click any card to jump directly into Steam (`steam://url/CommunityFilePage/<id>`) for 1-click Subscribe, then tap **Rescan** right inside the confirmation bar.
+- **Standalone Kova Disks & Storage Studio App (`qs-disks` + `DisksStudio.qml` + `kova-disks.desktop` + `Kova Studio → Hardware → Disks`):**
+  - Native Material 3 Expressive storage manager (`0 MB` idle RAM, `0%` background polling, zero `sudo`) launchable as a standalone app via **`SUPER + R` → `Kova Disks`** (or `@disks` / `kova-ctl disks`) **and** embedded inside `Kova Studio → Hardware → Disks & Storage` with an **Open App** pop-out button.
+  - Displays physical **NVMe / SSD / HDD / USB** drives, live `/sys/class/hwmon` temperatures, `/proc/mounts`-accurate mountpoints & filesystems, usage progress bars, file manager launch, and 1-click **Mount / Unmount / Safe USB Eject** via `udisksctl` (with system partition protection and distro install hints when `udisks2` is absent).
+- **Smooth Open/Close Fade & Scale Transitions (`SettingsWindow.qml` + `DisksStudio.qml` + `ShellState.qml`):**
+  - Added `settingsVisible` + `settingsCloseTimer` (`animMs(185)`) so closing **Kova Studio** (`SUPER + ,` / `Esc` / `×`) smoothly fades (`1 → 0`), scales (`1.0 → 0.962`), and drifts down `10 px` before cleanly unloading the `Loader` (`0 MB` idle RAM) while immediately releasing keyboard focus.
+- **Automatic Login Manager Picker (`install.sh --dm sddm|ly|none` + `scripts/kova-tui-installer.py`):**
+  - Upgraded the TUI & CLI installers with a cyclable **Login Manager** step supporting **SDDM + Kova Material 3 Qt6 Theme**, **Ly (Minimalist TUI)** (with Arch `ly@tty2.service`, systemd `ly.service`, and Gentoo OpenRC auto-detection), or **Keep Current**.
+
+---
+
 # Kova v4.7.0
 
 **Display Color Calibration Studio ("NVIDIA Control Panel for Hyprland"), Live Cursor Color Studio (Native Xcursor Binary Compiler + Matugen Sync), Expressive Font Studio & Steam Wallpaper Engine 3-Step Quick Guide**

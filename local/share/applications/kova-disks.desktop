@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kova Disks
+GenericName=Disks & Storage Studio
+Comment=Inspect NVMe, SSD, HDD & USB drives, temperatures, mount and safely eject partitions
+Exec=qs ipc call shell toggleDisks
+Icon=drive-harddisk
+Terminal=false
+Categories=System;Utility;HardwareSettings;
+Keywords=disks;dyski;storage;drives;mount;unmount;eject;usb;nvme;ssd;hdd;partitions;kova;
