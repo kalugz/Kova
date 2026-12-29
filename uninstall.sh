@@ -33,6 +33,7 @@ TARGETS=(
     "$BIN_DIR/rice-theme"
     "$BIN_DIR/qs-capture"
     "$BIN_DIR/qs-depth"
+    "$BIN_DIR/qs-livewall"
     "$BIN_DIR/qs-display"
     "$BIN_DIR/qs-cliphist"
     "$BIN_DIR/qs-eq"

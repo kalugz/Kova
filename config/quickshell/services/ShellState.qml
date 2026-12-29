@@ -835,6 +835,15 @@ QtObject {
     property alias wallpaperTransitionFps: stateAdapter.wallpaperTransitionFps
     property alias wallpaperTransitionAngle: stateAdapter.wallpaperTransitionAngle
     property alias wallpaperTransitionPos: stateAdapter.wallpaperTransitionPos
+    property alias liveWallEnabled: stateAdapter.liveWallEnabled
+    property alias liveWallSource: stateAdapter.liveWallSource
+    property alias liveWallKind: stateAdapter.liveWallKind
+    property alias liveWallTitle: stateAdapter.liveWallTitle
+    property alias liveWallOutput: stateAdapter.liveWallOutput
+    property alias liveWallMuted: stateAdapter.liveWallMuted
+    property alias liveWallFps: stateAdapter.liveWallFps
+    property alias liveWallAutoPause: stateAdapter.liveWallAutoPause
+    property bool liveWallPaused: false
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
     function _findInstalledApp(candidates, fallbackEntry) {
@@ -1512,6 +1521,75 @@ QtObject {
     function unlockScreen() {
         lockScreenOpen = false;
     }
+
+    function applyLiveWallpaper(source, kind, title, output) {
+        const src = String(source || "").trim();
+        if (!src) return;
+        const k = String(kind || "");
+        const ttl = String(title || "");
+        const out = String(output || "");
+        stateAdapter.liveWallEnabled = true;
+        stateAdapter.liveWallSource = src;
+        stateAdapter.liveWallKind = k;
+        stateAdapter.liveWallTitle = ttl;
+        stateAdapter.liveWallOutput = out;
+        stateFile.writeAdapter();
+        liveWallPaused = false;
+        const cmd = [
+            Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+            "apply", src,
+            "--kind", k,
+            "--title", ttl,
+            "--muted", stateAdapter.liveWallMuted ? "1" : "0",
+            "--fps", String(stateAdapter.liveWallFps || 60)
+        ];
+        if (out.length > 0) cmd.push("--output", out);
+        Quickshell.execDetached(cmd);
+    }
+
+    function stopLiveWallpaper() {
+        stateAdapter.liveWallEnabled = false;
+        stateFile.writeAdapter();
+        liveWallPaused = false;
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-livewall", "stop"]);
+    }
+
+    function evaluateLiveWallAutoPause() {
+        if (!stateAdapter.liveWallEnabled || stateAdapter.liveWallKind === "gif") {
+            liveWallPaused = false;
+            return;
+        }
+        let allCovered = false;
+        if (stateAdapter.liveWallAutoPause) {
+            const targetOut = String(stateAdapter.liveWallOutput || "").trim();
+            if (targetOut.length > 0) {
+                allCovered = hasTiledWindowOnScreen(targetOut);
+            } else {
+                const scs = Quickshell.screens || [];
+                if (scs.length > 0) {
+                    allCovered = true;
+                    for (let i = 0; i < scs.length; i++) {
+                        if (scs[i] && !hasTiledWindowOnScreen(scs[i].name)) {
+                            allCovered = false;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        const shouldPause = lockScreenOpen || gameMode || allCovered;
+        if (shouldPause !== liveWallPaused) {
+            liveWallPaused = shouldPause;
+            Quickshell.execDetached([
+                Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+                shouldPause ? "pause" : "resume"
+            ]);
+        }
+    }
+
+    onLockScreenOpenChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+    onGameModeChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+    onLiveWallAutoPauseChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
 
     function cycleWallpaperTransition() {
         const order = ["grow", "wave", "wipe", "outer", "fade", "random", "none"];
@@ -2794,6 +2872,12 @@ QtObject {
         onTriggered: root.evaluateAutoGameMode()
     }
 
+    property Timer liveWallPauseTimer: Timer {
+        interval: 350
+        repeat: false
+        onTriggered: root.evaluateLiveWallAutoPause()
+    }
+
     property Connections hyprEventWatcher: Connections {
         target: Hyprland
         function onRawEvent(ev) {
@@ -2805,6 +2889,9 @@ QtObject {
                 Hyprland.refreshToplevels();
                 if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
                     gameModeCheckTimer.restart();
+                }
+                if (root.liveWallEnabled && root.liveWallAutoPause && root.liveWallKind !== "gif") {
+                    liveWallPauseTimer.restart();
                 }
             }
         }
@@ -3242,6 +3329,14 @@ QtObject {
             property int wallpaperTransitionFps: 60
             property int wallpaperTransitionAngle: 30
             property string wallpaperTransitionPos: "cursor"
+            property bool liveWallEnabled: false
+            property string liveWallSource: ""
+            property string liveWallKind: ""
+            property string liveWallTitle: ""
+            property string liveWallOutput: ""
+            property bool liveWallMuted: true
+            property int liveWallFps: 60
+            property bool liveWallAutoPause: true
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
             property bool prismWheelEnabled: true

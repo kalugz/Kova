@@ -46,6 +46,29 @@ PanelWindow {
     property bool downloading: false
     property string onlineError: ""
 
+    // Live & Steam Wallpaper Engine Workshop state (Tab 2)
+    property var liveItems: []
+    property var liveCaps: ({ hasMpvpaper: false, hasLwe: false, hasFfmpeg: false, hasAwww: true, isGentoo: false, workshopDirs: [] })
+    property bool loadingLive: false
+    property string liveFilter: "all" // "all" | "local" | "workshop"
+    property string liveQuery: ""
+    property string liveStatusHint: ""
+
+    readonly property var filteredLiveItems: {
+        const raw = liveItems || [];
+        const q = liveQuery.trim().toLowerCase();
+        return raw.filter(it => {
+            if (!it) return false;
+            if (liveFilter === "local" && it.origin !== "local") return false;
+            if (liveFilter === "workshop" && it.origin !== "workshop") return false;
+            if (q.length > 0) {
+                const hay = (String(it.title || "") + " " + String(it.kind || "") + " " + String(it.origin || "")).toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }
+
     readonly property var tagPresets: [
         { id: "top",       q: "",          lbl: "Top" },
         { id: "minimal",   q: "minimal",   lbl: "Minimal" },
@@ -148,6 +171,45 @@ PanelWindow {
         whDlProc.running = true;
     }
 
+    function scanLiveWallpapers() {
+        loadingLive = true;
+        liveStatusHint = "";
+        liveScanProc.running = false;
+        liveScanProc.running = true;
+    }
+
+    function applyLiveItem(item) {
+        if (!item || !item.source) return;
+        if (!item.playable) {
+            liveStatusHint = item.missingHint || "Install mpvpaper or linux-wallpaperengine";
+            return;
+        }
+        ShellState.applyLiveWallpaper(item.source, item.kind || "", item.title || "", picker.targetOutput);
+        ShellState.closeAll();
+    }
+
+    Process {
+        id: liveScanProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-livewall", "scan"]
+        stdout: StdioCollector {
+            id: liveScanCollector
+            waitForEnd: true
+            onStreamFinished: {
+                picker.loadingLive = false;
+                try {
+                    const obj = JSON.parse(String(liveScanCollector.text || "{}").trim());
+                    if (obj && obj.capabilities) picker.liveCaps = obj.capabilities;
+                    picker.liveItems = Array.isArray(obj.items) ? obj.items : [];
+                } catch (e) {
+                    picker.liveItems = [];
+                }
+            }
+        }
+        onRunningChanged: {
+            if (!running) picker.loadingLive = false;
+        }
+    }
+
     Process {
         id: whSearchProc
         stdout: SplitParser {
@@ -199,6 +261,8 @@ PanelWindow {
                 localSearchInput.text = "";
             } else if (picker.activeTab === 1 && whSearchInput.text.length > 0) {
                 whSearchInput.text = "";
+            } else if (picker.activeTab === 2 && liveSearchInput.text.length > 0) {
+                liveSearchInput.text = "";
             } else {
                 ShellState.closeAll();
             }
@@ -289,22 +353,25 @@ PanelWindow {
                         color: Theme.fgSurface
                     }
 
-                    // Gliding Local | Wallhaven Online Switcher
+                    // Gliding Local | Wallhaven | Live & Workshop Switcher
                     SegmentedControl {
                         Layout.fillWidth: false
-                        implicitWidth: 214
+                        implicitWidth: 322
                         compact: true
                         model: [
                             { id: 0, icon: "󰉋", label: I18n.t("wallTabLocal") },
-                            { id: 1, icon: "󰖟", label: I18n.t("wallTabOnline") }
+                            { id: 1, icon: "󰖟", label: I18n.t("wallTabOnline") },
+                            { id: 2, icon: "󰐊", label: I18n.t("wallTabLive") }
                         ]
                         currentValue: picker.activeTab
                         onSelected: tabId => {
                             picker.activeTab = tabId;
                             if (tabId === 0) {
                                 rootFocus.forceActiveFocus();
-                            } else if (picker.onlineItems.length === 0 && !picker.loadingOnline) {
+                            } else if (tabId === 1 && picker.onlineItems.length === 0 && !picker.loadingOnline) {
                                 picker.searchWallhaven("", 1);
+                            } else if (tabId === 2 && !picker.loadingLive) {
+                                picker.scanLiveWallpapers();
                             }
                         }
                     }
@@ -503,6 +570,58 @@ PanelWindow {
                                         picker.searchWallhaven(whSearchInput.text, 1);
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // LIVE & WORKSHOP SEARCH BAR (Tab 2)
+                    Rectangle {
+                        visible: picker.activeTab === 2
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 260
+                        implicitHeight: 34
+                        radius: Theme.rSm
+                        color: Theme.tonalMid
+                        border.width: liveSearchInput.activeFocus ? 2 : 0
+                        border.color: Theme.primary
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 11; anchors.rightMargin: 8
+                            spacing: 7
+
+                            Text { text: "󰍉"; font.family: Theme.fontIcon; font.pixelSize: 14; color: liveSearchInput.activeFocus ? Theme.primary : Theme.fgSurfaceVariant }
+
+                            TextInput {
+                                id: liveSearchInput
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                color: Theme.fgSurface
+                                selectionColor: Theme.primaryContainer
+                                selectedTextColor: Theme.fgPrimaryContainer
+                                clip: true
+                                onTextChanged: picker.liveQuery = text
+                                Keys.onEscapePressed: {
+                                    if (text.length > 0) text = "";
+                                    else ShellState.closeAll();
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: I18n.t("wallLiveSearchHint")
+                                    font.family: Theme.fontUi; font.pixelSize: 11
+                                    color: Theme.fgSurfaceVariant; opacity: 0.65
+                                    visible: liveSearchInput.text.length === 0
+                                }
+                            }
+
+                            Item {
+                                visible: liveSearchInput.text.length > 0
+                                implicitWidth: 18; implicitHeight: 18
+                                Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgSurfaceVariant }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: liveSearchInput.text = "" }
                             }
                         }
                     }
@@ -1166,12 +1285,417 @@ PanelWindow {
                     }
                 }
 
+                // ======================================================
+                // TAB 2: LIVE WALLPAPERS & STEAM WALLPAPER ENGINE WORKSHOP
+                // ======================================================
+                ColumnLayout {
+                    visible: picker.activeTab === 2
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 8
+
+                    // Controls strip: Filter | Power Guard Auto-Pause | Mute | FPS | Stop | Rescan
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: [
+                                { id: "all",      label: I18n.t("wallLiveAll") },
+                                { id: "local",    label: I18n.t("wallLiveLocal") },
+                                { id: "workshop", label: "Steam Workshop" }
+                            ]
+
+                            GlassPill {
+                                id: lfChip
+                                required property var modelData
+                                implicitWidth: lfLbl.implicitWidth + 18
+                                implicitHeight: 28
+                                cornerRadius: 14
+                                interactive: true
+                                active: picker.liveFilter === modelData.id
+
+                                Text {
+                                    id: lfLbl
+                                    anchors.centerIn: parent
+                                    text: lfChip.modelData.label
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: picker.liveFilter === lfChip.modelData.id ? Font.Bold : Font.Medium
+                                    color: picker.liveFilter === lfChip.modelData.id ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveFilter = lfChip.modelData.id }
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        // Auto-Pause Power Guard toggle
+                        GlassPill {
+                            implicitWidth: apRow.implicitWidth + 16
+                            implicitHeight: 28
+                            cornerRadius: 14
+                            interactive: true
+                            active: ShellState.liveWallAutoPause
+
+                            RowLayout {
+                                id: apRow
+                                anchors.centerIn: parent
+                                spacing: 5
+                                Text { text: "󰏤"; font.family: Theme.fontIcon; font.pixelSize: 12; color: ShellState.liveWallAutoPause ? Theme.fgPrimaryContainer : Theme.primary }
+                                Text { text: I18n.t("wallLiveAutoPause"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: ShellState.liveWallAutoPause ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("liveWallAutoPause", !ShellState.liveWallAutoPause) }
+                        }
+
+                        // Mute / Audio toggle
+                        GlassPill {
+                            implicitWidth: mtRow.implicitWidth + 14
+                            implicitHeight: 28
+                            cornerRadius: 14
+                            interactive: true
+                            active: !ShellState.liveWallMuted
+
+                            RowLayout {
+                                id: mtRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text { text: ShellState.liveWallMuted ? "󰝟" : "󰕾"; font.family: Theme.fontIcon; font.pixelSize: 12; color: !ShellState.liveWallMuted ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                Text { text: ShellState.liveWallMuted ? I18n.t("wallLiveMuted") : I18n.t("wallLiveAudio"); font.family: Theme.fontMono; font.pixelSize: 10; color: !ShellState.liveWallMuted ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("liveWallMuted", !ShellState.liveWallMuted) }
+                        }
+
+                        // FPS cap toggle (30 / 60 FPS)
+                        GlassPill {
+                            implicitWidth: fpsLbl.implicitWidth + 16
+                            implicitHeight: 28
+                            cornerRadius: 14
+                            interactive: true
+                            Text { id: fpsLbl; anchors.centerIn: parent; text: (ShellState.liveWallFps <= 30 ? "30" : "60") + " FPS"; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: Theme.primary }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("liveWallFps", ShellState.liveWallFps <= 30 ? 60 : 30) }
+                        }
+
+                        // Stop active Live Wallpaper
+                        Rectangle {
+                            visible: ShellState.liveWallEnabled
+                            implicitWidth: stpRow.implicitWidth + 16
+                            implicitHeight: 28
+                            radius: 14
+                            color: stpM.containsMouse ? Theme.errorColor : Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22)
+                            RowLayout {
+                                id: stpRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text { text: "󰓛"; font.family: Theme.fontIcon; font.pixelSize: 12; color: stpM.containsMouse ? Theme.contrastInk(Theme.errorColor) : Theme.errorColor }
+                                Text { text: I18n.t("wallLiveStop"); font.family: Theme.fontUi; font.pixelSize: 10; font.bold: true; color: stpM.containsMouse ? Theme.contrastInk(Theme.errorColor) : Theme.errorColor }
+                            }
+                            MouseArea { id: stpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.stopLiveWallpaper() }
+                        }
+
+                        // Rescan Live & Workshop library
+                        GlassPill {
+                            implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                            Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.scanLiveWallpapers() }
+                        }
+                    }
+
+                    // Actionable install hint banner when user clicks an item whose backend isn't installed yet
+                    Rectangle {
+                        visible: picker.liveStatusHint.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        radius: 12
+                        color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.16)
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.40)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text { text: "󰀨"; font.family: Theme.fontIcon; font.pixelSize: 14; color: Theme.errorColor }
+                            Text {
+                                Layout.fillWidth: true
+                                text: I18n.t("wallLiveInstallPrefix") + ":  " + picker.liveStatusHint
+                                font.family: Theme.fontMono
+                                font.pixelSize: 10
+                                color: Theme.fgSurface
+                                elide: Text.ElideMiddle
+                            }
+                            Rectangle {
+                                implicitWidth: cpHntLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
+                                color: Theme.primary
+                                Text { id: cpHntLbl; anchors.centerIn: parent; text: I18n.t("capPrevCopy"); font.family: Theme.fontUi; font.pixelSize: 10; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Quickshell.execDetached(["wl-copy", picker.liveStatusHint]);
+                                        picker.liveStatusHint = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4-column scrollable Live & Steam Workshop grid
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        GridView {
+                            id: liveGrid
+                            anchors.fill: parent
+                            visible: picker.filteredLiveItems.length > 0
+                            cellWidth: Math.floor(width / 4)
+                            cellHeight: 180
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: picker.filteredLiveItems
+
+                            delegate: Item {
+                                id: lvCell
+                                required property var modelData
+                                readonly property bool isLiveActive: ShellState.liveWallEnabled && ShellState.liveWallSource === modelData.source
+                                width: liveGrid.cellWidth
+                                height: liveGrid.cellHeight
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    radius: 18
+                                    color: Theme.tonalMid
+                                    border.width: (lvCell.isLiveActive || lvM.containsMouse) ? 2 : 1
+                                    border.color: lvCell.isLiveActive ? Theme.primary : (lvM.containsMouse ? Theme.tertiary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.35))
+                                    opacity: lvCell.modelData.playable ? 1.0 : 0.72
+                                    scale: lvM.containsMouse ? 1.025 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+                                    RoundedImage {
+                                        id: lvThumbImg
+                                        anchors.fill: parent
+                                        anchors.margins: 2
+                                        radius: 16
+                                        source: lvCell.modelData.thumb ? ("file://" + encodeURI(lvCell.modelData.thumb)) : ""
+                                        sourceWidth: 320
+                                        sourceHeight: 190
+                                        cacheImage: false
+                                    }
+
+                                    Text {
+                                        visible: lvThumbImg.status !== Image.Ready
+                                        anchors.centerIn: parent
+                                        text: lvCell.modelData.kind === "scene" ? "󰓓" : "󰐊"
+                                        font.family: Theme.fontIcon
+                                        font.pixelSize: 34
+                                        color: Theme.primary
+                                    }
+
+                                    // Bottom gradient scrim + title
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        anchors.margins: 2
+                                        height: 44
+                                        radius: 15
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: "transparent" }
+                                            GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.88) }
+                                        }
+
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            anchors.bottomMargin: 8
+                                            text: lvCell.modelData.title || ""
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            color: Theme.fgSurface
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    // Top-left Origin & Type Badge (WORKSHOP · SCENE / VIDEO / GIF)
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 8
+                                        implicitWidth: lvKindLbl.implicitWidth + 12
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: lvCell.modelData.origin === "workshop"
+                                            ? Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.92)
+                                            : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.82)
+                                        Text {
+                                            id: lvKindLbl
+                                            anchors.centerIn: parent
+                                            text: (lvCell.modelData.origin === "workshop" ? "󰓓 " : "") + String(lvCell.modelData.kind || "live").toUpperCase()
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: lvCell.modelData.origin === "workshop" ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                        }
+                                    }
+
+                                    // Top-right Active LIVE or Missing Engine badge
+                                    Rectangle {
+                                        visible: lvCell.isLiveActive || !lvCell.modelData.playable
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 8
+                                        implicitWidth: lvStLbl.implicitWidth + 12
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: lvCell.isLiveActive ? Theme.primary : Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.88)
+                                        Text {
+                                            id: lvStLbl
+                                            anchors.centerIn: parent
+                                            text: lvCell.isLiveActive
+                                                ? (ShellState.liveWallPaused ? "󰏤 PAUSED" : "● LIVE")
+                                                : ("󰇚 " + String(lvCell.modelData.engine || ""))
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: lvCell.isLiveActive ? Theme.contrastInk(Theme.primary) : Theme.contrastInk(Theme.errorColor)
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: lvM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: picker.applyLiveItem(lvCell.modelData)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Empty state guide (Local Videos/GIFs + Steam Wallpaper Engine Workshop 431960)
+                        ColumnLayout {
+                            visible: !picker.loadingLive && picker.filteredLiveItems.length === 0
+                            anchors.centerIn: parent
+                            width: Math.min(560, parent.width - 40)
+                            spacing: 10
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "󰐊"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 36
+                                color: Theme.primary
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: I18n.t("wallLiveEmptyTitle")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 15
+                                font.weight: Font.Bold
+                                color: Theme.fgSurface
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: I18n.t("wallLiveEmptyDesc")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                color: Theme.fgSurfaceVariant
+                                wrapMode: Text.WordWrap
+                            }
+
+                            // Engine availability chips
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { ok: !!picker.liveCaps.hasAwww,     lbl: "awww GIF" },
+                                        { ok: !!picker.liveCaps.hasMpvpaper, lbl: "mpvpaper (MP4/WebM)" },
+                                        { ok: !!picker.liveCaps.hasLwe,      lbl: "linux-wallpaperengine (Scenes)" }
+                                    ]
+                                    Rectangle {
+                                        required property var modelData
+                                        implicitWidth: capChipLbl.implicitWidth + 16
+                                        implicitHeight: 24
+                                        radius: 12
+                                        color: modelData.ok ? Theme.primaryContainer : Theme.tonalMid
+                                        Text {
+                                            id: capChipLbl
+                                            anchors.centerIn: parent
+                                            text: (parent.modelData.ok ? "✓ " : "○ ") + parent.modelData.lbl
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: parent.modelData.ok
+                                            color: parent.modelData.ok ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        }
+                                    }
+                                }
+                            }
+
+                            GlassPill {
+                                Layout.alignment: Qt.AlignHCenter
+                                implicitWidth: openWRow.implicitWidth + 22
+                                implicitHeight: 32
+                                cornerRadius: 16
+                                interactive: true
+                                active: true
+                                RowLayout {
+                                    id: openWRow; anchors.centerIn: parent; spacing: 6
+                                    Text { text: "󰉋"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgPrimaryContainer }
+                                    Text { text: "~/Pictures/Wallpapers"; font.family: Theme.fontMono; font.pixelSize: 11; font.bold: true; color: Theme.fgPrimaryContainer }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Quickshell.execDetached(["xdg-open", Quickshell.env("HOME") + "/Pictures/Wallpapers"]);
+                                        ShellState.closeAll();
+                                    }
+                                }
+                            }
+                        }
+
+                        // Scanning overlay
+                        Rectangle {
+                            visible: picker.loadingLive
+                            anchors.centerIn: parent
+                            implicitWidth: lvLoadLbl.implicitWidth + 40
+                            implicitHeight: 42
+                            radius: 21
+                            color: Theme.panelBg
+                            border.width: 1
+                            border.color: Theme.primary
+                            Text {
+                                id: lvLoadLbl
+                                anchors.centerIn: parent
+                                text: "󰑐  " + I18n.t("wallLiveScanning")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Theme.fgSurface
+                            }
+                        }
+                    }
+                }
+
                 // FOOTER
                 RowLayout {
                     Layout.fillWidth: true
 
                     Text {
-                        text: picker.activeTab === 0 ? I18n.t("wallFooter") : I18n.t("wallOnlineFooter")
+                        text: picker.activeTab === 0
+                            ? I18n.t("wallFooter")
+                            : (picker.activeTab === 1 ? I18n.t("wallOnlineFooter") : I18n.t("wallLiveFooter"))
                         font.family: Theme.fontMono
                         font.pixelSize: 10
                         color: Theme.fgSurfaceVariant

@@ -303,7 +303,7 @@ def cmd_export_profile(out_path=None, as_json=False):
     rules = _load_json_safe(os.path.join(qs_dir, "user_rules.json"), {})
 
     ver_file = os.path.join(qs_dir, "VERSION")
-    kova_ver = "4.5.1"
+    kova_ver = "4.5.2"
     if os.path.isfile(ver_file):
         try:
             with open(ver_file, encoding="utf-8", errors="ignore") as f:

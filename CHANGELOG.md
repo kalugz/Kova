@@ -1,6 +1,19 @@
+# Kova v4.5.2
+
+**Live Wallpapers (`mpvpaper` / `awww` GIF) & Steam Wallpaper Engine Workshop (`AppID 431960`) with Smart 0% GPU Auto-Pause**
+
+### What's New in v4.5.2
+- **Live Wallpapers & Steam Wallpaper Engine Workshop (`qs-livewall` + `WallpaperPicker.qml` + `autostart.lua`):**
+  - Added a dedicated **Live** tab in the Wallpaper Picker (`SUPER + W`) scanning local animated **`.gif` / `.webp`** (`awww`, zero extra deps), hardware-accelerated **`.mp4` / `.webm` / `.mkv`** videos (`mpvpaper`), and **Steam Wallpaper Engine Workshop (`AppID 431960`)** libraries (including Flatpak Steam & custom `libraryfolders.vdf` drives).
+  - Workshop **Video** items run natively via `mpvpaper` (no `linux-wallpaperengine` needed!), while interactive **Scene** items launch via optional `linux-wallpaperengine` (showing clean distro-aware install hints when absent).
+  - Automatically extracts a video frame via `ffmpeg` (or Workshop `preview.jpg`) to keep **Matugen v4**, **Lockscreen**, and **SDDM** synced with your live wallpaper's palette.
+  - **Smart Auto-Pause Power Guard (0% GPU under windows/games):** pauses `mpvpaper` via Unix IPC socket (`/tmp/kova-mpvpaper.sock`) or `linux-wallpaperengine` via `SIGSTOP`/`SIGCONT` whenever windows cover the desktop, Game Mode (`SUPER + F1`) is active, or the screen is locked — plus Mute/Audio toggle, 30/60 FPS cap, and automatic restore on login (`autostart.lua`).
+
+---
+
 # Kova v4.5.1
 
-**Material 3 Expressive Kova Studio Redesign — Slim Icon Navigation Rail, Breadcrumb Header, Visual Real-Wallpaper Hero & Style Cards & Home Bento Hub**
+**Material 3 Expressive Kova Studio Redesign — Slim Icon Navigation Rail, Breadcrumb Header, Visual Real-Wallpaper Hero & Style Cards & Sculpted Bar Fix**
 
 ### What's New in v4.5.1
 - **Slim Material 3 Navigation Rail (`58 px`) & Kova Cup Home Emblem (`SettingsWindow.qml`):**

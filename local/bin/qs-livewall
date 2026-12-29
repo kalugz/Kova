@@ -1,0 +1,665 @@
+#!/usr/bin/env python3
+"""Kova Live Wallpaper & Steam Wallpaper Engine Workshop Manager (v4.5.1).
+
+Supports:
+  1. Animated GIF / WebP via awww / swww (zero extra deps)
+  2. Hardware-accelerated video (.mp4/.webm/.mkv/.mov) via mpvpaper + IPC auto-pause
+  3. Steam Wallpaper Engine Workshop (AppID 431960):
+     - Video items run directly via mpvpaper (no linux-wallpaperengine needed!)
+     - Scene / Web items run via linux-wallpaperengine (with SIGSTOP/SIGCONT auto-pause)
+  4. Automatic still-frame extraction via ffmpeg -> Matugen v4, Lockscreen & SDDM color sync!
+"""
+
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
+RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
+THUMB_DIR = os.path.join(HOME, ".cache/kova/live-thumbs")
+MPV_SOCK = "/tmp/kova-mpvpaper.sock"
+RUNTIME_FILE = "/tmp/kova-livewall.json"
+
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
+ANIM_EXTS = (".gif", ".webp")
+
+
+def is_gentoo() -> bool:
+    try:
+        if os.path.isfile("/etc/os-release"):
+            return "gentoo" in open("/etc/os-release", "r", encoding="utf-8", errors="ignore").read().lower()
+    except Exception:
+        pass
+    return False
+
+
+def notify(title: str, body: str, urgency: str = "normal") -> None:
+    if shutil.which("notify-send"):
+        subprocess.run(
+            ["notify-send", "-u", urgency, "-a", "Kova Live Wallpapers", title, body],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+
+def read_state() -> dict:
+    if not os.path.isfile(STATE_FILE):
+        return {}
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_state_patch(patch: dict) -> None:
+    if not os.path.isfile(STATE_FILE):
+        return
+    try:
+        data = read_state()
+        data.update(patch)
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except Exception:
+        pass
+
+
+def read_runtime() -> dict:
+    if not os.path.isfile(RUNTIME_FILE):
+        return {}
+    try:
+        with open(RUNTIME_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_runtime(obj: dict) -> None:
+    try:
+        with open(RUNTIME_FILE, "w", encoding="utf-8") as f:
+            json.dump(obj, f)
+    except Exception:
+        pass
+
+
+def pid_alive(pid: int) -> bool:
+    if not isinstance(pid, int) or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def is_animated_webp(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(64)
+        return b"ANIM" in hdr
+    except Exception:
+        return False
+
+
+def find_workshop_dirs() -> list[str]:
+    roots = [
+        os.path.join(HOME, ".local/share/Steam"),
+        os.path.join(HOME, ".steam/steam"),
+        os.path.join(HOME, ".steam/root"),
+        os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        os.path.join(HOME, ".var/app/com.valvesoftware.Steam/.steam/steam"),
+    ]
+    # Parse Steam libraryfolders.vdf to discover secondary drives / custom libraries
+    extra_libs = []
+    for r in roots:
+        vdf = os.path.join(r, "steamapps/libraryfolders.vdf")
+        if os.path.isfile(vdf):
+            try:
+                txt = open(vdf, "r", encoding="utf-8", errors="ignore").read()
+                for m in re.finditer(r'"path"\s+"([^"]+)"', txt):
+                    p = m.group(1).replace("\\\\", "/")
+                    if p and os.path.isdir(p):
+                        extra_libs.append(p)
+            except Exception:
+                pass
+    all_roots = roots + extra_libs
+    found = []
+    seen = set()
+    for r in all_roots:
+        ws = os.path.join(r, "steamapps/workshop/content/431960")
+        if os.path.isdir(ws):
+            real = os.path.realpath(ws)
+            if real not in seen:
+                seen.add(real)
+                found.append(real)
+    return found
+
+
+def find_workshop_item_dir(wid: str) -> str | None:
+    clean_id = re.sub(r"[^0-9A-Za-z_-]", "", wid)
+    if not clean_id:
+        return None
+    for ws in find_workshop_dirs():
+        cand = os.path.join(ws, clean_id)
+        if os.path.isdir(cand):
+            return cand
+    return None
+
+
+def capabilities() -> dict:
+    return {
+        "hasMpvpaper": shutil.which("mpvpaper") is not None,
+        "hasLwe": shutil.which("linux-wallpaperengine") is not None,
+        "hasFfmpeg": shutil.which("ffmpeg") is not None,
+        "hasAwww": shutil.which("awww") is not None or shutil.which("swww") is not None,
+        "isGentoo": is_gentoo(),
+        "workshopDirs": find_workshop_dirs(),
+    }
+
+
+def extract_video_frame(video_path: str, high_res: bool = False) -> str:
+    """Extract a cached still frame from a video for thumbnail or Matugen/Lockscreen/SDDM sync."""
+    os.makedirs(THUMB_DIR, exist_ok=True)
+    try:
+        st = os.stat(video_path)
+        key_raw = f"{os.path.realpath(video_path)}|{st.st_size}|{int(st.st_mtime)}|{'hd' if high_res else 'sm'}"
+    except OSError:
+        key_raw = f"{video_path}|{'hd' if high_res else 'sm'}"
+    h = hashlib.md5(key_raw.encode("utf-8")).hexdigest()[:16]
+    out_jpg = os.path.join(THUMB_DIR, f"{h}.jpg")
+    if os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+        return out_jpg
+    if not shutil.which("ffmpeg"):
+        return ""
+    scale = "1920:-2" if high_res else "480:-2"
+    qual = "3" if high_res else "5"
+    for seek in ("00:00:01", "00:00:00"):
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", seek, "-i", video_path, "-vframes", "1", "-vf", f"scale={scale}", "-q:v", qual, out_jpg],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
+        )
+        if r.returncode == 0 and os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+            return out_jpg
+    return ""
+
+
+def scan_items() -> dict:
+    caps = capabilities()
+    items = []
+    seen_sources = set()
+
+    mpv_hint = (
+        "doas emerge --ask gui-apps/mpvpaper"
+        if caps["isGentoo"]
+        else "yay -S mpvpaper  (or paru -S mpvpaper)"
+    )
+    lwe_hint = (
+        "Install linux-wallpaperengine (github.com/Almamu/linux-wallpaperengine)"
+        if caps["isGentoo"]
+        else "yay -S linux-wallpaperengine-git"
+    )
+
+    # 1. Local video & animated GIF/WebP wallpapers
+    scan_dirs = [
+        os.path.join(HOME, "Pictures/Wallpapers"),
+        os.path.join(HOME, "Videos/Wallpapers"),
+    ]
+    for sdir in scan_dirs:
+        if not os.path.isdir(sdir):
+            continue
+        for root_dir, _, files in os.walk(sdir):
+            # Limit depth to 2
+            rel = os.path.relpath(root_dir, sdir)
+            if rel != "." and rel.count(os.sep) >= 1:
+                continue
+            for fn in sorted(files):
+                low = fn.lower()
+                full = os.path.join(root_dir, fn)
+                if full in seen_sources:
+                    continue
+                if low.endswith(VIDEO_EXTS):
+                    seen_sources.add(full)
+                    thumb = extract_video_frame(full, high_res=False)
+                    items.append({
+                        "source": full,
+                        "kind": "video",
+                        "origin": "local",
+                        "title": os.path.splitext(fn)[0].replace("_", " ").replace("-", " "),
+                        "thumb": thumb,
+                        "playable": caps["hasMpvpaper"],
+                        "engine": "mpvpaper",
+                        "missingHint": "" if caps["hasMpvpaper"] else mpv_hint,
+                    })
+                elif low.endswith(".gif") or (low.endswith(".webp") and is_animated_webp(full)):
+                    seen_sources.add(full)
+                    items.append({
+                        "source": full,
+                        "kind": "gif",
+                        "origin": "local",
+                        "title": os.path.splitext(fn)[0].replace("_", " ").replace("-", " "),
+                        "thumb": full,
+                        "playable": caps["hasAwww"],
+                        "engine": "awww",
+                        "missingHint": "" if caps["hasAwww"] else "Install awww or swww",
+                    })
+
+    # 2. Steam Wallpaper Engine Workshop (AppID 431960)
+    for ws_dir in caps["workshopDirs"]:
+        try:
+            entries = sorted(os.listdir(ws_dir))
+        except OSError:
+            continue
+        for wid in entries:
+            item_dir = os.path.join(ws_dir, wid)
+            proj_path = os.path.join(item_dir, "project.json")
+            if not os.path.isfile(proj_path):
+                continue
+            try:
+                proj = json.load(open(proj_path, "r", encoding="utf-8", errors="ignore"))
+            except Exception:
+                continue
+            title = str(proj.get("title") or f"Workshop {wid}").strip()
+            wtype = str(proj.get("type") or "scene").strip().lower()
+            rel_file = str(proj.get("file") or "").strip()
+            rel_prev = str(proj.get("preview") or "").strip()
+
+            thumb = ""
+            if rel_prev:
+                cand_prev = os.path.join(item_dir, rel_prev)
+                if os.path.isfile(cand_prev):
+                    thumb = cand_prev
+            if not thumb:
+                for pfn in ("preview.jpg", "preview.png", "preview.gif", "preview.webp"):
+                    cp = os.path.join(item_dir, pfn)
+                    if os.path.isfile(cp):
+                        thumb = cp
+                        break
+
+            # Workshop Video items can run natively on mpvpaper (no linux-wallpaperengine needed!)
+            vid_file = os.path.join(item_dir, rel_file) if rel_file else ""
+            if wtype == "video" and vid_file and os.path.isfile(vid_file):
+                src = vid_file
+                if src in seen_sources:
+                    continue
+                seen_sources.add(src)
+                if not thumb:
+                    thumb = extract_video_frame(vid_file, high_res=False)
+                items.append({
+                    "source": src,
+                    "kind": "video",
+                    "origin": "workshop",
+                    "workshopId": wid,
+                    "title": title,
+                    "thumb": thumb,
+                    "playable": caps["hasMpvpaper"],
+                    "engine": "mpvpaper",
+                    "missingHint": "" if caps["hasMpvpaper"] else mpv_hint,
+                })
+            else:
+                src = f"workshop:{wid}"
+                if src in seen_sources:
+                    continue
+                seen_sources.add(src)
+                items.append({
+                    "source": src,
+                    "kind": "scene",
+                    "origin": "workshop",
+                    "workshopId": wid,
+                    "title": title,
+                    "thumb": thumb,
+                    "playable": caps["hasLwe"],
+                    "engine": "linux-wallpaperengine",
+                    "missingHint": "" if caps["hasLwe"] else lwe_hint,
+                })
+
+    rt = read_runtime()
+    active_running = False
+    if rt.get("engine") in ("mpvpaper", "lwe"):
+        pids = rt.get("pids") or ([rt.get("pid")] if rt.get("pid") else [])
+        active_running = any(pid_alive(p) for p in pids)
+    elif rt.get("engine") == "awww":
+        active_running = bool(read_state().get("liveWallEnabled", False))
+
+    return {
+        "capabilities": caps,
+        "active": active_running,
+        "activeSource": read_state().get("liveWallSource", "") if active_running else "",
+        "activeTitle": read_state().get("liveWallTitle", "") if active_running else "",
+        "paused": bool(rt.get("paused", False)) if active_running else False,
+        "items": items,
+    }
+
+
+def stop_processes(keep_state: bool = False) -> None:
+    rt = read_runtime()
+    pids = []
+    if isinstance(rt.get("pids"), list):
+        pids.extend(rt["pids"])
+    elif rt.get("pid"):
+        pids.append(rt["pid"])
+
+    for p in pids:
+        if pid_alive(p):
+            try:
+                # Resume first in case SIGSTOP was active so SIGTERM is delivered immediately
+                os.kill(p, signal.SIGCONT)
+                os.kill(p, signal.SIGTERM)
+            except OSError:
+                pass
+
+    user = os.environ.get("USER", "")
+    for proc_name in ("mpvpaper", "linux-wallpaperengine"):
+        cmd = ["pkill", "-u", user, "-x", proc_name] if user else ["pkill", "-x", proc_name]
+        subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    for fp in (MPV_SOCK, RUNTIME_FILE):
+        try:
+            if os.path.exists(fp):
+                os.remove(fp)
+        except OSError:
+            pass
+
+    if not keep_state:
+        write_state_patch({"liveWallEnabled": False})
+
+
+def mpv_ipc_pause(paused: bool) -> bool:
+    if not os.path.exists(MPV_SOCK):
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.4)
+        s.connect(MPV_SOCK)
+        payload = json.dumps({"command": ["set_property", "pause", bool(paused)]}) + "\n"
+        s.sendall(payload.encode("utf-8"))
+        s.close()
+        return True
+    except Exception:
+        return False
+
+
+def set_paused(paused: bool) -> int:
+    rt = read_runtime()
+    eng = rt.get("engine", "")
+    if eng == "mpvpaper":
+        if mpv_ipc_pause(paused):
+            rt["paused"] = bool(paused)
+            write_runtime(rt)
+    elif eng == "lwe":
+        sig = signal.SIGSTOP if paused else signal.SIGCONT
+        changed = False
+        for p in (rt.get("pids") or []):
+            if pid_alive(p):
+                try:
+                    os.kill(p, sig)
+                    changed = True
+                except OSError:
+                    pass
+        if changed:
+            rt["paused"] = bool(paused)
+            write_runtime(rt)
+    return 0
+
+
+def hypr_monitor_names() -> list[str]:
+    if not shutil.which("hyprctl"):
+        return []
+    try:
+        out = subprocess.check_output(["hyprctl", "monitors", "-j"], text=True, timeout=1.5)
+        ms = json.loads(out)
+        return [str(m.get("name")) for m in ms if m.get("name")]
+    except Exception:
+        return []
+
+
+def sync_matugen_still(still_path: str, output: str = "") -> None:
+    if not still_path or not os.path.isfile(still_path) or not os.path.isfile(RICE_THEME):
+        return
+    cmd = [RICE_THEME, "--keep-live", "--wallpaper", still_path]
+    if output:
+        cmd.extend(["--output", output])
+    subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def apply_live(source: str, kind: str = "", title: str = "", output: str = "", muted: bool = True, fps: int = 60) -> dict:
+    src = source.strip()
+    if not src:
+        return {"ok": False, "error": "Empty wallpaper source"}
+
+    caps = capabilities()
+    fps = 30 if int(fps) <= 30 else 60
+
+    # Auto-infer kind if not provided
+    if not kind:
+        if src.startswith("workshop:"):
+            kind = "scene"
+        elif src.lower().endswith(VIDEO_EXTS):
+            kind = "video"
+        else:
+            kind = "gif"
+
+    # 1. Animated GIF / WebP via awww / swww
+    if kind == "gif":
+        if not os.path.isfile(src):
+            return {"ok": False, "error": f"File not found: {src}"}
+        stop_processes(keep_state=True)
+        sync_matugen_still(src, output)
+        ttl = title or os.path.splitext(os.path.basename(src))[0]
+        write_runtime({"engine": "awww", "source": src, "title": ttl, "paused": False, "pids": []})
+        write_state_patch({
+            "liveWallEnabled": True,
+            "liveWallSource": src,
+            "liveWallKind": "gif",
+            "liveWallTitle": ttl,
+            "liveWallOutput": output,
+            "liveWallMuted": bool(muted),
+            "liveWallFps": fps,
+        })
+        return {"ok": True, "engine": "awww", "source": src, "title": ttl}
+
+    # 2. Video (.mp4 / .webm / .mkv OR Steam Workshop video) via mpvpaper
+    if kind == "video":
+        if not os.path.isfile(src):
+            return {"ok": False, "error": f"Video not found: {src}"}
+        if not caps["hasMpvpaper"]:
+            hint = "doas emerge --ask gui-apps/mpvpaper" if caps["isGentoo"] else "yay -S mpvpaper"
+            notify("mpvpaper not installed", f"Install for video wallpapers: {hint}", "critical")
+            return {"ok": False, "error": f"Missing mpvpaper ({hint})"}
+
+        stop_processes(keep_state=True)
+
+        # Extract HD frame & sync Matugen v4 + Lockscreen + SDDM + static backdrop!
+        still = extract_video_frame(src, high_res=True)
+        if still:
+            sync_matugen_still(still, output)
+
+        mpv_opts = [
+            "loop-file=inf",
+            "hwdec=auto-safe",
+            "no-osd-bar",
+            "panscan=1.0",
+            f"input-ipc-server={MPV_SOCK}",
+        ]
+        if muted:
+            mpv_opts.append("no-audio")
+        if fps <= 30:
+            mpv_opts.append("vf=fps=30")
+
+        target_out = output if output else "*"
+        proc = subprocess.Popen(
+            ["mpvpaper", "-o", " ".join(mpv_opts), target_out, src],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        ttl = title or os.path.splitext(os.path.basename(src))[0]
+        write_runtime({"engine": "mpvpaper", "source": src, "title": ttl, "paused": False, "pids": [proc.pid]})
+        write_state_patch({
+            "liveWallEnabled": True,
+            "liveWallSource": src,
+            "liveWallKind": "video",
+            "liveWallTitle": ttl,
+            "liveWallOutput": output,
+            "liveWallMuted": bool(muted),
+            "liveWallFps": fps,
+        })
+        return {"ok": True, "engine": "mpvpaper", "pid": proc.pid, "source": src, "title": ttl}
+
+    # 3. Steam Wallpaper Engine Scene (workshop:<id>) via linux-wallpaperengine
+    if kind == "scene":
+        wid = src.split(":", 1)[1] if src.startswith("workshop:") else src
+        item_dir = find_workshop_item_dir(wid) if not os.path.isdir(wid) else wid
+        if not item_dir or not os.path.isdir(item_dir):
+            return {"ok": False, "error": f"Workshop item not found: {wid}"}
+        if not caps["hasLwe"]:
+            hint = "github.com/Almamu/linux-wallpaperengine" if caps["isGentoo"] else "yay -S linux-wallpaperengine-git"
+            notify("linux-wallpaperengine not installed", f"Required for Workshop Scene wallpapers: {hint}", "critical")
+            return {"ok": False, "error": f"Missing linux-wallpaperengine ({hint})"}
+
+        stop_processes(keep_state=True)
+
+        # Sync Matugen v4 + Lockscreen + SDDM from Workshop preview image!
+        for pfn in ("preview.jpg", "preview.png", "preview.webp"):
+            cp = os.path.join(item_dir, pfn)
+            if os.path.isfile(cp):
+                sync_matugen_still(cp, output)
+                break
+
+        mons = [output] if output else (hypr_monitor_names() or [""])
+        cmd = ["linux-wallpaperengine", "--fps", str(fps)]
+        if muted:
+            cmd.append("--silent")
+        for m in mons:
+            if m:
+                cmd.extend(["--screen-root", m])
+        cmd.extend(["--bg", item_dir])
+
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        ttl = title or f"Workshop {wid}"
+        write_runtime({"engine": "lwe", "source": f"workshop:{wid}", "title": ttl, "paused": False, "pids": [proc.pid]})
+        write_state_patch({
+            "liveWallEnabled": True,
+            "liveWallSource": f"workshop:{wid}",
+            "liveWallKind": "scene",
+            "liveWallTitle": ttl,
+            "liveWallOutput": output,
+            "liveWallMuted": bool(muted),
+            "liveWallFps": fps,
+        })
+        return {"ok": True, "engine": "lwe", "pid": proc.pid, "source": f"workshop:{wid}", "title": ttl}
+
+    return {"ok": False, "error": f"Unknown kind: {kind}"}
+
+
+def restore_from_state() -> int:
+    st = read_state()
+    if not st.get("liveWallEnabled", False):
+        return 0
+    src = str(st.get("liveWallSource", "") or "").strip()
+    if not src:
+        return 0
+    kind = str(st.get("liveWallKind", "") or "")
+    title = str(st.get("liveWallTitle", "") or "")
+    out = str(st.get("liveWallOutput", "") or "")
+    muted = bool(st.get("liveWallMuted", True))
+    fps = int(st.get("liveWallFps", 60) or 60)
+    res = apply_live(src, kind=kind, title=title, output=out, muted=muted, fps=fps)
+    return 0 if res.get("ok") else 1
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args:
+        print("Usage: qs-livewall status | scan | apply <src> [--kind K] [--title T] [--output O] [--muted 1|0] [--fps 30|60] | pause | resume | stop [--keep-state] | restore", file=sys.stderr)
+        return 1
+
+    cmd = args[0]
+    if cmd == "status":
+        caps = capabilities()
+        rt = read_runtime()
+        st = read_state()
+        active = False
+        if rt.get("engine") in ("mpvpaper", "lwe"):
+            active = any(pid_alive(p) for p in (rt.get("pids") or []))
+        elif rt.get("engine") == "awww":
+            active = bool(st.get("liveWallEnabled", False))
+        print(json.dumps({
+            **caps,
+            "active": active,
+            "paused": bool(rt.get("paused", False)) if active else False,
+            "engine": rt.get("engine", "") if active else "",
+            "source": st.get("liveWallSource", "") if active else "",
+            "title": st.get("liveWallTitle", "") if active else "",
+        }))
+        return 0
+
+    if cmd == "scan":
+        print(json.dumps(scan_items()))
+        return 0
+
+    if cmd == "stop":
+        stop_processes(keep_state=("--keep-state" in args[1:]))
+        print(json.dumps({"ok": True}))
+        return 0
+
+    if cmd == "pause":
+        return set_paused(True)
+
+    if cmd == "resume":
+        return set_paused(False)
+
+    if cmd == "restore":
+        return restore_from_state()
+
+    if cmd == "apply" and len(args) >= 2:
+        src = args[1]
+        kind = ""
+        title = ""
+        out = ""
+        muted = True
+        fps = 60
+        i = 2
+        while i < len(args):
+            a = args[i]
+            if a == "--kind" and i + 1 < len(args):
+                kind = args[i + 1]; i += 2
+            elif a == "--title" and i + 1 < len(args):
+                title = args[i + 1]; i += 2
+            elif a == "--output" and i + 1 < len(args):
+                out = args[i + 1]; i += 2
+            elif a == "--muted" and i + 1 < len(args):
+                muted = args[i + 1].lower() in ("1", "true", "yes", "on"); i += 2
+            elif a == "--fps" and i + 1 < len(args):
+                try:
+                    fps = int(args[i + 1])
+                except ValueError:
+                    fps = 60
+                i += 2
+            else:
+                i += 1
+        res = apply_live(src, kind=kind, title=title, output=out, muted=muted, fps=fps)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
+
+    print(f"Unknown command: {cmd}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

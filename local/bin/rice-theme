@@ -8,6 +8,7 @@ SCHEME=""
 OUTPUT=""
 FORCE_MATUGEN=0
 RESTORE_MONITORS=0
+KEEP_LIVE=0
 
 # Read current state & transition settings from state.json in a single fast pass
 DEFAULT_WALL="/usr/share/hypr/wall0.png"
@@ -66,6 +67,7 @@ while [[ $# -gt 0 ]]; do
         --scheme|-s)        SCHEME="$2"; FORCE_MATUGEN=1; shift 2 ;;
         --force-matugen)    FORCE_MATUGEN=1; shift ;;
         --restore-monitors) RESTORE_MONITORS=1; shift ;;
+        --keep-live)        KEEP_LIVE=1; shift ;;
         *)
             if [[ -z "$WALLPAPER" && -f "$1" ]]; then
                 WALLPAPER="$1"
@@ -218,6 +220,11 @@ SCHEME="${SCHEME:-$DEFAULT_SCHEME}"
 if [[ ! -f "$WALLPAPER" ]]; then
     echo "Error: wallpaper file not found: $WALLPAPER" >&2
     exit 1
+fi
+
+# 0. When setting a normal static wallpaper, stop any running video/scene live wallpaper so it doesn't cover awww!
+if [[ "$KEEP_LIVE" != "1" ]] && [[ -x "$HOME/.local/bin/qs-livewall" ]]; then
+    "$HOME/.local/bin/qs-livewall" stop >/dev/null 2>&1 || true
 fi
 
 # 1. Set wallpaper with smooth transition (all outputs or a single targeted monitor)

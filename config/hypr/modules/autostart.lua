@@ -7,8 +7,8 @@ hl.on("hyprland.start", function()
     -- Polkit authentication agent (multi-distro: systemd hyprpolkitagent or direct binary fallback incl. Gentoo /usr/libexec)
     hl.exec_cmd("bash -lc 'pgrep -f \"[h]yprpolkitagent|[l]xqt-policykit-agent|[p]olkit-kde-authentication-agent|[p]olkit-gnome-authentication-agent\" >/dev/null 2>&1 && exit 0; [ -d /run/systemd/system ] && systemctl --user start hyprpolkitagent 2>/dev/null && exit 0; for p in /usr/libexec/hyprpolkitagent /usr/lib/hyprpolkitagent /usr/bin/lxqt-policykit-agent /usr/libexec/lxqt-policykit-agent /usr/libexec/polkit-kde-authentication-agent-1 /usr/lib/polkit-kde-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1; do if [ -x \"$p\" ]; then exec \"$p\"; fi; done'")
 
-    -- Wallpaper daemon with smooth transitions (awww, with swww fallback) + restore per-monitor wallpapers
-    hl.exec_cmd("bash -lc '(command -v awww-daemon >/dev/null && (awww-daemon >/dev/null 2>&1 &) || (command -v swww-daemon >/dev/null && (swww-daemon >/dev/null 2>&1 &))); sleep 0.5; ~/.local/bin/rice-theme --restore-monitors'")
+    -- Wallpaper daemon with smooth transitions (awww, with swww fallback) + restore static & live wallpapers
+    hl.exec_cmd("bash -lc '(command -v awww-daemon >/dev/null && (awww-daemon >/dev/null 2>&1 &) || (command -v swww-daemon >/dev/null && (swww-daemon >/dev/null 2>&1 &))); sleep 0.5; ~/.local/bin/rice-theme --restore-monitors; [ -x ~/.local/bin/qs-livewall ] && ~/.local/bin/qs-livewall restore'")
 
     -- Main desktop shell (low-RAM tuning: no glthread + bounded glibc arenas & atlas; keeps threaded render loop for safe ScreencopyView teardown)
     hl.exec_cmd("env mesa_glthread=false MALLOC_ARENA_MAX=2 QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024 quickshell")
