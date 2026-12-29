@@ -20,8 +20,17 @@ PanelWindow {
         bottom: true
     }
 
+    readonly property bool isSculptedDock: {
+        const st = ShellState.dockStyle || "auto";
+        if (st === "sculpted") return true;
+        if (st === "floating") return false;
+        return ShellState.barStyle === "crown" || ShellState.barStyle === "attached" || ShellState.barStyle === "island";
+    }
+
     readonly property int dockMarginBottom: ShellState.barPosition === "bottom"
-        ? (ShellState.barHeight + (ShellState.barStyle === "attached" ? 4 : 14))
+        ? (isSculptedDock
+            ? (ShellState.barStyle === "crown" ? Math.max(32, (ShellState.barHeight || 42) - 4) : (ShellState.barHeight || 42))
+            : (ShellState.barHeight + (ShellState.barStyle === "attached" ? 4 : 14)))
         : 0
 
     margins {
@@ -825,24 +834,42 @@ PanelWindow {
         }
     }
 
-    // ── MAIN KOVA M3 EXPRESSIVE DOCK CAPSULE ──
-    Rectangle {
+    // ── MAIN KOVA M3 EXPRESSIVE DOCK CAPSULE (Sculpted Crown Edge-Fused OR Floating Pill) ──
+    Item {
         id: dockPill
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: dockWin.dockShown ? 10 : -(dockWin.iconBox + 34)
-        implicitWidth: dockRow.implicitWidth + 20
-        implicitHeight: dockWin.iconBox + 18
-        radius: Theme.cornerProfile === "sharp" ? Theme.rMd : Math.round((dockWin.iconBox + 18) * 0.40)
-        color: Theme.panelBg
-        border.width: Theme.isSolid ? 1 : 0
-        border.color: Theme.hairline
+        anchors.bottomMargin: dockWin.dockShown ? (dockWin.isSculptedDock ? 0 : 10) : -(dockWin.iconBox + 34)
+        implicitWidth: dockRow.implicitWidth + (dockWin.isSculptedDock ? 56 : 20)
+        implicitHeight: dockWin.iconBox + (dockWin.isSculptedDock ? 16 : 18)
         opacity: dockWin.dockShown ? 1.0 : 0.0
-        scale: dockWin.dockShown ? 1.0 : 0.94
+        scale: dockWin.isSculptedDock ? 1.0 : (dockWin.dockShown ? 1.0 : 0.94)
+        transformOrigin: Item.Bottom
 
         Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(dockWin.dockShown ? 210 : 150); easing.type: Easing.OutExpo } }
         Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135) } }
         Behavior on scale { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutExpo } }
+
+        // Mode A: Sculpted C1-Continuous Concave Wings fused flush into the bottom screen edge
+        CrownSurface {
+            visible: dockWin.isSculptedDock
+            anchors.fill: parent
+            attachEdge: "bottom"
+            attachStart: false
+            attachEnd: false
+            wingRadius: 18
+            outerRadius: Theme.cornerProfile === "sharp" ? Theme.rMd : Theme.rXl
+        }
+
+        // Mode B: Classic Floating Material 3 Pill
+        Rectangle {
+            visible: !dockWin.isSculptedDock
+            anchors.fill: parent
+            radius: Theme.cornerProfile === "sharp" ? Theme.rMd : Math.round((dockWin.iconBox + 18) * 0.40)
+            color: Theme.panelBg
+            border.width: Theme.isSolid ? 1 : 0
+            border.color: Theme.hairline
+        }
 
         HoverHandler {
             id: dockHover
@@ -859,7 +886,9 @@ PanelWindow {
 
         RowLayout {
             id: dockRow
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: dockWin.isSculptedDock ? 2 : 0
             spacing: 7
 
             // 1. Pinned Applications
