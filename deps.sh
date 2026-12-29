@@ -888,7 +888,7 @@ install_deps() {
             local official_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
                 quickshell matugen awww
-                lua python git curl jq xdg-utils libnotify
+                lua python python-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-pulse wireplumber playerctl cava
                 grim slurp satty wf-recorder cliphist wl-clipboard
                 networkmanager bluez bluez-utils
@@ -950,7 +950,7 @@ install_deps() {
 
         debian)
             local deb_pkgs=(
-                git curl jq lua5.4 python3 xdg-utils libnotify-bin
+                git curl jq lua5.4 python3 python3-pil xdg-utils libnotify-bin
                 pipewire pipewire-pulse wireplumber playerctl cava
                 grim slurp wf-recorder wl-clipboard
                 network-manager bluez
@@ -1010,7 +1010,7 @@ install_deps() {
             local fed_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
                 quickshell matugen awww swww
-                lua python3 git curl jq xdg-utils libnotify
+                lua python3 python3-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-utils pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp satty wf-recorder cliphist wl-clipboard
                 NetworkManager bluez
@@ -1056,7 +1056,7 @@ install_deps() {
 
             local suse_core_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-                awww lua54 python3 git curl jq xdg-utils libnotify-tools opi
+                awww lua54 python3 python3-Pillow git curl jq xdg-utils libnotify-tools opi
                 pipewire pipewire-tools pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp wf-recorder cliphist wl-clipboard
                 NetworkManager bluez
@@ -1101,7 +1101,7 @@ install_deps() {
             local gentoo_base_candidates=(
                 gui-wm/hyprland gui-apps/hyprlock gui-apps/hypridle
                 gui-apps/hyprsunset gui-apps/hyprpicker
-                dev-lang/lua dev-lang/python dev-vcs/git net-misc/curl app-misc/jq
+                dev-lang/lua dev-lang/python dev-python/pillow dev-vcs/git net-misc/curl app-misc/jq
                 x11-misc/xdg-utils x11-libs/libnotify
                 media-video/pipewire media-video/wireplumber media-sound/playerctl media-sound/cava
                 gui-apps/grim gui-apps/slurp gui-apps/wf-recorder gui-apps/wl-clipboard
@@ -1244,7 +1244,7 @@ install_deps() {
 
         void)
             local void_pkgs=(
-                git curl jq lua54 python3 xdg-utils libnotify
+                git curl jq lua54 python3 python3-Pillow xdg-utils libnotify
                 pipewire wireplumber playerctl cava
                 grim slurp wf-recorder wl-clipboard
                 NetworkManager bluez

@@ -6,6 +6,8 @@ Generates a crisp, 4x-supersampled Material 3 cursor theme (`Kova-Tinted`) in
 Matugen v4 wallpaper palette sync — zero external tools (`xcursorgen` not needed!).
 """
 
+from __future__ import annotations
+
 import json
 import math
 import os
@@ -14,12 +16,13 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 try:
     from PIL import Image, ImageDraw, ImageFilter
+    HAS_PIL = True
 except ImportError:
-    print(json.dumps({"ok": False, "error": "Python Pillow (PIL) is required for cursor generation"}))
-    raise SystemExit(1)
+    HAS_PIL = False
 
 HOME = os.path.expanduser("~")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
@@ -99,8 +102,8 @@ def read_json(path: str) -> dict:
         return {}
 
 
-def write_xcursor(out_path: str, frames: list[tuple[int, Image.Image, int, int]]) -> None:
-    """Write a native freedesktop Xcursor v1.0 binary directly (zero xcursorgen needed)."""
+def write_xcursor_raw(out_path: str, frames: list[tuple[int, int, int, bytes, int, int]]) -> None:
+    """Write a native freedesktop Xcursor v1.0 binary directly from premultiplied BGRA bytes."""
     ntoc = len(frames)
     header_size = 16
     toc_size = 12 * ntoc
@@ -108,30 +111,13 @@ def write_xcursor(out_path: str, frames: list[tuple[int, Image.Image, int, int]]
     offsets = []
     cur_off = header_size + toc_size
 
-    for nom_size, img, xhot, yhot in frames:
-        rgba = img.convert("RGBA")
-        w, h = rgba.size
-        raw = rgba.tobytes()
-        # Premultiplied little-endian ARGB32 -> byte order B, G, R, A
-        px = bytearray(len(raw))
-        for i in range(0, len(raw), 4):
-            a = raw[i + 3]
-            if a == 255:
-                px[i] = raw[i + 2]
-                px[i + 1] = raw[i + 1]
-                px[i + 2] = raw[i]
-                px[i + 3] = 255
-            elif a > 0:
-                px[i] = (raw[i + 2] * a + 127) // 255
-                px[i + 1] = (raw[i + 1] * a + 127) // 255
-                px[i + 2] = (raw[i] * a + 127) // 255
-                px[i + 3] = a
+    for nom_size, w, h, bgra_bytes, xhot, yhot in frames:
         chunk_hdr = struct.pack(
             "<IIIIIIIII",
             36, XCURSOR_IMAGE_TYPE, nom_size, 1, w, h, xhot, yhot, 50,
         )
         offsets.append((nom_size, cur_off))
-        chunk = chunk_hdr + bytes(px)
+        chunk = chunk_hdr + bgra_bytes
         chunks.append(chunk)
         cur_off += len(chunk)
 
@@ -141,6 +127,162 @@ def write_xcursor(out_path: str, frames: list[tuple[int, Image.Image, int, int]]
             f.write(struct.pack("<III", XCURSOR_IMAGE_TYPE, nom_size, off))
         for ch in chunks:
             f.write(ch)
+
+
+def _rgba_to_premul_bgra(raw: bytes) -> bytes:
+    px = bytearray(len(raw))
+    for i in range(0, len(raw), 4):
+        a = raw[i + 3]
+        if a == 255:
+            px[i] = raw[i + 2]
+            px[i + 1] = raw[i + 1]
+            px[i + 2] = raw[i]
+            px[i + 3] = 255
+        elif a > 0:
+            px[i] = (raw[i + 2] * a + 127) // 255
+            px[i + 1] = (raw[i + 1] * a + 127) // 255
+            px[i + 2] = (raw[i] * a + 127) // 255
+            px[i + 3] = a
+    return bytes(px)
+
+
+# ---- Pure-Python Stdlib SDF Anti-Aliased Fallback Renderer (Zero Pillow Required!) ----
+def _seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    l2 = dx * dx + dy * dy
+    if l2 <= 1e-9:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _poly_sdf(px: float, py: float, poly: list[tuple[float, float]]) -> float:
+    """Signed distance to polygon (<0 inside, >0 outside)."""
+    inside = False
+    min_d = 1e9
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        d = _seg_dist(px, py, x1, y1, x2, y2)
+        if d < min_d:
+            min_d = d
+        if ((y1 > py) != (y2 > py)) and (px < (x2 - x1) * (py - y1) / (y2 - y1 + 1e-12) + x1):
+            inside = not inside
+    return -min_d if inside else min_d
+
+
+def _render_cursor_stdlib(shape: str, size: int, fill_rgb: tuple[int, int, int], out_rgb: tuple[int, int, int]) -> tuple[bytes, int, int]:
+    """Pure stdlib signed-distance-field anti-aliased cursor renderer (works with zero PIL/Pillow)."""
+    S = float(size)
+    stroke = max(1.15, S * 0.062)
+    aa = 0.85
+    fr, fg, fb = fill_rgb
+    orr, org, orb = out_rgb
+
+    def pt(x: float, y: float) -> tuple[float, float]:
+        return (x * S, y * S)
+
+    xhot, yhot = size // 2, size // 2
+    # Define shape SDF in pixels: returns (fill_sdf, out_sdf, override_fill_rgb_or_None)
+    if shape == "default":
+        poly = [pt(0.14, 0.08), pt(0.14, 0.80), pt(0.32, 0.63), pt(0.45, 0.89), pt(0.57, 0.83), pt(0.44, 0.58), pt(0.68, 0.57)]
+        xhot, yhot = round(0.14 * size), round(0.08 * size)
+        def eval_px(x: float, y: float):
+            d = _poly_sdf(x, y, poly)
+            return d, d - stroke, None
+    elif shape == "pointer":
+        poly = [pt(0.28, 0.08), pt(0.28, 0.64), pt(0.18, 0.54), pt(0.11, 0.62), pt(0.32, 0.88), pt(0.64, 0.88), pt(0.76, 0.64), pt(0.76, 0.44), pt(0.44, 0.40), pt(0.44, 0.08)]
+        xhot, yhot = round(0.36 * size), round(0.10 * size)
+        def eval_px(x: float, y: float):
+            d = min(_poly_sdf(x, y, poly), math.hypot(x - 0.36 * S, y - 0.12 * S) - 0.08 * S)
+            return d, d - stroke, None
+    elif shape == "text":
+        cx, top, bot, ser = S * 0.5, S * 0.14, S * 0.86, S * 0.16
+        hw = max(0.85, S * 0.032)
+        def eval_px(x: float, y: float):
+            d = min(_seg_dist(x, y, cx, top, cx, bot), _seg_dist(x, y, cx - ser, top, cx + ser, top), _seg_dist(x, y, cx - ser, bot, cx + ser, bot)) - hw
+            return d, d - stroke, None
+    elif shape == "crosshair":
+        c, arm, gap = S * 0.5, S * 0.34, S * 0.09
+        hw = max(0.8, S * 0.028)
+        def eval_px(x: float, y: float):
+            d = min(
+                _seg_dist(x, y, c - arm, c, c - gap, c),
+                _seg_dist(x, y, c + gap, c, c + arm, c),
+                _seg_dist(x, y, c, c - arm, c, c - gap),
+                _seg_dist(x, y, c, c + gap, c, c + arm),
+                math.hypot(x - c, y - c) - max(0.8, S * 0.03),
+            ) - hw
+            return d, d - stroke, None
+    elif shape == "move":
+        c, arm, ah = S * 0.5, S * 0.34, S * 0.13
+        hw = max(0.85, S * 0.03)
+        tris = [
+            [(c, c - arm), (c - ah, c - arm + ah), (c + ah, c - arm + ah)],
+            [(c, c + arm), (c - ah, c + arm - ah), (c + ah, c + arm - ah)],
+            [(c - arm, c), (c - arm + ah, c - ah), (c - arm + ah, c + ah)],
+            [(c + arm, c), (c + arm - ah, c - ah), (c + arm - ah, c + ah)],
+        ]
+        def eval_px(x: float, y: float):
+            d = min(
+                _seg_dist(x, y, c - arm + ah * 0.5, c, c + arm - ah * 0.5, c) - hw,
+                _seg_dist(x, y, c, c - arm + ah * 0.5, c, c + arm - ah * 0.5) - hw,
+                *(_poly_sdf(x, y, t) for t in tris),
+            )
+            return d, d - stroke, None
+    elif shape in ("sb_h_double_arrow", "sb_v_double_arrow", "bd_double_arrow", "fd_double_arrow"):
+        ang = {"sb_h_double_arrow": 0.0, "sb_v_double_arrow": math.pi * 0.5, "bd_double_arrow": math.pi * 0.25, "fd_double_arrow": -math.pi * 0.25}[shape]
+        c, arm, ah = S * 0.5, S * 0.34, S * 0.14
+        ca, sa = math.cos(ang), math.sin(ang)
+        def rot(ux: float, uy: float) -> tuple[float, float]:
+            return (c + ux * ca - uy * sa, c + ux * sa + uy * ca)
+        p1, p2 = rot(-arm + ah * 0.5, 0), rot(arm - ah * 0.5, 0)
+        t1 = [rot(-arm, 0), rot(-arm + ah, -ah), rot(-arm + ah, ah)]
+        t2 = [rot(arm, 0), rot(arm - ah, -ah), rot(arm - ah, ah)]
+        hw = max(0.85, S * 0.03)
+        def eval_px(x: float, y: float):
+            d = min(_seg_dist(x, y, p1[0], p1[1], p2[0], p2[1]) - hw, _poly_sdf(x, y, t1), _poly_sdf(x, y, t2))
+            return d, d - stroke, None
+    elif shape == "not-allowed":
+        c, r, ir, off = S * 0.5, S * 0.31, S * 0.20, S * 0.20
+        hw = max(1.0, S * 0.038)
+        def eval_px(x: float, y: float):
+            rc = math.hypot(x - c, y - c)
+            ring = abs(rc - (r + ir) * 0.5) - (r - ir) * 0.5
+            bar = _seg_dist(x, y, c - off, c - off, c + off, c + off) - hw
+            d = min(ring, bar)
+            return d, d - stroke * 0.85, (220, 72, 82)
+    else:  # wait
+        c, r, ir = S * 0.5, S * 0.30, S * 0.15
+        def eval_px(x: float, y: float):
+            rc = math.hypot(x - c, y - c)
+            ring = abs(rc - (r + ir) * 0.5) - (r - ir) * 0.5
+            return ring, ring - stroke * 0.85, None
+
+    raw = bytearray(size * size * 4)
+    idx = 0
+    for py in range(size):
+        fy = py + 0.5
+        for px in range(size):
+            fx = px + 0.5
+            df, do, ov = eval_px(fx, fy)
+            if do < aa:
+                cf = max(0.0, min(1.0, (aa - df) / (2.0 * aa)))
+                co = max(0.0, min(1.0, (aa - do) / (2.0 * aa)))
+                cr, cg, cb = ov if ov else (fr, fg, fb)
+                # Blend fill over outline smoothly
+                r = int(round(cr * cf + orr * (1.0 - cf)))
+                g = int(round(cg * cf + org * (1.0 - cf)))
+                b = int(round(cb * cf + orb * (1.0 - cf)))
+                a = int(round(co * 255.0))
+                raw[idx] = r
+                raw[idx + 1] = g
+                raw[idx + 2] = b
+                raw[idx + 3] = a
+            idx += 4
+
+    return _rgba_to_premul_bgra(bytes(raw)), max(0, min(size - 1, xhot)), max(0, min(size - 1, yhot))
 
 
 def _add_soft_shadow(img: Image.Image, scale: int) -> Image.Image:
@@ -372,10 +514,17 @@ def generate_theme(fill_hex: str, fill_rgb: tuple[int, int, int], out_rgb: tuple
     for shape, aliases in SYMLINK_ALIASES.items():
         frames = []
         for sz in SIZES:
-            im, xh, yh = render_cursor_shape(shape, sz, fill_rgb, out_rgb)
-            frames.append((sz, im, xh, yh))
+            if HAS_PIL and not os.environ.get("KOVA_CURSOR_STDLIB"):
+                im, xh, yh = render_cursor_shape(shape, sz, fill_rgb, out_rgb)
+                rgba = im.convert("RGBA")
+                w, h = rgba.size
+                bgra = _rgba_to_premul_bgra(rgba.tobytes())
+                frames.append((sz, w, h, bgra, xh, yh))
+            else:
+                bgra, xh, yh = _render_cursor_stdlib(shape, sz, fill_rgb, out_rgb)
+                frames.append((sz, sz, sz, bgra, xh, yh))
         target_file = os.path.join(CURSORS_DIR, shape)
-        write_xcursor(target_file, frames)
+        write_xcursor_raw(target_file, frames)
         for al in aliases:
             lp = os.path.join(CURSORS_DIR, al)
             if os.path.lexists(lp):
@@ -391,9 +540,11 @@ def generate_theme(fill_hex: str, fill_rgb: tuple[int, int, int], out_rgb: tuple
 
 def apply_live(size: int) -> None:
     sz = max(16, min(48, int(size)))
-    # Force Hyprland to flush cached Kova-Tinted cursor bitmaps by briefly flipping theme
+    # Reliably flush Hyprland's cached Kova-Tinted bitmaps even if Adwaita is absent on Arch/minimal setups
     if shutil.which("hyprctl"):
-        subprocess.run(["hyprctl", "setcursor", "Adwaita", str(sz)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        bump = sz + 1 if sz < 48 else sz - 1
+        subprocess.run(["hyprctl", "setcursor", "default", str(bump)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        time.sleep(0.05)
     if os.path.isfile(HYPR_SYNC) and os.access(HYPR_SYNC, os.X_OK):
         subprocess.run([HYPR_SYNC, "cursor", THEME_NAME, str(sz)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     elif shutil.which("hyprctl"):
