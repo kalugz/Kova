@@ -561,10 +561,17 @@ offer_zsh_shell() {
     fi
 
     if $AUTO_YES; then
-        if chsh -s "$zsh_bin" </dev/null 2>/dev/null; then
+        # Try cached sudo/doas first (PAM chsh prompts for password unless invoked as root!)
+        if command -v sudo >/dev/null 2>&1 && sudo -n chsh -s "$zsh_bin" "$USER" </dev/null >/dev/null 2>&1; then
+            ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
+        elif command -v sudo >/dev/null 2>&1 && sudo -n usermod -s "$zsh_bin" "$USER" </dev/null >/dev/null 2>&1; then
+            ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
+        elif command -v doas >/dev/null 2>&1 && doas -n usermod -s "$zsh_bin" "$USER" </dev/null >/dev/null 2>&1; then
+            ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
+        elif chsh -s "$zsh_bin" </dev/null >/dev/null 2>&1; then
             ok "Default login shell changed to $zsh_bin (log out and back in to apply)."
         else
-            info "Tip: switch your default shell to Zsh with: chsh -s $zsh_bin"
+            warn "Could not change default shell non-interactively — run once: chsh -s $zsh_bin"
         fi
     elif [[ -t 0 ]]; then
         read -r -p "Set Zsh ($zsh_bin) as your default login shell? [y/N]: " ans

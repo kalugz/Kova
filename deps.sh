@@ -938,7 +938,10 @@ install_deps() {
             if [[ ${#aur_fallback[@]} -gt 0 ]]; then
                 if [[ -n "$aur_helper" ]]; then
                     info "Installing remaining packages via $aur_helper: ${aur_fallback[*]}"
-                    run "$aur_helper" -S --needed --noconfirm "${aur_fallback[@]}" || \
+                    local aur_flags=(-S --needed --noconfirm)
+                    [[ "$aur_helper" == "paru" ]] && aur_flags+=(--skipreview)
+                    [[ "$aur_helper" == "yay" ]] && aur_flags+=(--answerdiff None --answerclean None)
+                    run "$aur_helper" "${aur_flags[@]}" "${aur_fallback[@]}" || \
                         warn "Some AUR packages failed to install: ${aur_fallback[*]}"
                 else
                     warn "No AUR helper (paru/yay/pikaur/trizen) found."

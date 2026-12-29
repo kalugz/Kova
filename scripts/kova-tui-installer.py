@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import termios
+import threading
 import time
 import tty
 
@@ -272,7 +273,8 @@ def probe_system():
     sddm_installed = os.path.isfile("/usr/share/sddm/themes/kova/Main.qml")
     has_sddm = bool(shutil.which("sddm") or shutil.which("sddm-greeter-qt6"))
     has_ly = bool(shutil.which("ly") or shutil.which("ly-dm"))
-    priv_cmd = "doas" if shutil.which("doas") else ("sudo" if shutil.which("sudo") else "")
+    has_doas_cfg = bool(shutil.which("doas") and os.path.isfile("/etc/doas.conf"))
+    priv_cmd = "doas" if has_doas_cfg else ("sudo" if shutil.which("sudo") else ("doas" if shutil.which("doas") else ""))
     env_lang = (os.environ.get("LANG", "") or os.environ.get("LC_ALL", "")).lower()
 
     return {
@@ -1218,6 +1220,7 @@ class KovaInstallerApp:
         frame = 0
         proc = subprocess.Popen(
             cmd,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -1251,7 +1254,7 @@ class KovaInstallerApp:
                 except BlockingIOError:
                     chunk = ""
                 if chunk:
-                    buf += chunk
+                    buf += chunk.replace("\r", "\n")
                     while "\n" in buf:
                         ln, buf = buf.split("\n", 1)
                         ln = strip_ansi(ln).strip()
@@ -1325,6 +1328,42 @@ class KovaInstallerApp:
                     logs.append("[WARN] Fastfetch preset skipped (fastfetch not ready yet)")
         return 0
 
+    def _prepare_privileges(self):
+        """Pre-authenticate sudo ONCE before brewing so pacman, Zsh chsh & SDDM/Ly stay 100% inside the TUI!"""
+        needs_priv = (not self.dry_run) and (self.do_deps or self.do_zsh or self.login_manager != "none")
+        if not needs_priv:
+            return True, None
+
+        priv = self.sys.get("priv_cmd") or ""
+        if priv == "sudo":
+            chk = subprocess.run(["sudo", "-n", "true"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if chk.returncode != 0:
+                self.term.leave()
+                msg = (
+                    "Wymagane jednorazowe hasło administratora (sudo) — reszta instalacji przebiegnie już w TUI"
+                    if self.lang == "pl"
+                    else "Administrator password required once (sudo) — installation will stay inside the Kova TUI"
+                )
+                print(f"\n{C_CYAN}{BOLD}── Kova: {msg} ──{RESET}\n")
+                rc = subprocess.call(["sudo", "-v"])
+                self.term.enter()
+                if rc != 0:
+                    return False, None
+
+            stop_evt = threading.Event()
+            def _keepalive():
+                while not stop_evt.wait(45.0):
+                    subprocess.run(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=_keepalive, daemon=True).start()
+            return True, stop_evt
+
+        if priv == "doas":
+            # If doas has `persist` or `nopass` enabled, we can stream inside the TUI too
+            chk = subprocess.run(["doas", "-n", "true"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return (chk.returncode == 0), None
+
+        return False, None
+
     def run_install(self):
         stages = [
             {"id": "probe",  "label": self.t("stage_probe"),  "state": "pending", "elapsed": 0.0},
@@ -1335,86 +1374,95 @@ class KovaInstallerApp:
             {"id": "verify", "label": self.t("stage_verify"), "state": "pending", "elapsed": 0.0},
         ]
         logs = []
+        can_stream_priv, sudo_stop_evt = self._prepare_privileges()
         start_ts = time.monotonic()
         env = {**os.environ, "KOVA_FROM_INSTALLER": "1"}
 
-        # Stage 0: Quick environment check animation (0 -> 10%)
-        stages[0]["state"] = "running"
-        s0 = time.monotonic()
-        logs.append(f"▸ Kova {self.version} · {self.sys['os_name']} ({self.sys['init']}) · GPU: {self.sys['gpu_label']}")
-        logs.append(f"▸ Repo: {REPO_DIR}")
-        for f in range(8):
-            stages[0]["elapsed"] = time.monotonic() - s0
-            self.term.render(self.render_install_screen(stages, 0, 2 + f, f, time.monotonic() - start_ts, f"{self.sys['os_name']} · {self.device}", logs))
-            time.sleep(0.06)
-        stages[0]["state"] = "done"
+        try:
+            # Stage 0: Quick environment check animation (0 -> 10%)
+            stages[0]["state"] = "running"
+            s0 = time.monotonic()
+            logs.append(f"▸ Kova {self.version} · {self.sys['os_name']} ({self.sys['init']}) · GPU: {self.sys['gpu_label']}")
+            logs.append(f"▸ Repo: {REPO_DIR}")
+            for f in range(8):
+                stages[0]["elapsed"] = time.monotonic() - s0
+                self.term.render(self.render_install_screen(stages, 0, 2 + f, f, time.monotonic() - start_ts, f"{self.sys['os_name']} · {self.device}", logs))
+                time.sleep(0.06)
+            stages[0]["state"] = "done"
 
-        # Stage 1: Dependencies (deps.sh) (10 -> 45%)
-        if self.do_deps and os.path.isfile(DEPS_SH):
-            deps_cmd = [DEPS_SH, f"--{self.device}", "--gpu", self.gpu_mode]
-            if self.sys["is_gentoo"] and self.gentoo_binpkg:
-                deps_cmd.append("--binpkg")
-            if self.dry_run:
-                deps_cmd.append("--dry-run")
-                self._run_streamed_stage(deps_cmd, env, stages, 1, 10, 45, logs, start_ts, "deps.sh --dry-run")
+            # Stage 1: Dependencies (deps.sh) (10 -> 45%) — streams LIVE inside the TUI!
+            if self.do_deps and os.path.isfile(DEPS_SH):
+                deps_cmd = [DEPS_SH, "--yes", f"--{self.device}", "--gpu", self.gpu_mode]
+                if self.sys["is_gentoo"] and self.gentoo_binpkg:
+                    deps_cmd.append("--binpkg")
+                if self.dry_run:
+                    deps_cmd.append("--dry-run")
+                    self._run_streamed_stage(deps_cmd, env, stages, 1, 10, 45, logs, start_ts, "deps.sh --dry-run")
+                elif can_stream_priv:
+                    self._run_streamed_stage(deps_cmd, env, stages, 1, 10, 45, logs, start_ts, "deps.sh (installing packages)")
+                else:
+                    # Fallback for non-persist doas: cleanly hand off TTY then resume TUI
+                    stages[1]["state"] = "running"
+                    s1 = time.monotonic()
+                    self.term.leave()
+                    print(f"\n{C_CYAN}{BOLD}── Kova: Running dependency manager (deps.sh) ──{RESET}\n")
+                    rc = subprocess.call(deps_cmd, env=env)
+                    print(f"\n{C_GREEN}── Returning to Kova TUI installer... ──{RESET}")
+                    time.sleep(0.5)
+                    self.term.enter()
+                    stages[1]["elapsed"] = time.monotonic() - s1
+                    stages[1]["state"] = "done" if rc == 0 else "warn"
+                    logs.append("[OK] Dependency manager completed" if rc == 0 else f"[WARN] deps.sh exited with code {rc}")
+
+            # Stage 2: Symlinks, backups & Zsh default shell via install.sh --no-tui --yes --skip-deps (45 -> 72%)
+            if self.do_links:
+                inst_cmd = [INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--gpu", self.gpu_mode]
+                if not self.do_zsh:
+                    inst_cmd.append("--no-chsh")
+                if self.dry_run:
+                    inst_cmd.append("--dry-run")
+                self._run_streamed_stage(inst_cmd, env, stages, 2, 45, 72, logs, start_ts, "install.sh (backup, symlinks & Zsh)")
+
+            # Stage 3: Apply selected Kova bar style, surface, language & Fastfetch (72 -> 84%)
+            stages[3]["state"] = "running"
+            s3 = time.monotonic()
+            self._apply_initial_kova_choices(logs)
+            for f in range(8):
+                stages[3]["elapsed"] = time.monotonic() - s3
+                self.term.render(self.render_install_screen(stages, 3, 72 + f * 1.5, f, time.monotonic() - start_ts, f"{self.bar_style} · {self.surface_mode} · {self.lang}", logs))
+                time.sleep(0.06)
+            stages[3]["state"] = "done"
+
+            # Stage 4: Optional Login Manager Setup (SDDM + Kova Qt6 Theme OR Ly TUI) (84 -> 92%) — streams inside TUI!
+            if self.login_manager != "none":
+                dm_cmd = [INSTALL_SH, "--only-dm", "--dm", self.login_manager]
+                if self.sys["is_gentoo"] and self.gentoo_binpkg:
+                    dm_cmd.append("--binpkg")
+                if self.dry_run:
+                    dm_cmd.append("--dry-run")
+                    self._run_streamed_stage(dm_cmd, env, stages, 4, 84, 92, logs, start_ts, f"install.sh --only-dm --dm {self.login_manager}")
+                elif can_stream_priv:
+                    self._run_streamed_stage(dm_cmd, env, stages, 4, 84, 92, logs, start_ts, f"Setting up {self.login_manager.upper()} login manager")
+                else:
+                    stages[4]["state"] = "running"
+                    s4 = time.monotonic()
+                    self.term.leave()
+                    print(f"\n{C_CYAN}{BOLD}── Kova: Setting up Login Manager ({self.login_manager.upper()}) ──{RESET}\n")
+                    rc = subprocess.call(dm_cmd, env=env)
+                    time.sleep(0.6)
+                    self.term.enter()
+                    stages[4]["elapsed"] = time.monotonic() - s4
+                    stages[4]["state"] = "done" if rc == 0 else "warn"
+                    logs.append(f"[OK] Login Manager ({self.login_manager.upper()}) configured" if rc == 0 else f"[WARN] Login Manager ({self.login_manager}) setup skipped or warned")
+
+            # Stage 5: Final Runtime Verification via deps.sh --check-only (92 -> 100%)
+            if os.path.isfile(DEPS_SH):
+                self._run_streamed_stage([DEPS_SH, "--check-only"], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
             else:
-                # Real package installs may prompt for doas/sudo password -> cleanly hand off terminal then resume TUI
-                stages[1]["state"] = "running"
-                s1 = time.monotonic()
-                self.term.leave()
-                print(f"\n{C_CYAN}{BOLD}── Kova: Running dependency manager (deps.sh) ──{RESET}\n")
-                rc = subprocess.call(deps_cmd, env=env)
-                print(f"\n{C_GREEN}── Returning to Kova TUI installer... ──{RESET}")
-                time.sleep(0.5)
-                self.term.enter()
-                stages[1]["elapsed"] = time.monotonic() - s1
-                stages[1]["state"] = "done" if rc == 0 else "warn"
-                logs.append("[OK] Dependency manager completed" if rc == 0 else f"[WARN] deps.sh exited with code {rc}")
-
-        # Stage 2: Symlinks, backups & Zsh via install.sh --no-tui --skip-deps (45 -> 72%)
-        if self.do_links:
-            inst_cmd = [INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--gpu", self.gpu_mode]
-            if not self.do_zsh:
-                inst_cmd.append("--no-chsh")
-            if self.dry_run:
-                inst_cmd.append("--dry-run")
-            self._run_streamed_stage(inst_cmd, env, stages, 2, 45, 72, logs, start_ts, "install.sh (backup & symlinks)")
-
-        # Stage 3: Apply selected Kova bar style, surface, language & Fastfetch (72 -> 84%)
-        stages[3]["state"] = "running"
-        s3 = time.monotonic()
-        self._apply_initial_kova_choices(logs)
-        for f in range(8):
-            stages[3]["elapsed"] = time.monotonic() - s3
-            self.term.render(self.render_install_screen(stages, 3, 72 + f * 1.5, f, time.monotonic() - start_ts, f"{self.bar_style} · {self.surface_mode} · {self.lang}", logs))
-            time.sleep(0.06)
-        stages[3]["state"] = "done"
-
-        # Stage 4: Optional Login Manager Setup (SDDM + Kova Qt6 Theme OR Ly TUI) (84 -> 92%)
-        if self.login_manager != "none":
-            dm_cmd = [INSTALL_SH, "--only-dm", "--dm", self.login_manager]
-            if self.sys["is_gentoo"] and self.gentoo_binpkg:
-                dm_cmd.append("--binpkg")
-            if self.dry_run:
-                dm_cmd.append("--dry-run")
-                self._run_streamed_stage(dm_cmd, env, stages, 4, 84, 92, logs, start_ts, f"install.sh --only-dm --dm {self.login_manager}")
-            else:
-                stages[4]["state"] = "running"
-                s4 = time.monotonic()
-                self.term.leave()
-                print(f"\n{C_CYAN}{BOLD}── Kova: Setting up Login Manager ({self.login_manager.upper()}) ──{RESET}\n")
-                rc = subprocess.call(dm_cmd, env=env)
-                time.sleep(0.6)
-                self.term.enter()
-                stages[4]["elapsed"] = time.monotonic() - s4
-                stages[4]["state"] = "done" if rc == 0 else "warn"
-                logs.append(f"[OK] Login Manager ({self.login_manager.upper()}) configured" if rc == 0 else f"[WARN] Login Manager ({self.login_manager}) setup skipped or warned")
-
-        # Stage 5: Final Runtime Verification via deps.sh --check-only (92 -> 100%)
-        if os.path.isfile(DEPS_SH):
-            self._run_streamed_stage([DEPS_SH, "--check-only"], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
-        else:
-            stages[5]["state"] = "done"
+                stages[5]["state"] = "done"
+        finally:
+            if sudo_stop_evt is not None:
+                sudo_stop_evt.set()
 
         # Final 100% steaming coffee celebration screen!
         total_final = time.monotonic() - start_ts
