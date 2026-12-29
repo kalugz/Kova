@@ -82,6 +82,10 @@ ShellRoot {
             ShellState.openFocusPopup();
         }
 
+        function openWeatherPopup(): void {
+            ShellState.openWeatherPopup();
+        }
+
         function lockScreen(): void {
             ShellState.lockScreen();
         }

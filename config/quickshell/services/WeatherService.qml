@@ -6,19 +6,30 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // Coordinates loaded dynamically from Vitrum Settings (ShellState -> state.json)
+    // Coordinates loaded dynamically from Kova Studio (ShellState -> state.json)
     readonly property string city: ShellState.weatherCity || "Gorzów Wlkp."
     readonly property real latitude: ShellState.weatherLat || 52.7325
     readonly property real longitude: ShellState.weatherLon || 15.2369
 
     property bool loaded: false
+    property bool loading: false
     property int weatherCode: -1
     property string tempC: "--"
     property string feelsLikeC: "--"
     readonly property string description: loaded ? I18n.weatherDesc(weatherCode) : I18n.t("loadingWeather")
     property string humidity: "--"
     property string windKmh: "--"
+    property string rainPct: "0"
     property string icon: "󰖐"
+    property bool isDayNow: true
+    property string sunriseStr: "06:30"
+    property string sunsetStr: "19:30"
+    property real solarProgress: 0.5
+    property int currentSlotIndex: 4
+    property var forecastDays: []
+
+    onLatitudeChanged: refresh()
+    onLongitudeChanged: refresh()
 
     function iconForWmo(code, isDay) {
         switch (code) {
@@ -37,8 +48,162 @@ Singleton {
         }
     }
 
+    function extractHHMM(isoStr, fallback) {
+        if (!isoStr || typeof isoStr !== "string") return fallback;
+        const tIdx = isoStr.indexOf("T");
+        if (tIdx >= 0 && isoStr.length >= tIdx + 6) {
+            return isoStr.slice(tIdx + 1, tIdx + 6);
+        }
+        return fallback;
+    }
+
+    function hhmmToMinutes(hhmm, fallbackMin) {
+        if (!hhmm || hhmm.indexOf(":") < 0) return fallbackMin;
+        const parts = hhmm.split(":");
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        if (isNaN(h) || isNaN(m)) return fallbackMin;
+        return h * 60 + m;
+    }
+
+    function computeSolarProgress(srStr, ssStr, isDay) {
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        const srMin = hhmmToMinutes(srStr, 390);
+        const ssMin = hhmmToMinutes(ssStr, 1170);
+        if (isDay && ssMin > srMin) {
+            return Math.max(0.0, Math.min(1.0, (nowMin - srMin) / (ssMin - srMin)));
+        }
+        // Night arc progress (from sunset through midnight to sunrise)
+        const nightSpan = (1440 - ssMin) + srMin;
+        if (nightSpan <= 0) return 0.5;
+        const elapsed = nowMin >= ssMin ? (nowMin - ssMin) : ((1440 - ssMin) + nowMin);
+        return Math.max(0.0, Math.min(1.0, elapsed / nightSpan));
+    }
+
+    function dayShortName(dateIso) {
+        if (!dateIso || typeof dateIso !== "string") return "";
+        const p = dateIso.split("-");
+        if (p.length !== 3) return dateIso;
+        const dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+        const wd = I18n.weekdays;
+        // JS getDay(): 0=Sun..6=Sat -> I18n.weekdays: 0=Mon..6=Sun
+        const idx = (dt.getDay() + 6) % 7;
+        return (wd && wd.length === 7) ? wd[idx] : Qt.formatDate(dt, "ddd");
+    }
+
+    function parsePayload(rawText) {
+        if (!rawText || rawText.trim().length === 0) return;
+        try {
+            const obj = JSON.parse(rawText);
+            const cur = obj.current;
+            const daily = obj.daily;
+            const hourly = obj.hourly;
+            const now = new Date();
+            root.currentSlotIndex = Math.max(0, Math.min(7, Math.floor(now.getHours() / 3)));
+
+            if (cur) {
+                root.tempC = String(Math.round(cur.temperature_2m));
+                root.feelsLikeC = String(Math.round(cur.apparent_temperature));
+                root.humidity = String(Math.round(cur.relative_humidity_2m));
+                root.windKmh = String(Math.round(cur.wind_speed_10m));
+                root.rainPct = cur.precipitation_probability !== undefined && cur.precipitation_probability !== null
+                    ? String(Math.round(cur.precipitation_probability))
+                    : "0";
+                root.weatherCode = cur.weather_code;
+                root.isDayNow = (cur.is_day === 1);
+                root.icon = root.iconForWmo(cur.weather_code, root.isDayNow);
+                root.loaded = true;
+            }
+
+            // Build 5-day forecast + 8 three-hour checkpoints (00, 03, 06, 09, 12, 15, 18, 21) per day
+            if (daily && Array.isArray(daily.time)) {
+                const daysOut = [];
+                const hTimes = (hourly && Array.isArray(hourly.time)) ? hourly.time : [];
+                const hMap = {};
+                for (let hi = 0; hi < hTimes.length; hi++) {
+                    hMap[hTimes[hi]] = hi;
+                }
+
+                const dayCount = Math.min(5, daily.time.length);
+                for (let d = 0; d < dayCount; d++) {
+                    const dIso = daily.time[d];
+                    const sr = extractHHMM(daily.sunrise ? daily.sunrise[d] : "", "06:30");
+                    const ss = extractHHMM(daily.sunset ? daily.sunset[d] : "", "19:30");
+                    if (d === 0) {
+                        root.sunriseStr = sr;
+                        root.sunsetStr = ss;
+                        root.solarProgress = root.computeSolarProgress(sr, ss, root.isDayNow);
+                    }
+
+                    const slots = [];
+                    for (let s = 0; s < 8; s++) {
+                        const hr = s * 3;
+                        const hrPad = (hr < 10 ? "0" : "") + hr;
+                        const key = dIso + "T" + hrPad + ":00";
+                        const idx = hMap[key];
+                        if (idx !== undefined) {
+                            const tVal = Number(hourly.temperature_2m[idx]);
+                            const fVal = Number(hourly.apparent_temperature[idx]);
+                            const humVal = Number(hourly.relative_humidity_2m[idx]);
+                            const rainVal = Number(hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0);
+                            const windVal = Number(hourly.wind_speed_10m[idx]);
+                            const wCode = Number(hourly.weather_code[idx]);
+                            const dayFlag = hourly.is_day ? (hourly.is_day[idx] === 1) : (hr >= 6 && hr < 20);
+                            slots.push({
+                                slotIndex: s,
+                                hour: hr,
+                                timeLabel: hrPad + ":00",
+                                temp: isNaN(tVal) ? 0 : tVal,
+                                tempStr: isNaN(tVal) ? "--" : (Math.round(tVal) + "°"),
+                                feelsStr: isNaN(fVal) ? "--" : String(Math.round(fVal)),
+                                humidityStr: isNaN(humVal) ? "--" : String(Math.round(humVal)),
+                                rainStr: isNaN(rainVal) ? "0" : String(Math.round(rainVal)),
+                                windStr: isNaN(windVal) ? "--" : String(Math.round(windVal)),
+                                code: isNaN(wCode) ? 0 : wCode,
+                                isDay: dayFlag,
+                                icon: root.iconForWmo(isNaN(wCode) ? 0 : wCode, dayFlag)
+                            });
+                        }
+                    }
+
+                    const dCode = daily.weather_code ? Number(daily.weather_code[d]) : 0;
+                    const tMax = daily.temperature_2m_max ? Math.round(Number(daily.temperature_2m_max[d])) : 0;
+                    const tMin = daily.temperature_2m_min ? Math.round(Number(daily.temperature_2m_min[d])) : 0;
+                    const rMax = daily.precipitation_probability_max ? Math.round(Number(daily.precipitation_probability_max[d])) : 0;
+
+                    daysOut.push({
+                        index: d,
+                        dateIso: dIso,
+                        isToday: d === 0,
+                        code: isNaN(dCode) ? 0 : dCode,
+                        icon: root.iconForWmo(isNaN(dCode) ? 0 : dCode, true),
+                        tempMax: isNaN(tMax) ? 0 : tMax,
+                        tempMin: isNaN(tMin) ? 0 : tMin,
+                        rainMaxPct: isNaN(rMax) ? 0 : rMax,
+                        sunrise: sr,
+                        sunset: ss,
+                        slots: slots
+                    });
+                }
+                root.forecastDays = daysOut;
+            }
+        } catch (e) {}
+    }
+
     function refresh() {
-        if (!weatherProc.running) weatherProc.running = true;
+        if (weatherProc.running) weatherProc.running = false;
+        loading = true;
+        weatherProc.command = [
+            "curl", "-fsSL", "--max-time", "8",
+            "https://api.open-meteo.com/v1/forecast?latitude=" + root.latitude +
+            "&longitude=" + root.longitude +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation_probability,is_day" +
+            "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,is_day" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max" +
+            "&forecast_days=5&timezone=auto"
+        ];
+        weatherProc.running = true;
     }
 
     Timer {
@@ -51,30 +216,16 @@ Singleton {
 
     Process {
         id: weatherProc
-        command: [
-            "curl", "-fsSL", "--max-time", "6",
-            "https://api.open-meteo.com/v1/forecast?latitude=" + root.latitude +
-            "&longitude=" + root.longitude +
-            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=auto"
-        ]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                if (!data || data.trim().length === 0) return;
-                try {
-                    const obj = JSON.parse(data);
-                    const cur = obj.current;
-                    if (cur) {
-                        root.tempC = String(Math.round(cur.temperature_2m));
-                        root.feelsLikeC = String(Math.round(cur.apparent_temperature));
-                        root.humidity = String(Math.round(cur.relative_humidity_2m));
-                        root.windKmh = String(Math.round(cur.wind_speed_10m));
-                        root.weatherCode = cur.weather_code;
-                        root.icon = root.iconForWmo(cur.weather_code, cur.is_day === 1);
-                        root.loaded = true;
-                    }
-                } catch (e) {}
+        stdout: StdioCollector {
+            id: weatherCollector
+            waitForEnd: true
+            onStreamFinished: {
+                root.loading = false;
+                root.parsePayload(String(weatherCollector.text || ""));
             }
+        }
+        onRunningChanged: {
+            if (!running) root.loading = false;
         }
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kova Live Wallpaper & Steam Wallpaper Engine Workshop Manager (v4.5.1).
+"""Kova Live Wallpaper & Steam Wallpaper Engine Workshop Manager (v4.5.3).
 
 Supports:
   1. Animated GIF / WebP via awww / swww (zero extra deps)
@@ -192,7 +192,51 @@ def extract_video_frame(video_path: str, high_res: bool = False) -> str:
     return ""
 
 
-def scan_items() -> dict:
+def _format_size(nbytes: int) -> str:
+    if nbytes <= 0:
+        return ""
+    if nbytes < 1024 * 1024:
+        return f"{max(1, nbytes // 1024)} KB"
+    if nbytes < 1024 * 1024 * 1024:
+        return f"{nbytes / (1024 * 1024):.0f} MB"
+    return f"{nbytes / (1024 * 1024 * 1024):.1f} GB"
+
+
+def _dir_size_bytes(path: str, max_files: int = 120) -> int:
+    total = 0
+    seen = 0
+    try:
+        for root_dir, _, files in os.walk(path):
+            for fn in files:
+                seen += 1
+                try:
+                    total += os.path.getsize(os.path.join(root_dir, fn))
+                except OSError:
+                    pass
+                if seen >= max_files:
+                    return total
+    except OSError:
+        pass
+    return total
+
+
+def _extra_scan_dirs(cli_extra: str = "") -> list[str]:
+    raw_sources = []
+    if cli_extra:
+        raw_sources.append(cli_extra)
+    st_extra = str(read_state().get("liveWallExtraDirs", "") or "").strip()
+    if st_extra:
+        raw_sources.append(st_extra)
+    out = []
+    for chunk in raw_sources:
+        for part in re.split(r"[,:\n;]+", chunk):
+            p = os.path.expanduser(part.strip())
+            if p and os.path.isdir(p) and p not in out:
+                out.append(p)
+    return out
+
+
+def scan_items(extra_dirs_arg: str = "") -> dict:
     caps = capabilities()
     items = []
     seen_sources = set()
@@ -208,11 +252,14 @@ def scan_items() -> dict:
         else "yay -S linux-wallpaperengine-git"
     )
 
-    # 1. Local video & animated GIF/WebP wallpapers
+    # 1. Local video & animated GIF/WebP wallpapers (+ user custom extra folders)
     scan_dirs = [
         os.path.join(HOME, "Pictures/Wallpapers"),
         os.path.join(HOME, "Videos/Wallpapers"),
     ]
+    for ed in _extra_scan_dirs(extra_dirs_arg):
+        if ed not in scan_dirs:
+            scan_dirs.append(ed)
     for sdir in scan_dirs:
         if not os.path.isdir(sdir):
             continue
@@ -226,6 +273,10 @@ def scan_items() -> dict:
                 full = os.path.join(root_dir, fn)
                 if full in seen_sources:
                     continue
+                try:
+                    sz = _format_size(os.path.getsize(full))
+                except OSError:
+                    sz = ""
                 if low.endswith(VIDEO_EXTS):
                     seen_sources.add(full)
                     thumb = extract_video_frame(full, high_res=False)
@@ -234,6 +285,7 @@ def scan_items() -> dict:
                         "kind": "video",
                         "origin": "local",
                         "title": os.path.splitext(fn)[0].replace("_", " ").replace("-", " "),
+                        "sizeLabel": sz,
                         "thumb": thumb,
                         "playable": caps["hasMpvpaper"],
                         "engine": "mpvpaper",
@@ -246,6 +298,7 @@ def scan_items() -> dict:
                         "kind": "gif",
                         "origin": "local",
                         "title": os.path.splitext(fn)[0].replace("_", " ").replace("-", " "),
+                        "sizeLabel": sz,
                         "thumb": full,
                         "playable": caps["hasAwww"],
                         "engine": "awww",
@@ -286,6 +339,8 @@ def scan_items() -> dict:
 
             # Workshop Video items can run natively on mpvpaper (no linux-wallpaperengine needed!)
             vid_file = os.path.join(item_dir, rel_file) if rel_file else ""
+            raw_tags = proj.get("tags")
+            tag_label = str(raw_tags[0]).strip() if isinstance(raw_tags, list) and len(raw_tags) > 0 else ""
             if wtype == "video" and vid_file and os.path.isfile(vid_file):
                 src = vid_file
                 if src in seen_sources:
@@ -293,12 +348,18 @@ def scan_items() -> dict:
                 seen_sources.add(src)
                 if not thumb:
                     thumb = extract_video_frame(vid_file, high_res=False)
+                try:
+                    sz = _format_size(os.path.getsize(vid_file))
+                except OSError:
+                    sz = ""
                 items.append({
                     "source": src,
                     "kind": "video",
                     "origin": "workshop",
                     "workshopId": wid,
                     "title": title,
+                    "sizeLabel": sz,
+                    "tag": tag_label,
                     "thumb": thumb,
                     "playable": caps["hasMpvpaper"],
                     "engine": "mpvpaper",
@@ -309,12 +370,15 @@ def scan_items() -> dict:
                 if src in seen_sources:
                     continue
                 seen_sources.add(src)
+                sz = _format_size(_dir_size_bytes(item_dir))
                 items.append({
                     "source": src,
                     "kind": "scene",
                     "origin": "workshop",
                     "workshopId": wid,
                     "title": title,
+                    "sizeLabel": sz,
+                    "tag": tag_label,
                     "thumb": thumb,
                     "playable": caps["hasLwe"],
                     "engine": "linux-wallpaperengine",
@@ -610,7 +674,12 @@ def main() -> int:
         return 0
 
     if cmd == "scan":
-        print(json.dumps(scan_items()))
+        extra_arg = ""
+        for idx in range(1, len(args) - 1):
+            if args[idx] == "--extra-dirs":
+                extra_arg = args[idx + 1]
+                break
+        print(json.dumps(scan_items(extra_arg)))
         return 0
 
     if cmd == "stop":

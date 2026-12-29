@@ -1,3 +1,27 @@
+# Kova v4.5.3
+
+**Kova Solar Arc Weather, Dock v2 (Unpinned Running Apps + Live `ScreencopyView` Previews + Right-Click Menu), Command Palette v3, 7 New App Theming Targets & Live Wallpapers v2 QoL**
+
+### What's New in v4.5.3
+- **Kova Solar Arc Weather (`SolarArcWeather.qml` + `WeatherService.qml` + `MediaPopup.qml`):**
+  - Added a dedicated lazy-loaded **Weather** tab (`Loader` = **0 MB idle RAM / 0% idle GPU**) inside Kova Hub (`SUPER + A`), also reachable in 1 click from the Calendar tab's weather strip or `qs ipc call shell openWeatherPopup`.
+  - Features an original Material 3 Expressive 2D Canvas **Celestial Horizon Dome** with an animated **Sun (rotating solar rays) / Moon (night crescent)** gliding along the parabolic horizon arc (`360 ms`, `OutCubic`), real **Sunrise & Sunset** horizon ticks, a smooth **cubic Bézier 24h temperature wave** with an animated gliding active bead, **8 interactive 3-hour scrub pills (`00:00`–`21:00`)**, 4 telemetry chips (*Feels Like, Rain %, Wind, Humidity*), and an interactive **5-day forecast selector** — all powered by a single `StdioCollector` Open-Meteo request (zero extra API calls).
+  - Updated `Bar.qml` dynamic Sculpted Crown cutout and `VerticalBar.qml` fixed drawer width (`barW + 592`) for **0.0 px** zero-seam docking across all horizontal and vertical bars.
+- **Dock v2 (`Dock.qml` + `ShellState.qml` + `SettingsWindow.qml`):**
+  - **Running Unpinned Apps:** Dynamically displays open apps not pinned to the Dock behind a subtle hairline separator with distinct tertiary running indicators and Material You monogram fallbacks.
+  - **Live `ScreencopyView` Hover Thumbnails:** Hovering any running Dock icon shows crisp horizontal live window preview cards (`174×122`) wrapped in a hover-only `Loader` (**0% idle GPU** when unhovered), with workspace chips, click-to-focus, and close buttons.
+  - **Inline Right-Click Context Menu:** Right-clicking any pinned or running Dock icon opens a floating M3 menu (*New Window*, *Focus Window*, *Pin / Unpin to Dock*, *Close All Windows*, *Dock Settings…*), with toggles in `Kova Studio → Panel & Dock`.
+- **Command Palette v3 (`AppLauncher.qml` + `kova-update`):**
+  - **MRU Frequency Ranking (`~/.config/quickshell/app_freq.json`):** Frequently and recently launched apps naturally float to the top (git-ignored and preserved by `kova-update`).
+  - **4 New Instant Prefixes:** `/` (*Open Windows* with `Ctrl+Delete` close), `;` (*Clipboard History* search & copy), `:` (*Instant Emoji Search*), and `!` (*One-shot Process Killer* sorted by CPU/RAM with `Enter` `SIGTERM` / `Shift+Enter` `SIGKILL`).
+  - Added **Gentoo Wiki** (auto-prioritized on Gentoo) in `?` web search plus `@weather` and `@widgets` actions.
+- **Expanded App Auto-Theming (`qs-theme` — 18 Total Targets):**
+  - Added auto-detection, harmonious 16-color Material You ANSI derivation, `.bak` config backups, and clean toggle-off rollback for **Zen Browser**, **Ghostty**, **Alacritty**, **WezTerm**, **Foot**, **Zed Editor**, and **Obsidian Vaults** (native + Flatpak where applicable).
+- **Live Wallpapers v2 QoL & `deps.sh` Optional Verifier (`qs-livewall` + `WallpaperPicker.qml` + `deps.sh`):**
+  - Added automatic **Laptop Battery Eco Auto-Pause** (`PowerService` hook), collapsible **Custom Extra Video Folders** bar (`liveWallExtraDirs` + `--extra-dirs`), file/item size labels on Live cards, and optional checks for `mpvpaper`, `ffmpeg`, `tesseract`, and `zbarimg` in `deps.sh --check-only`.
+
+---
+
 # Kova v4.5.2
 
 **Live Wallpapers (`mpvpaper` / `awww` GIF) & Steam Wallpaper Engine Workshop (`AppID 431960`) with Smart 0% GPU Auto-Pause**

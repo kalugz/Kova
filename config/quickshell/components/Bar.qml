@@ -193,7 +193,10 @@ PanelWindow {
         if (ShellState.controlCenterOpen) return Math.max(0, w - 440);
         if (ShellState.audioPopupOpen)    return Math.max(0, w - 478);
         if (ShellState.sysMonOpen)        return 0;
-        if (ShellState.mediaPopupOpen)    return Math.max(0, Math.round(w * 0.5 - 256));
+        if (ShellState.mediaPopupOpen) {
+            const halfW = mediaDrawerLoader.item ? Math.round(mediaDrawerLoader.item.cardWidth * 0.5 + 18) : 256;
+            return Math.max(0, Math.round(w * 0.5 - halfW));
+        }
         return 0;
     }
     readonly property real activePopupCutEnd: {
@@ -202,7 +205,10 @@ PanelWindow {
         if (ShellState.controlCenterOpen) return w;
         if (ShellState.audioPopupOpen)    return w;
         if (ShellState.sysMonOpen)        return Math.min(w, 464);
-        if (ShellState.mediaPopupOpen)    return Math.min(w, Math.round(w * 0.5 + 256));
+        if (ShellState.mediaPopupOpen) {
+            const halfW = mediaDrawerLoader.item ? Math.round(mediaDrawerLoader.item.cardWidth * 0.5 + 18) : 256;
+            return Math.min(w, Math.round(w * 0.5 + halfW));
+        }
         return 0;
     }
 

@@ -8,8 +8,9 @@ import "../services"
 PanelWindow {
     id: dockWin
 
-    // Kova Smart Intellihide Dock — Pure Material 3 Expressive Tonal Dock
-    // Zero Liquid Glass, zero VitrumBackdrop, snappy cosine wave + launch bounce.
+    // Kova Smart Intellihide Dock v2 — Pure Material 3 Expressive Tonal Dock
+    // Features: Pinned Apps + Running Unpinned Apps, Lazy Live ScreencopyView Hover Previews (0% idle GPU),
+    // Inline Right-Click Context Menu (Pin/Unpin, New Window, Focus, Close All), Cosine Wave Zoom.
     WlrLayershell.namespace: "quickshell-glass-dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -34,30 +35,110 @@ PanelWindow {
     property real hoverRowX: -9999
     property real tooltipTargetX: width * 0.5
 
+    // Inline right-click context menu state
+    property bool ctxOpen: false
+    property bool ctxHovered: false
+    property var ctxEntry: null
+    property bool ctxIsPinned: false
+    property real ctxAnchorX: width * 0.5
+
     readonly property var hoveredAppWindows: hoveredMatch.length > 0 ? matchingWindows(hoveredMatch) : []
+    readonly property var ctxAppWindows: (ctxOpen && ctxEntry && ctxEntry.match) ? matchingWindows(ctxEntry.match) : []
+
+    function matchesWindow(cls, title, matchStr) {
+        if (!matchStr) return false;
+        const m = String(matchStr).toLowerCase();
+        const c = String(cls || "").toLowerCase();
+        const t = String(title || "").toLowerCase();
+        return c.includes(m) || (m === "nvim" && t.includes("nvim")) || (m === "btop" && t.includes("btop"));
+    }
 
     function matchingWindows(matchStr) {
         if (!matchStr || !Hyprland.toplevels) return [];
         const list = Hyprland.toplevels.values;
-        const m = String(matchStr).toLowerCase();
         const out = [];
         for (let i = 0; i < list.length; i++) {
             const t = list[i];
             if (!t) continue;
             const ipc = t.lastIpcObject || {};
             if (ipc.hidden) continue;
-            const cls = (ipc.class || "").toLowerCase();
-            const title = (t.title || ipc.title || "").toLowerCase();
-            if (cls.includes(m) || (m === "nvim" && title.includes("nvim")) || (m === "btop" && title.includes("btop"))) {
+            const cls = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
+            const title = t.title || ipc.title || cls || matchStr;
+            if (matchesWindow(cls, title, matchStr)) {
                 const ws = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 1);
                 out.push({
-                    addr: ipc.address || "",
-                    title: t.title || ipc.title || ipc.class || matchStr,
-                    ws: ws
+                    addr: ipc.address || t.address || "",
+                    title: title,
+                    appClass: cls,
+                    ws: ws,
+                    wayland: t.wayland || null
                 });
             }
         }
         return out.slice(0, 4);
+    }
+
+    function resolveAppIcon(iconKey, fallbackClass) {
+        if (iconKey) {
+            const p = Quickshell.iconPath(iconKey, true);
+            if (p && p.length > 0) return p;
+        }
+        if (fallbackClass) {
+            const de = DesktopEntries.heuristicLookup(fallbackClass);
+            if (de && de.icon) {
+                const p2 = Quickshell.iconPath(de.icon, true);
+                if (p2 && p2.length > 0) return p2;
+            }
+            const p3 = Quickshell.iconPath(String(fallbackClass).toLowerCase(), true);
+            if (p3 && p3.length > 0) return p3;
+        }
+        return "";
+    }
+
+    // Deduplicated open windows whose app class is NOT already pinned on the Dock
+    readonly property var runningUnpinnedApps: {
+        if (!ShellState.dockShowRunningUnpinned || !Hyprland.toplevels) return [];
+        const list = Hyprland.toplevels.values;
+        const pinned = pinnedApps || [];
+        const seen = {};
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            if (!t) continue;
+            const ipc = t.lastIpcObject || {};
+            if (ipc.hidden) continue;
+            const cls = String(ipc.class || (t.wayland ? t.wayland.appId : "") || "").trim();
+            if (!cls) continue;
+            const title = String(t.title || ipc.title || cls);
+            const norm = cls.toLowerCase();
+            if (seen[norm]) continue;
+
+            let alreadyPinned = false;
+            for (let p = 0; p < pinned.length; p++) {
+                if (pinned[p] && matchesWindow(cls, title, pinned[p].match)) {
+                    alreadyPinned = true;
+                    break;
+                }
+            }
+            if (alreadyPinned) continue;
+
+            seen[norm] = true;
+            const de = DesktopEntries.heuristicLookup(cls);
+            const appName = (de && de.name) ? de.name : cls;
+            const iconKey = (de && de.icon) ? de.icon : norm;
+            const cmdArr = (de && de.command && de.command.length > 0) ? [...de.command] : [norm];
+            out.push({
+                id: de ? (de.id || norm) : norm,
+                name: appName,
+                match: norm,
+                icon: iconKey,
+                fallback: appName.slice(0, 1).toUpperCase(),
+                cmd: (de && de.runInTerminal) ? ["kitty", "-e"].concat(cmdArr) : cmdArr,
+                customCmd: !de
+            });
+            if (out.length >= 8) break;
+        }
+        return out;
     }
 
     function waveFor(item) {
@@ -68,11 +149,42 @@ PanelWindow {
         return d < rad ? (0.5 * (1.0 + Math.cos(Math.PI * d / rad))) : 0.0;
     }
 
+    function openContextMenu(entry, isPinnedFlag, anchorXPos) {
+        hoveredTooltip = "";
+        hoveredMatch = "";
+        tipCardHovered = false;
+        ctxEntry = entry;
+        ctxIsPinned = isPinnedFlag;
+        ctxAnchorX = anchorXPos;
+        ctxOpen = true;
+        hoverRevealed = true;
+        hideTimer.stop();
+        ctxAutoCloseTimer.stop();
+    }
+
+    function closeContextMenu() {
+        ctxOpen = false;
+        ctxHovered = false;
+        ctxEntry = null;
+        if (!dockHover.hovered && !sensorHover.hovered) hideTimer.restart();
+    }
+
     Timer {
         id: launchAutoHideTimer
         interval: 220
         repeat: false
         onTriggered: dockWin.hoverRevealed = false
+    }
+
+    Timer {
+        id: ctxAutoCloseTimer
+        interval: 480
+        repeat: false
+        onTriggered: {
+            if (!dockWin.ctxHovered && !dockHover.hovered) {
+                dockWin.closeContextMenu();
+            }
+        }
     }
 
     readonly property bool workspaceEmpty: {
@@ -98,6 +210,7 @@ PanelWindow {
     }
 
     readonly property bool dockShown: {
+        if (ctxOpen) return true;
         if (ShellState.dockMode === "always") return true;
         if (ShellState.dockMode === "autohide") return hoverRevealed;
         return workspaceEmpty || hoverRevealed;
@@ -119,30 +232,46 @@ PanelWindow {
         }
     }
 
+    function focusFirstWindow(matchStr) {
+        const wins = matchingWindows(matchStr);
+        if (wins.length === 0) return false;
+        if (wins[0].addr) Hyprland.dispatch("focuswindow address:" + wins[0].addr);
+        else Hyprland.dispatch("workspace " + wins[0].ws);
+        return true;
+    }
+
+    function closeAllAppWindows(matchStr) {
+        const wins = matchingWindows(matchStr);
+        for (let i = 0; i < wins.length; i++) {
+            if (wins[i].addr) Hyprland.dispatch("closewindow address:" + wins[i].addr);
+        }
+    }
+
     function isRunning(matchStr) {
-        if (!matchStr) return false;
-        const list = Hyprland.toplevels ? Hyprland.toplevels.values : [];
-        const m = String(matchStr).toLowerCase();
+        if (!matchStr || !Hyprland.toplevels) return false;
+        const list = Hyprland.toplevels.values;
         for (let i = 0; i < list.length; i++) {
             const t = list[i];
-            const cls = (t && t.lastIpcObject && t.lastIpcObject.class ? t.lastIpcObject.class : "").toLowerCase();
-            const title = (t && t.title ? t.title : "").toLowerCase();
-            if (cls.includes(m) || (m === "nvim" && title.includes("nvim")) || (m === "btop" && title.includes("btop"))) {
-                return true;
-            }
+            if (!t) continue;
+            const ipc = t.lastIpcObject || {};
+            if (ipc.hidden) continue;
+            const cls = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
+            const title = t.title || ipc.title || "";
+            if (matchesWindow(cls, title, matchStr)) return true;
         }
         return false;
     }
 
-    implicitWidth: Math.max(460, dockPill.implicitWidth + 44)
-    implicitHeight: dockShown ? (iconBox + 210) : 5
+    implicitWidth: Math.min(screen ? screen.width : 1920, Math.max(780, dockPill.implicitWidth + 80))
+    implicitHeight: dockShown ? (iconBox + 256) : 5
     color: "transparent"
 
     mask: Region {
         item: dockHitBase
         regions: [
             Region { item: dockPillMask },
-            Region { item: dockTipMask }
+            Region { item: dockTipMask },
+            Region { item: dockCtxMask }
         ]
     }
 
@@ -168,12 +297,20 @@ PanelWindow {
         height: dockTip.shown ? dockTip.height : 0
     }
 
+    Item {
+        id: dockCtxMask
+        x: dockWin.ctxOpen ? dockCtxMenu.x : 0
+        y: dockWin.ctxOpen ? dockCtxMenu.y : 0
+        width: dockWin.ctxOpen ? dockCtxMenu.width : 0
+        height: dockWin.ctxOpen ? dockCtxMenu.height : 0
+    }
+
     Timer {
         id: hideTimer
         interval: 340
         repeat: false
         onTriggered: {
-            if (!sensorHover.hovered && !dockHover.hovered && !dockWin.tipCardHovered) {
+            if (!sensorHover.hovered && !dockHover.hovered && !dockWin.tipCardHovered && !dockWin.ctxOpen) {
                 dockWin.hoverRevealed = false;
                 dockWin.hoveredTooltip = "";
                 dockWin.hoveredMatch = "";
@@ -183,7 +320,7 @@ PanelWindow {
 
     Timer {
         id: tipHideTimer
-        interval: 220
+        interval: 240
         repeat: false
         onTriggered: {
             if (!dockWin.tipCardHovered && !dockHover.hovered) {
@@ -206,20 +343,25 @@ PanelWindow {
         }
     }
 
-    // Gliding floating tooltip + interactive Running Windows Peek card
+    // ── GLIDING FLOATING TOOLTIP + LAZY LIVE SCREENCOPYVIEW WINDOW PREVIEWS ──
     Rectangle {
         id: dockTip
         readonly property bool hasWins: dockWin.hoveredAppWindows.length > 0
-        readonly property bool shown: dockWin.dockShown && dockWin.hoveredTooltip.length > 0
+        readonly property bool liveMode: hasWins && ShellState.dockLivePreviews
+        readonly property bool shown: dockWin.dockShown && !dockWin.ctxOpen && dockWin.hoveredTooltip.length > 0
         visible: opacity > 0.01
         opacity: shown ? 1.0 : 0.0
-        scale: shown ? 1.0 : 0.92
+        scale: shown ? 1.0 : 0.93
         x: Math.max(12, Math.min(parent.width - width - 12, Math.round(dockWin.tooltipTargetX - width * 0.5)))
         anchors.bottom: dockPill.top
         anchors.bottomMargin: shown ? 10 : 4
-        implicitWidth: hasWins ? 248 : (tipLbl.implicitWidth + 18)
-        implicitHeight: hasWins ? (dockWinCol.implicitHeight + 16) : 24
-        radius: hasWins ? Theme.rMd : Theme.rSm
+        implicitWidth: liveMode
+            ? Math.min(parent.width - 24, liveThumbRow.implicitWidth + 20)
+            : (hasWins ? 256 : (tipLbl.implicitWidth + 18))
+        implicitHeight: liveMode
+            ? (liveCol.implicitHeight + 16)
+            : (hasWins ? (dockWinCol.implicitHeight + 16) : 26)
+        radius: hasWins ? Theme.rLg : Theme.rSm
         color: Theme.panelBg
         border.width: Theme.isSolid ? 1 : 0
         border.color: Theme.hairline
@@ -238,6 +380,7 @@ PanelWindow {
             }
         }
 
+        // Plain label when app is not running
         Text {
             id: tipLbl
             visible: !dockTip.hasWins
@@ -249,9 +392,157 @@ PanelWindow {
             color: Theme.fgSurface
         }
 
+        // Live ScreencopyView Thumbnails Layout (0% idle GPU: Loader active strictly while hovered)
+        ColumnLayout {
+            id: liveCol
+            visible: dockTip.liveMode
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            spacing: 7
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: dockWin.hoveredTooltip.toUpperCase() + "  ·  " + dockWin.hoveredAppWindows.length
+                    font.family: Theme.fontMono
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 0.9
+                    color: Theme.primary
+                    Layout.leftMargin: 2
+                    Layout.fillWidth: true
+                }
+            }
+
+            Row {
+                id: liveThumbRow
+                spacing: 8
+
+                Repeater {
+                    model: dockTip.liveMode ? dockWin.hoveredAppWindows : []
+
+                    Rectangle {
+                        id: liveCard
+                        required property var modelData
+                        width: 174
+                        height: 122
+                        radius: Theme.rMd
+                        color: lcM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                        border.width: lcM.containsMouse ? 1 : 0
+                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
+                        clip: true
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 5
+                            spacing: 4
+
+                            // Compact card header: WS badge + title + close
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 5
+
+                                Rectangle {
+                                    implicitWidth: 18; implicitHeight: 15; radius: 4
+                                    color: lcM.containsMouse ? Theme.primary : Theme.tonalHigh
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: String(liveCard.modelData.ws)
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                        color: lcM.containsMouse ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
+                                    }
+                                }
+
+                                Text {
+                                    text: liveCard.modelData.title
+                                    font.family: Theme.fontUi; font.pixelSize: 10
+                                    font.weight: lcM.containsMouse ? Font.DemiBold : Font.Normal
+                                    color: lcM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 16; implicitHeight: 16; radius: 8
+                                    color: lcClsM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.25) : "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰅖"
+                                        font.family: Theme.fontIcon; font.pixelSize: 10
+                                        color: lcClsM.containsMouse ? Theme.errorColor : Theme.fgSurfaceVariant
+                                    }
+                                    MouseArea {
+                                        id: lcClsM
+                                        anchors.fill: parent; anchors.margins: -3
+                                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (liveCard.modelData.addr) Hyprland.dispatch("closewindow address:" + liveCard.modelData.addr);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Live ScreencopyView viewport (lazy-loaded!)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: Theme.rSm
+                                clip: true
+                                color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.55)
+
+                                Loader {
+                                    id: scLoader
+                                    anchors.fill: parent
+                                    active: dockTip.shown && dockTip.liveMode && liveCard.modelData.wayland !== null
+                                    sourceComponent: ScreencopyView {
+                                        anchors.fill: parent
+                                        captureSource: liveCard.modelData.wayland
+                                        live: true
+                                    }
+                                }
+
+                                // Fallback app icon while first Wayland frame arrives
+                                Image {
+                                    readonly property string fbIcon: dockWin.resolveAppIcon("", liveCard.modelData.appClass)
+                                    visible: (!scLoader.item || !scLoader.item.hasContent) && fbIcon.length > 0
+                                    anchors.centerIn: parent
+                                    width: 30; height: 30
+                                    source: fbIcon
+                                    sourceSize.width: 36; sourceSize.height: 36
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: lcM
+                            anchors.fill: parent
+                            anchors.topMargin: 22
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (liveCard.modelData.addr) Hyprland.dispatch("focuswindow address:" + liveCard.modelData.addr);
+                                else Hyprland.dispatch("workspace " + liveCard.modelData.ws);
+                                dockWin.tipCardHovered = false;
+                                dockWin.hoveredTooltip = "";
+                                dockWin.hoveredMatch = "";
+                                dockWin.hoverRevealed = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact text fallback list when live previews are disabled
         ColumnLayout {
             id: dockWinCol
-            visible: dockTip.hasWins
+            visible: dockTip.hasWins && !dockTip.liveMode
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -265,7 +556,7 @@ PanelWindow {
             }
 
             Repeater {
-                model: dockWin.hoveredAppWindows
+                model: (dockTip.hasWins && !dockTip.liveMode) ? dockWin.hoveredAppWindows : []
                 Rectangle {
                     id: dwItem
                     required property var modelData
@@ -331,7 +622,210 @@ PanelWindow {
         }
     }
 
-    // Main Kova M3 Expressive Dock Capsule
+    // ── FLOATING RIGHT-CLICK CONTEXT MENU FOR DOCK APPS ──
+    Rectangle {
+        id: dockCtxMenu
+        visible: opacity > 0.01
+        opacity: dockWin.ctxOpen ? 1.0 : 0.0
+        scale: dockWin.ctxOpen ? 1.0 : 0.92
+        x: Math.max(12, Math.min(parent.width - width - 12, Math.round(dockWin.ctxAnchorX - width * 0.5)))
+        anchors.bottom: dockPill.top
+        anchors.bottomMargin: dockWin.ctxOpen ? 10 : 4
+        implicitWidth: 214
+        implicitHeight: ctxCol.implicitHeight + 14
+        radius: Theme.rLg
+        color: Theme.panelBg
+        border.width: Theme.isSolid ? 1 : 0
+        border.color: Theme.hairline
+        clip: true
+        z: 10
+
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(115) } }
+        Behavior on scale { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutExpo } }
+
+        HoverHandler {
+            onHoveredChanged: {
+                dockWin.ctxHovered = hovered;
+                if (hovered) { hideTimer.stop(); ctxAutoCloseTimer.stop(); }
+                else if (dockWin.ctxOpen) { ctxAutoCloseTimer.restart(); }
+            }
+        }
+
+        ColumnLayout {
+            id: ctxCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 7
+            spacing: 3
+
+            // Header: App Name + close menu X
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 7
+                Layout.rightMargin: 5
+                Layout.bottomMargin: 2
+                spacing: 6
+
+                Text {
+                    text: dockWin.ctxEntry ? dockWin.ctxEntry.name : ""
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    color: Theme.primary
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: "󰅖"
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 11
+                    color: Theme.fgSurfaceVariant
+                    MouseArea {
+                        anchors.fill: parent; anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dockWin.closeContextMenu()
+                    }
+                }
+            }
+
+            // Action 1: New Window / Launch
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.rSm
+                color: ctxNewM.containsMouse ? Theme.tonalHover : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                    Text { text: "󰏌"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                    Text { text: I18n.t("dockNewWindow"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; Layout.fillWidth: true }
+                }
+                MouseArea {
+                    id: ctxNewM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const ent = dockWin.ctxEntry;
+                        dockWin.closeContextMenu();
+                        dockWin.launchEntry(ent);
+                        launchAutoHideTimer.restart();
+                    }
+                }
+            }
+
+            // Action 2: Focus Window (when running)
+            Rectangle {
+                visible: dockWin.ctxAppWindows.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.rSm
+                color: ctxFocM.containsMouse ? Theme.tonalHover : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                    Text { text: "󰖲"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.secondary }
+                    Text { text: I18n.t("dockFocusApp"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; Layout.fillWidth: true }
+                }
+                MouseArea {
+                    id: ctxFocM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const m = dockWin.ctxEntry ? dockWin.ctxEntry.match : "";
+                        dockWin.closeContextMenu();
+                        dockWin.focusFirstWindow(m);
+                        launchAutoHideTimer.restart();
+                    }
+                }
+            }
+
+            // Action 3: Pin to Dock / Unpin from Dock
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.rSm
+                color: ctxPinM.containsMouse ? Theme.primaryContainer : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                    Text {
+                        text: dockWin.ctxIsPinned ? "󰐄" : "󰐃"
+                        font.family: Theme.fontIcon; font.pixelSize: 13
+                        color: ctxPinM.containsMouse ? Theme.fgPrimaryContainer : Theme.tertiary
+                    }
+                    Text {
+                        text: dockWin.ctxIsPinned ? I18n.t("dockUnpinApp") : I18n.t("dockPinApp")
+                        font.family: Theme.fontUi; font.pixelSize: 12
+                        color: ctxPinM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                        Layout.fillWidth: true
+                    }
+                }
+                MouseArea {
+                    id: ctxPinM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const ent = dockWin.ctxEntry;
+                        const wasPinned = dockWin.ctxIsPinned;
+                        dockWin.closeContextMenu();
+                        if (wasPinned && ent) ShellState.unpinDockAppByMatch(ent.match || ent.id);
+                        else if (ent) ShellState.pinRunningAppToDock(ent);
+                    }
+                }
+            }
+
+            // Action 4: Close All Windows (when running)
+            Rectangle {
+                visible: dockWin.ctxAppWindows.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.rSm
+                color: ctxClsM.containsMouse ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.22) : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                    Text { text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.errorColor }
+                    Text {
+                        text: I18n.t("dockCloseAll") + " (" + dockWin.ctxAppWindows.length + ")"
+                        font.family: Theme.fontUi; font.pixelSize: 12
+                        color: Theme.errorColor
+                        Layout.fillWidth: true
+                    }
+                }
+                MouseArea {
+                    id: ctxClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const m = dockWin.ctxEntry ? dockWin.ctxEntry.match : "";
+                        dockWin.closeContextMenu();
+                        dockWin.closeAllAppWindows(m);
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                Layout.leftMargin: 6; Layout.rightMargin: 6
+                color: Theme.hairline
+            }
+
+            // Action 5: Dock Settings
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 28
+                radius: Theme.rSm
+                color: ctxSetM.containsMouse ? Theme.tonalHover : "transparent"
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 8
+                    Text { text: "󰒓"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurfaceVariant }
+                    Text { text: I18n.t("dockSettingsAction"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant; Layout.fillWidth: true }
+                }
+                MouseArea {
+                    id: ctxSetM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        dockWin.closeContextMenu();
+                        dockWin.hoverRevealed = false;
+                        ShellState.toggleSettings(2);
+                    }
+                }
+            }
+        }
+    }
+
+    // ── MAIN KOVA M3 EXPRESSIVE DOCK CAPSULE ──
     Rectangle {
         id: dockPill
         anchors.horizontalCenter: parent.horizontalCenter
@@ -354,7 +848,11 @@ PanelWindow {
             id: dockHover
             onHoveredChanged: {
                 if (hovered) { hideTimer.stop(); dockWin.hoverRowX = point.position.x - dockRow.x; }
-                else { dockWin.hoverRowX = -9999; hideTimer.restart(); }
+                else {
+                    dockWin.hoverRowX = -9999;
+                    hideTimer.restart();
+                    if (dockWin.ctxOpen && !dockWin.ctxHovered) ctxAutoCloseTimer.restart();
+                }
             }
             onPointChanged: { if (hovered) dockWin.hoverRowX = point.position.x - dockRow.x; }
         }
@@ -364,6 +862,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 7
 
+            // 1. Pinned Applications
             Repeater {
                 model: dockWin.pinnedApps
 
@@ -371,7 +870,7 @@ PanelWindow {
                     id: appTile
                     required property var modelData
                     readonly property bool runningNow: dockWin.isRunning(modelData.match)
-                    readonly property string iconUrl: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
+                    readonly property string iconUrl: dockWin.resolveAppIcon(modelData.icon, modelData.match)
                     readonly property real wave: dockWin.waveFor(appTile)
 
                     implicitWidth: dockWin.iconBox + 4
@@ -449,9 +948,10 @@ PanelWindow {
                         onExited: if (dockWin.hoveredTooltip === appTile.modelData.name) tipHideTimer.restart()
                         onClicked: mouse => {
                             if (mouse.button === Qt.RightButton) {
-                                dockWin.hoverRevealed = false;
-                                ShellState.toggleSettings(2);
+                                const ax = dockPill.x + dockRow.x + appTile.x + appTile.width * 0.5;
+                                dockWin.openContextMenu(appTile.modelData, true, ax);
                             } else {
+                                dockWin.closeContextMenu();
                                 launchBounceAnim.restart();
                                 dockWin.launchEntry(appTile.modelData);
                                 launchAutoHideTimer.restart();
@@ -461,8 +961,106 @@ PanelWindow {
                 }
             }
 
+            // Hairline separator between Pinned Apps and Running Unpinned Apps
             Rectangle {
-                visible: ShellState.dockShowUtilities && dockWin.pinnedApps.length > 0
+                visible: dockWin.runningUnpinnedApps.length > 0 && dockWin.pinnedApps.length > 0
+                implicitWidth: 1
+                implicitHeight: Math.round(dockWin.iconBox * 0.56)
+                color: Theme.hairline
+            }
+
+            // 2. Running Unpinned Applications (dynamic — click to focus, right-click to Pin/Close)
+            Repeater {
+                model: dockWin.runningUnpinnedApps
+
+                delegate: Item {
+                    id: runTile
+                    required property var modelData
+                    readonly property string iconUrl: dockWin.resolveAppIcon(modelData.icon, modelData.match)
+                    readonly property real wave: dockWin.waveFor(runTile)
+
+                    implicitWidth: dockWin.iconBox + 4
+                    implicitHeight: dockWin.iconBox + 8
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: Math.round(4 - runTile.wave * 8)
+                        width: dockWin.iconBox
+                        height: dockWin.iconBox
+                        radius: dockWin.tileRad
+                        clip: true
+                        color: runMouse.containsMouse ? Theme.primaryContainer : Theme.tonalLow
+
+                        scale: runMouse.pressed ? 0.90 : (1.0 + runTile.wave * 0.22)
+                        Behavior on scale { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+                        Behavior on anchors.topMargin { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                        StateLayer { rippleColor: Theme.tertiary }
+
+                        Image {
+                            id: runImg
+                            anchors.centerIn: parent
+                            width: dockWin.iconGlyph; height: dockWin.iconGlyph
+                            source: runTile.iconUrl
+                            sourceSize.width: 44; sourceSize.height: 44
+                            cache: false; fillMode: Image.PreserveAspectFit; asynchronous: true
+                            visible: status === Image.Ready
+                        }
+
+                        // Crisp Material You monogram fallback when app has no theme icon
+                        Text {
+                            anchors.centerIn: parent
+                            text: runTile.modelData.fallback || "󰀻"
+                            font.family: Theme.fontUi
+                            font.pixelSize: Math.round(dockWin.iconBox * 0.42)
+                            font.weight: Font.Bold
+                            color: runMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.tertiary
+                            visible: runImg.status !== Image.Ready
+                        }
+                    }
+
+                    // Distinct tertiary running pill for unpinned transient apps
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: runMouse.containsMouse ? 14 : 8
+                        height: 3
+                        radius: 2
+                        color: Theme.tertiary
+                        Behavior on width { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutExpo } }
+                    }
+
+                    MouseArea {
+                        id: runMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: {
+                            tipHideTimer.stop();
+                            dockWin.hoveredTooltip = runTile.modelData.name;
+                            dockWin.hoveredMatch = runTile.modelData.match || "";
+                            dockWin.tooltipTargetX = dockPill.x + dockRow.x + runTile.x + runTile.width * 0.5;
+                        }
+                        onExited: if (dockWin.hoveredTooltip === runTile.modelData.name) tipHideTimer.restart()
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                const ax = dockPill.x + dockRow.x + runTile.x + runTile.width * 0.5;
+                                dockWin.openContextMenu(runTile.modelData, false, ax);
+                            } else {
+                                dockWin.closeContextMenu();
+                                dockWin.focusFirstWindow(runTile.modelData.match);
+                                launchAutoHideTimer.restart();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: ShellState.dockShowUtilities && (dockWin.pinnedApps.length > 0 || dockWin.runningUnpinnedApps.length > 0)
                 implicitWidth: 1
                 implicitHeight: Math.round(dockWin.iconBox * 0.60)
                 color: Theme.hairline
@@ -494,9 +1092,9 @@ PanelWindow {
 
                 MouseArea {
                     id: launchDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onEntered: { dockWin.hoveredTooltip = "Command Palette"; dockWin.tooltipTargetX = dockPill.x + dockRow.x + launchDockTile.x + launchDockTile.width * 0.5; }
+                    onEntered: { dockWin.hoveredTooltip = "Command Palette"; dockWin.hoveredMatch = ""; dockWin.tooltipTargetX = dockPill.x + dockRow.x + launchDockTile.x + launchDockTile.width * 0.5; }
                     onExited: if (dockWin.hoveredTooltip === "Command Palette") dockWin.hoveredTooltip = ""
-                    onClicked: { dockWin.hoverRevealed = false; ShellState.toggleLauncher(); }
+                    onClicked: { dockWin.closeContextMenu(); dockWin.hoverRevealed = false; ShellState.toggleLauncher(); }
                 }
             }
 
@@ -525,9 +1123,9 @@ PanelWindow {
 
                 MouseArea {
                     id: wallDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onEntered: { dockWin.hoveredTooltip = I18n.t("wallpapers"); dockWin.tooltipTargetX = dockPill.x + dockRow.x + wallDockTile.x + wallDockTile.width * 0.5; }
+                    onEntered: { dockWin.hoveredTooltip = I18n.t("wallpapers"); dockWin.hoveredMatch = ""; dockWin.tooltipTargetX = dockPill.x + dockRow.x + wallDockTile.x + wallDockTile.width * 0.5; }
                     onExited: if (dockWin.hoveredTooltip === I18n.t("wallpapers")) dockWin.hoveredTooltip = ""
-                    onClicked: { dockWin.hoverRevealed = false; ShellState.toggleWallpaperPicker(); }
+                    onClicked: { dockWin.closeContextMenu(); dockWin.hoverRevealed = false; ShellState.toggleWallpaperPicker(); }
                 }
             }
 
@@ -561,9 +1159,9 @@ PanelWindow {
 
                 MouseArea {
                     id: setDockMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onEntered: { dockWin.hoveredTooltip = I18n.t("settingsTitle"); dockWin.tooltipTargetX = dockPill.x + dockRow.x + setDockTile.x + setDockTile.width * 0.5; }
+                    onEntered: { dockWin.hoveredTooltip = I18n.t("settingsTitle"); dockWin.hoveredMatch = ""; dockWin.tooltipTargetX = dockPill.x + dockRow.x + setDockTile.x + setDockTile.width * 0.5; }
                     onExited: if (dockWin.hoveredTooltip === I18n.t("settingsTitle")) dockWin.hoveredTooltip = ""
-                    onClicked: { dockWin.hoverRevealed = false; ShellState.toggleSettings(0); }
+                    onClicked: { dockWin.closeContextMenu(); dockWin.hoverRevealed = false; ShellState.toggleSettings(0); }
                 }
             }
         }

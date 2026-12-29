@@ -11,7 +11,7 @@ QtObject {
     property bool controlCenterVisible: false
     property int controlCenterTab: 0 // 0 = Panel, 1 = Alerts, 2 = Clipboard
     property int clipSubTab: 0       // 0 = History, 1 = Emoji, 2 = Nerd Font Icons
-    property int mediaTab: -1        // -1 = auto, 0 = Media, 1 = Calendar, 2 = Focus
+    property int mediaTab: -1        // -1 = auto, 0 = Media, 1 = Calendar, 2 = Focus, 3 = Weather
     property bool wallpaperPickerOpen: false
     property bool launcherOpen: false
     property bool clipboardOpen: false
@@ -258,7 +258,12 @@ QtObject {
     property alias themeAppsJson: stateAdapter.themeAppsJson
 
     readonly property var themeApps: {
-        const defaults = { hyprland: true, kitty: true, nvim: true, gtk: true, qt6: true, firefox: true, spicetify: true, discord: true, vscode: true, btop: true, cava: true };
+        const defaults = {
+            hyprland: true, kitty: true, nvim: true, gtk: true, qt6: true,
+            firefox: true, zen: true, spicetify: true, discord: true, vscode: true,
+            zed: true, obsidian: true, ghostty: true, alacritty: true, wezterm: true, foot: true,
+            btop: true, cava: true
+        };
         if (!themeAppsJson || themeAppsJson.trim().length === 0) return defaults;
         try {
             const parsed = JSON.parse(themeAppsJson);
@@ -699,6 +704,8 @@ QtObject {
     property alias dockAppsJson: stateAdapter.dockAppsJson
     property alias dockIconSize: stateAdapter.dockIconSize
     property alias dockShowUtilities: stateAdapter.dockShowUtilities
+    property alias dockShowRunningUnpinned: stateAdapter.dockShowRunningUnpinned
+    property alias dockLivePreviews: stateAdapter.dockLivePreviews
     property alias ccShowWifi: stateAdapter.ccShowWifi
     property alias ccShowBt: stateAdapter.ccShowBt
     property alias ccShowGlass: stateAdapter.ccShowGlass
@@ -843,6 +850,8 @@ QtObject {
     property alias liveWallMuted: stateAdapter.liveWallMuted
     property alias liveWallFps: stateAdapter.liveWallFps
     property alias liveWallAutoPause: stateAdapter.liveWallAutoPause
+    property alias liveWallPauseOnBattery: stateAdapter.liveWallPauseOnBattery
+    property alias liveWallExtraDirs: stateAdapter.liveWallExtraDirs
     property bool liveWallPaused: false
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
@@ -986,6 +995,48 @@ QtObject {
         saveDockApps(list);
     }
 
+    function pinRunningAppToDock(entry) {
+        if (!entry || !entry.name) return;
+        const mKey = String(entry.match || entry.id || entry.name).toLowerCase();
+        const list = dockApps.slice();
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it) continue;
+            if ((entry.id && String(it.id || "").toLowerCase() === String(entry.id).toLowerCase())
+                || String(it.match || "").toLowerCase() === mKey) {
+                return;
+            }
+        }
+        list.push({
+            id: entry.id || mKey,
+            name: entry.name,
+            match: mKey,
+            icon: entry.icon || "",
+            fallback: entry.fallback || "󰀻",
+            cmd: (entry.cmd && entry.cmd.length > 0) ? entry.cmd : [mKey],
+            customCmd: !!entry.customCmd
+        });
+        saveDockApps(list);
+        showStatusOsd("󰐃", I18n.t("dockPinnedOsd"), entry.name, true);
+    }
+
+    function unpinDockAppByMatch(matchOrId) {
+        if (!matchOrId) return;
+        const key = String(matchOrId).toLowerCase();
+        const list = dockApps.slice();
+        for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (!it) continue;
+            if (String(it.match || "").toLowerCase() === key || String(it.id || "").toLowerCase() === key) {
+                const nm = it.name || key;
+                list.splice(i, 1);
+                saveDockApps(list);
+                showStatusOsd("󰐄", I18n.t("dockUnpinnedOsd"), nm, false);
+                return;
+            }
+        }
+    }
+
     function moveDockApp(idx, delta) {
         const list = dockApps.slice();
         const target = idx + delta;
@@ -1000,6 +1051,8 @@ QtObject {
         dockAppsJson = "";
         dockIconSize = 42;
         dockShowUtilities = true;
+        dockShowRunningUnpinned = true;
+        dockLivePreviews = true;
         stateFile.writeAdapter();
     }
 
@@ -1167,6 +1220,22 @@ QtObject {
             closeMediaSmooth();
         } else {
             mediaTab = 2;
+            mediaCloseTimer.stop();
+            mediaPopupVisible = true;
+            mediaPopupOpen = true;
+        }
+    }
+
+    function openWeatherPopup() {
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        closeModals();
+        if (mediaPopupOpen && mediaTab === 3) {
+            closeMediaSmooth();
+        } else {
+            mediaTab = 3;
             mediaCloseTimer.stop();
             mediaPopupVisible = true;
             mediaPopupOpen = true;
@@ -1577,7 +1646,8 @@ QtObject {
                 }
             }
         }
-        const shouldPause = lockScreenOpen || gameMode || allCovered;
+        const onBattery = PowerService.isLaptopMode && PowerService.hasBattery && !PowerService.charging;
+        const shouldPause = lockScreenOpen || gameMode || allCovered || (stateAdapter.liveWallPauseOnBattery && onBattery);
         if (shouldPause !== liveWallPaused) {
             liveWallPaused = shouldPause;
             Quickshell.execDetached([
@@ -1590,6 +1660,13 @@ QtObject {
     onLockScreenOpenChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
     onGameModeChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
     onLiveWallAutoPauseChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+    onLiveWallPauseOnBatteryChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+
+    property Connections liveWallPowerConn: Connections {
+        target: PowerService
+        function onChargingChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
+        function onHasBatteryChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
+    }
 
     function cycleWallpaperTransition() {
         const order = ["grow", "wave", "wipe", "outer", "fade", "random", "none"];
@@ -3110,7 +3187,7 @@ QtObject {
             property string mode: "dark"
             property string scheme: "scheme-tonal-spot"
             property string colorPreset: "matugen"
-            property string themeAppsJson: "{\"hyprland\":true,\"kitty\":true,\"nvim\":true,\"gtk\":true,\"qt6\":true,\"firefox\":true,\"spicetify\":true,\"discord\":true,\"vscode\":true,\"btop\":true,\"cava\":true}"
+            property string themeAppsJson: "{\"hyprland\":true,\"kitty\":true,\"nvim\":true,\"gtk\":true,\"qt6\":true,\"firefox\":true,\"zen\":true,\"spicetify\":true,\"discord\":true,\"vscode\":true,\"zed\":true,\"obsidian\":true,\"ghostty\":true,\"alacritty\":true,\"wezterm\":true,\"foot\":true,\"btop\":true,\"cava\":true}"
             property string wallpaper: "/usr/share/hypr/wall0.png"
             property bool liquidGlass: false
             property string glassMode: "frosted"
@@ -3228,6 +3305,8 @@ QtObject {
             property string dockAppsJson: ""
             property int dockIconSize: 42
             property bool dockShowUtilities: true
+            property bool dockShowRunningUnpinned: true
+            property bool dockLivePreviews: true
             property bool ccShowWifi: true
             property bool ccShowBt: true
             property bool ccShowGlass: true
@@ -3337,6 +3416,8 @@ QtObject {
             property bool liveWallMuted: true
             property int liveWallFps: 60
             property bool liveWallAutoPause: true
+            property bool liveWallPauseOnBattery: true
+            property string liveWallExtraDirs: ""
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
             property bool prismWheelEnabled: true

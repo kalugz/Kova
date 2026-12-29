@@ -1370,6 +1370,8 @@ verify_runtime() {
 
     # 6. Wallpaper daemon, Lua, media, capture, clipboard, network, shell tools
     check_optional_bin "Wallpaper daemon"   "install awww or swww for animated & per-monitor wallpapers" awww swww
+    check_optional_bin "Live video engine"  "mpvpaper for hardware-accelerated video & Workshop live wallpapers (optional)" mpvpaper
+    check_optional_bin "Video frame sync"   "ffmpeg for live wallpaper Matugen/SDDM frame extraction (optional)" ffmpeg
     check_optional_bin "Lua"                "embedded in Hyprland 0.57+, optional in PATH" lua lua5.4 luajit
     check_optional_bin "Media controls"     "Kova Hub MPRIS playback & lyrics" playerctl
     check_optional_bin "Audio visualizer"   "16-bar live spectrum in Kova Hub" cava
@@ -1378,6 +1380,8 @@ verify_runtime() {
     check_optional_bin "Shot annotator"     "Capture Studio image annotation editor" satty
     check_optional_bin "Screen recorder"    "Capture Studio screen/region video recording" wf-recorder wl-screenrec
     check_optional_bin "Color picker"       "Capture Studio HEX color picker" hyprpicker
+    check_optional_bin "OCR text capture"   "tesseract for Capture Studio region OCR (optional)" tesseract
+    check_optional_bin "QR / Barcode scan"  "zbarimg for Capture Studio QR decoding (optional)" zbarimg
     check_optional_bin "Desktop brightness" "Display panel DDC/CI monitor brightness (optional)" ddcutil
     check_optional_bin "Clipboard daemon"   "Control Center clipboard history" cliphist
     check_optional_bin "Wayland clipboard"  "wl-copy / wl-paste for copy actions" wl-copy

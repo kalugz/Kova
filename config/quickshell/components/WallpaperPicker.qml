@@ -53,6 +53,7 @@ PanelWindow {
     property string liveFilter: "all" // "all" | "local" | "workshop"
     property string liveQuery: ""
     property string liveStatusHint: ""
+    property bool liveShowDirsBar: false
 
     readonly property var filteredLiveItems: {
         const raw = liveItems || [];
@@ -1393,11 +1394,89 @@ PanelWindow {
                             MouseArea { id: stpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.stopLiveWallpaper() }
                         }
 
+                        // Laptop Battery Auto-Pause chip (visible on battery-equipped laptops)
+                        GlassPill {
+                            visible: PowerService.isLaptopMode && PowerService.hasBattery
+                            implicitWidth: batPauRow.implicitWidth + 14
+                            implicitHeight: 28
+                            cornerRadius: 14
+                            interactive: true
+                            active: ShellState.liveWallPauseOnBattery
+                            RowLayout {
+                                id: batPauRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text { text: "󰁹"; font.family: Theme.fontIcon; font.pixelSize: 12; color: ShellState.liveWallPauseOnBattery ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
+                                Text { text: I18n.t("wallLiveBatEco"); font.family: Theme.fontUi; font.pixelSize: 10; color: ShellState.liveWallPauseOnBattery ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.setSetting("liveWallPauseOnBattery", !ShellState.liveWallPauseOnBattery) }
+                        }
+
+                        // Custom Extra Video Folders toggle
+                        GlassPill {
+                            implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
+                            active: picker.liveShowDirsBar || String(ShellState.liveWallExtraDirs || "").trim().length > 0
+                            Text { anchors.centerIn: parent; text: "󰉋"; font.family: Theme.fontIcon; font.pixelSize: 13; color: parent.active ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveShowDirsBar = !picker.liveShowDirsBar }
+                        }
+
                         // Rescan Live & Workshop library
                         GlassPill {
                             implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
                             Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.fgSurface }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.scanLiveWallpapers() }
+                        }
+                    }
+
+                    // Collapsible Custom Extra Video Folders Bar
+                    Rectangle {
+                        visible: picker.liveShowDirsBar
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        radius: 12
+                        color: Theme.tonalMid
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            Text { text: "󰉋"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                            TextInput {
+                                id: extraDirsInput
+                                Layout.fillWidth: true
+                                text: ShellState.liveWallExtraDirs || ""
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                color: Theme.fgSurface
+                                clip: true
+                                Keys.onReturnPressed: {
+                                    ShellState.setSetting("liveWallExtraDirs", text.trim());
+                                    picker.scanLiveWallpapers();
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: extraDirsInput.text.length === 0
+                                    text: I18n.t("wallLiveDirsPlaceholder")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    color: Theme.fgSurfaceVariant
+                                    opacity: 0.68
+                                }
+                            }
+                            Rectangle {
+                                implicitWidth: svDirLbl.implicitWidth + 14; implicitHeight: 22; radius: 11
+                                color: Theme.primary
+                                Text { id: svDirLbl; anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 10; font.bold: true; color: Theme.contrastInk(Theme.primary) }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        ShellState.setSetting("liveWallExtraDirs", extraDirsInput.text.trim());
+                                        picker.scanLiveWallpapers();
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1507,19 +1586,32 @@ PanelWindow {
                                             GradientStop { position: 1.0; color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.88) }
                                         }
 
-                                        Text {
+                                        RowLayout {
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.bottom: parent.bottom
                                             anchors.leftMargin: 10
                                             anchors.rightMargin: 10
                                             anchors.bottomMargin: 8
-                                            text: lvCell.modelData.title || ""
-                                            font.family: Theme.fontUi
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                            color: Theme.fgSurface
-                                            elide: Text.ElideRight
+                                            spacing: 6
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: lvCell.modelData.title || ""
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                color: Theme.fgSurface
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                visible: String(lvCell.modelData.sizeLabel || "").length > 0
+                                                text: lvCell.modelData.sizeLabel || ""
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: 9
+                                                color: Theme.fgSurfaceVariant
+                                                opacity: 0.85
+                                            }
                                         }
                                     }
 

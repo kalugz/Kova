@@ -54,7 +54,7 @@ PanelWindow {
 
     // Fixed PanelWindow width covers both the rail and docked drawers so opening/closing
     // NEVER triggers a Wayland wl_egl_window_resize (0px bar jump, 240Hz silk, 100% click-through via mask).
-    implicitWidth: barW + 512
+    implicitWidth: barW + 592
     exclusiveZone: isEdgeBar ? barW : (barW + sidePad)
     color: "transparent"
 

@@ -87,11 +87,13 @@ Item {
     }
 
     readonly property bool hasQuickStrip: RecorderService.isRecording || NetworkService.btConnectedCount > 0
-    readonly property real cardWidth: 476
-    readonly property real cardHeight: (activeTab === 0 ? (showLyrics && MediaService.hasPlayer ? 444 : 280) : (activeTab === 1 ? 394 : 436)) + (hasQuickStrip ? 38 : 0)
+    readonly property real cardWidth: activeTab === 3 ? 548 : 476
+    readonly property real cardHeight: (activeTab === 0
+        ? (showLyrics && MediaService.hasPlayer ? 444 : 280)
+        : (activeTab === 1 ? 394 : (activeTab === 3 ? 454 : 436))) + (hasQuickStrip ? 38 : 0)
     readonly property Item hitTarget: island
-    readonly property int  requiredWidth:  Math.ceil(vertGap + cardWidth + 16)
-    readonly property int  requiredHeight: Math.ceil(horizGap + 510)
+    readonly property int  requiredWidth:  Math.ceil(vertGap + 568)
+    readonly property int  requiredHeight: Math.ceil(horizGap + 520)
 
     property bool isExpanded: false
     property int prevTab: 0
@@ -264,6 +266,7 @@ Item {
                                 model: [
                                     { id: 0, icon: "󰝚", label: I18n.t("mediaTab") },
                                     { id: 1, icon: "󰃭", label: I18n.t("calendarTab") },
+                                    { id: 3, icon: "󰖕", label: I18n.t("weatherTab") },
                                     {
                                         id: 2,
                                         icon: "󱎫",
@@ -1032,25 +1035,51 @@ Item {
                                             implicitWidth: 30
                                             implicitHeight: 30
                                             radius: 15
-                                            color: Theme.tonalMid
+                                            color: wxRefM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "󰑐"
                                                 font.family: Theme.fontIcon
                                                 font.pixelSize: 14
-                                                color: Theme.fgSurfaceVariant
+                                                color: wxRefM.containsMouse ? Theme.primary : Theme.fgSurfaceVariant
                                             }
+                                            MouseArea {
+                                                id: wxRefM
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: WeatherService.refresh()
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "›"
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            color: wxM.containsMouse ? Theme.primary : Theme.outline
                                         }
                                     }
 
                                     MouseArea {
                                         id: wxM
                                         anchors.fill: parent
+                                        anchors.rightMargin: 46
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: WeatherService.refresh()
+                                        onClicked: popup.activeTab = 3
                                     }
                                 }
+                            }
+
+                            // ==================================================
+                            // TAB 3: SOLAR ARC WEATHER (LAZY-LOADED: 0 MB IDLE)
+                            // ==================================================
+                            Loader {
+                                anchors.fill: parent
+                                visible: popup.activeTab === 3
+                                active: popup.activeTab === 3
+                                sourceComponent: SolarArcWeather {}
                             }
 
                             // ==================================================
