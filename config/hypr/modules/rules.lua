@@ -44,6 +44,15 @@ hl.window_rule({
     center = true,
 })
 
+-- Float, size & center Kova Named Drop-Down Quake Scratchpads (SUPER + ~ / SHIFT+B / SHIFT+M)
+hl.window_rule({
+    name   = "kova-scratchpads",
+    match  = { class = "^kova-scratch-.*$" },
+    float  = true,
+    center = true,
+    size   = "76% 70%",
+})
+
 -- Enable true live Frosted Kawase blur on all Kova Quickshell surfaces (blurs real windows underneath)
 hl.layer_rule({
     name         = "quickshell-liquid-glass",

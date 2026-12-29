@@ -1,3 +1,25 @@
+# Kova v4.6.0
+
+**Notification Center v2 (App Grouping + Persistence + Rich Banners), Kova Smart Routines (Solar Schedule, Auto-Game EQ & Vibrance, Battery Eco), Named Drop-Down Quake Scratchpads (`SUPER + ~`), Multi-Tab Markdown & Checklist Notes (`SUPER + G`) & Modular Lazy-Loaded Kova Studio**
+
+### What's New in v4.6.0
+- **Notification Center v2 (`NotificationService.qml` + `NotificationToasts.qml` + `ControlCenter.qml` + `IslandControlCenter.qml`):**
+  - **Per-App Collapsible Grouping:** Multiple alerts from the same app automatically collapse into expandable stacks with count badges (`2 ▸`), 1-click group clear, and inline app mute across both Control Centers.
+  - **Persistent History (`~/.config/quickshell/notif_history.json`):** Stores up to 50 recent notifications safely across Quickshell restarts (`notifGroupByApp` & `notifPersistHistory` toggles in `Kova Studio → Notifications`).
+  - **Rich Inline Image Banners & Toast Polish:** Floating toasts render attached photos/screenshots as rounded full-width banners (`132 px`, respecting Compact & Privacy modes), add a 1-click **Mute App (`󰂛`)** header button, and upgrade the expiration bar into a cleanly inset rounded Material 3 pill.
+- **Kova Smart Routines (`ShellState.qml` + `Kova Studio → System`):**
+  - **Astronomical Sunrise & Sunset Schedule:** Auto Dark ↔ Light Mode and Auto Night Light now read exact local sunrise/sunset times from `WeatherService` (zero extra API requests) while respecting manual overrides within the current half-cycle.
+  - **Smart Auto-Game Routine:** Supports custom extra game window classes (`routineGameClassesCsv`) and optional automatic **Gaming EQ preset** (`routineGameAutoEq`) + **GPU Digital Vibrance (`1.25×`)** (`routineGameAutoVibrance`) on game launch, cleanly restoring your exact pre-game EQ and shader on exit.
+  - **Laptop Battery Eco Routine (`routineBatteryEco`):** Event-driven (`0%` polling) switch to Solid Matte + `15 Hz` Eco lyrics + Live Wallpaper pause on battery, restoring your exact appearance on AC.
+- **Named Drop-Down Quake Scratchpads (`qs-scratchpad` + `binds.lua` + `rules.lua`):**
+  - Dedicated floating, centered (`76% × 70%`) drop-down workspaces on `special:kova_*`: **`SUPER + ~`** (Drop-Down Kitty Terminal), **`SUPER + Shift + B`** (Drop-Down `btop`), and **`SUPER + Shift + M`** (Drop-Down Spotify / Music with `cava` fallback) — plus `kova-ctl scratchpad` and `@scratch` launcher actions.
+- **Multi-Tab Markdown & Checklist Notes v2 (`SUPER + G` — `QuickNotes.qml`):**
+  - Rebuilt QuickNotes into a **Multi-Tab Markdown Scratchpad** (`notes.json`, auto-migrating legacy `notes.txt` safely and preserved by `kova-update`) with tab creation (`Ctrl+T`), inline rename, **Edit / Preview (`Ctrl+E`)**, **interactive clickable `- [ ]` checkboxes** that update Markdown live, `+ [ ]` quick task insert, task progress badge, and `.md` export to `~/Documents/KovaNotes/`.
+- **Modular Lazy-Loaded Kova Studio (`SettingsWindow.qml` → `components/settings/*.qml`):**
+  - Refactored the monolithic 8,826-line `SettingsWindow.qml` into a crisp 1,355-line host shell + **17 focused on-demand `Loader` tab modules** (`TabHome.qml` + `Tab00Appearance.qml`..`Tab15Fastfetch.qml`), cutting idle PSS to **~124 MB** and Studio peak RAM by **~40 MB** with zero visual regressions.
+
+---
+
 # Kova v4.5.4
 
 **Hyprland GPU Screen Shaders Studio (8 GLES 3.00 Filters) & 2-Pane Clipboard Studio v2 with Persistent Pinned Snippets**

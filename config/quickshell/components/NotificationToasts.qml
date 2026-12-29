@@ -57,7 +57,7 @@ PanelWindow {
                 required property var modelData
 
                 Layout.fillWidth: true
-                implicitHeight: cardCol.implicitHeight + (ShellState.notifCompact ? 18 : 28)
+                implicitHeight: cardCol.implicitHeight + (ShellState.notifCompact ? 26 : 34)
 
                 property bool entered: false
                 property bool hovered: cardHover.hovered
@@ -118,17 +118,19 @@ PanelWindow {
                             Layout.fillWidth: true
                             spacing: 11
 
-                            // App icon / image (no wireframe border, clean rounded icon)
+                            // App icon (keeps avatar clean when a rich inline banner image is also attached)
                             Item {
                                 implicitWidth: 36
                                 implicitHeight: 36
                                 Layout.alignment: Qt.AlignTop
 
+                                readonly property bool hasRichBanner: !ShellState.notifCompact && !ShellState.notifPrivacy
+                                    && toastItem.modelData.image && toastItem.modelData.image.length > 0
                                 readonly property string iconSrc: {
-                                    if (toastItem.modelData.image && toastItem.modelData.image.length > 0)
-                                        return toastItem.modelData.image;
                                     if (toastItem.modelData.appIcon && toastItem.modelData.appIcon.length > 0)
                                         return Quickshell.iconPath(toastItem.modelData.appIcon, true);
+                                    if (!hasRichBanner && toastItem.modelData.image && toastItem.modelData.image.length > 0)
+                                        return toastItem.modelData.image;
                                     return "";
                                 }
 
@@ -184,6 +186,32 @@ PanelWindow {
                                         opacity: toastItem.modelData.isCritical ? 0.8 : 1.0
                                     }
 
+                                    // 1-Click Mute App button
+                                    Rectangle {
+                                        visible: !toastItem.modelData.isCritical && toastItem.modelData.appName.length > 0
+                                        implicitWidth: 22
+                                        implicitHeight: 22
+                                        radius: 11
+                                        color: nMuteM.containsMouse ? Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.24) : "transparent"
+                                        opacity: (toastItem.hovered || nMuteM.containsMouse) ? 1.0 : 0.48
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰂛"
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 11
+                                            color: nMuteM.containsMouse ? Theme.tertiary : Theme.fgSurfaceVariant
+                                        }
+
+                                        MouseArea {
+                                            id: nMuteM
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: NotificationService.muteApp(toastItem.modelData.appName)
+                                        }
+                                    }
+
                                     Rectangle {
                                         implicitWidth: 22
                                         implicitHeight: 22
@@ -236,6 +264,28 @@ PanelWindow {
                             }
                         }
 
+                        // Rich inline attached image preview banner (Discord/Telegram photos, screenshots)
+                        Rectangle {
+                            visible: !ShellState.notifCompact && !ShellState.notifPrivacy
+                                && toastItem.modelData.image && toastItem.modelData.image.length > 0
+                                && bannerImg.status === Image.Ready
+                            Layout.fillWidth: true
+                            implicitHeight: 132
+                            radius: Theme.rMd
+                            color: Theme.tonalMid
+                            clip: true
+
+                            Image {
+                                id: bannerImg
+                                anchors.fill: parent
+                                source: (!ShellState.notifCompact && !ShellState.notifPrivacy && toastItem.modelData.image)
+                                    ? toastItem.modelData.image
+                                    : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                        }
+
                         // Application action buttons
                         RowLayout {
                             Layout.fillWidth: true
@@ -276,19 +326,24 @@ PanelWindow {
                         }
                     }
 
-                    // Thin countdown bar along the bottom edge (pauses on hover)
+                    // Rounded pill countdown bar inset cleanly inside the toast (pauses on hover)
                     Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        height: 3
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        anchors.bottomMargin: 8
+                        height: 4
+                        radius: 2
                         color: Theme.tonalHigh
 
                         Rectangle {
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
-                            width: parent.width * toastItem.timeLeft
+                            width: Math.max(0, parent.width * toastItem.timeLeft)
+                            radius: 2
                             color: toastItem.modelData.isCritical ? Theme.contrastInk(Theme.errorColor) : Theme.primary
                         }
                     }

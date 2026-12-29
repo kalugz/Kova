@@ -38,6 +38,7 @@ LINKS=(
     "local/bin/qs-depth|$BIN_DIR/qs-depth"
     "local/bin/qs-livewall|$BIN_DIR/qs-livewall"
     "local/bin/qs-shader|$BIN_DIR/qs-shader"
+    "local/bin/qs-scratchpad|$BIN_DIR/qs-scratchpad"
     "local/bin/qs-display|$BIN_DIR/qs-display"
     "local/bin/qs-cliphist|$BIN_DIR/qs-cliphist"
     "local/bin/qs-eq|$BIN_DIR/qs-eq"

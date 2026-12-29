@@ -36,7 +36,7 @@
 
 **Kova** is a lightweight, deeply customizable Wayland desktop shell built around **Material 3 Expressive** tonal surfaces, **seamless 4-edge docking**, and native **Hyprland 0.57+ Lua** integration.
 
-- **Low footprint by design:** lazy-loaded overlays (`Loader { active: false }` when closed), non-blocking telemetry, **~125–225 MB PSS** typical memory usage, and **0% idle GPU** in both **Frosted (Kawase)** and **Solid Matte** modes.
+- **Low footprint by design:** lazy-loaded overlays (`Loader { active: false }` when closed) & modular lazy-loaded Kova Studio tabs (`components/settings/*.qml`), non-blocking telemetry, **~123–145 MB PSS** typical memory usage, and **0% idle GPU** in both **Frosted (Kawase)** and **Solid Matte** modes.
 - **Portable across Linux ecosystems:** first-class support for **Arch-based distros**, **Gentoo Linux (OpenRC + elogind & systemd)**, **Fedora**, **openSUSE**, and **NixOS**, with automatic GPU detection (AMD / Intel / NVIDIA) and graceful fallbacks when optional binaries are absent.
 - **Zero-seam visual cohesion:** every bar, drawer, lockscreen, notification, and integrated app theme derives dynamically from **Matugen v4** wallpaper palettes or 9 built-in color schemes.
 
@@ -148,6 +148,8 @@ Then deploy configs with `./install.sh --skip-deps`.
 - **Desktop Widgets Edit Mode (`SUPER + ALT + W`):** visual full-screen editor with Frosted Kawase blur, 32 px dot grid, center alignment guides, corner scaling (`70–165%`), 30-step `Ctrl+Z` Undo/Redo, and **13 draggable widgets** (including lazy-loaded **Big Desktop Lyrics**, **Transparent Cava Visualizer**, **M3 Scalloped Photo Frame**, **M3 Countdown**, and **World Clock**).
 - **Display Studio v2 & GPU Screen Shaders:** native Hyprland monitor Hz / scale / VRR / `ddcutil` controls, **1-click Monitor Profiles** (*All Monitors Dual*, *Single Primary Gaming*, *Secondary Only* + custom snapshots), graphical **Workspace-to-Monitor Pinning** (`WS 1–10` → `user_workspaces.lua`), and **8 native Hyprland GPU Screen Shaders** (*Digital Vibrance*, *Grayscale Focus*, *Warm Paper*, *Retro CRT*, *High Contrast*, *Protanopia / Deuteranopia / Tritanopia* with live intensity slider & **0% GPU when off**).
 - **Smart Dock v2, Clipboard Studio v2 & Power User Overlays:** Intellihide **Dock v2** (pinned + running unpinned apps, lazy live `ScreencopyView` hover window thumbnails & right-click Pin/Close context menu), **2-Pane Clipboard Studio v2** (`SUPER + Shift + V`: category filters, persistent pinned snippets immune to `wipe`, full multi-line/image/HEX preview), **Command Palette v3** (`SUPER + R`: MRU ranking, `=` calc/units/HEX, `>` shell, `/` windows, `;` clipboard, `:` emoji, `!` process killer, `?` Gentoo/Arch Wiki & web, `~` `fd` files, `@` actions & profiles), 8-slice **Radial Wheel** (`SUPER + X`), **Optical Loupe** (`SUPER + Z`: `2×–12×` magnifier + `HEX/RGB/OKLCH` + 2-point pixel ruler), **3D Wallpaper Carousel & Wallhaven Browser** (`SUPER + W`), **Workspace Overview** (`SUPER + Tab`), **Capture Studio** (`Print` — Screenshots, Screen Recording, Color Picker, **OCR Text**, **QR Scanner** & **Always-On-Top Pin-to-Screen**), **Game Mode** (`SUPER + F1`), and **Zen Mode** (`SUPER + Shift + Z`).
+- **Notification Center v2 & Kova Smart Routines:** per-app collapsible notification stacks, persistent history (`notif_history.json`), rich inline image toast banners with 1-click Mute App, plus **0%-polling Smart Routines** (astronomical Sunrise/Sunset Dark↔Light mode, Smart Auto-Game with optional **Auto Gaming EQ** & **Auto Digital Vibrance**, and Laptop Battery Eco).
+- **Named Drop-Down Quake Scratchpads (`SUPER + ~`) & Multi-Tab Markdown Notes (`SUPER + G`):** floating centered drop-down `special:kova_*` scratchpads (`SUPER + ~` Kitty, `SUPER + Shift + B` `btop`, `SUPER + Shift + M` Music) plus a multi-tab Markdown notes studio with clickable `- [ ]` checklists, `Ctrl+E` live preview, and `.md` export.
 - **5-Language UI & Release Notifications:** built-in `EN / PL / FR / DE / ES` localization, live XKB keyboard layout switcher, and an optional lightweight one-shot GitHub release checker with in-app changelog preview.
 
 ---
@@ -195,7 +197,7 @@ Press **`SUPER + ,`** to open the **Material 3 Expressive Kova Studio** — feat
 | **Personal** | **Appearance** (Visual Frosted/Solid surface cards, Kawase controls, density, corners, fonts, **Cursor Customisation**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, **Discord & VS Code** + 9 more app toggles, **`awww` 240 Hz Transition Studio**, wallpaper scheduler) · **Lockscreen & SDDM** (**Depth Effect** clock-behind-wallpaper + live 16:9 preview, 3 clock styles, blur/dim, battery, `~/.face` avatar + **Depth SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Kova coffee art, Matugen ANSI sync, live preview, `.bak` restore) |
 | **Desktop** | **Panel & Dock** (Visual 5-style Bar picker, 4 edges, Kova Cup / Distro emblem, slot order, workspace style, live sidebar lyrics, Control Center layout, Dock app manager) · **Windows** (borders, shadows, Dwindle/Master, input, graphical Per-App Window Rules + `No Blur` chip) · **Notifications** (position, timeout, compact/privacy modes, muted apps) · **Keybinds** (graphical `user_binds.lua` editor) · **Desktop Widgets** (13 draggable & scalable Frosted widgets + **`SUPER + ALT + W` Visual Edit Mode**) |
 | **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, **1-Click Monitor Profiles**, **Workspace-to-Monitor Pinning**, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) |
-| **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
+| **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, **Kova Smart Routines**, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
 
 ---
 
@@ -226,7 +228,8 @@ Press **`SUPER + ,`** to open the **Material 3 Expressive Kova Studio** — feat
 | `SUPER + L` | Lockscreen (`WlSessionLock` + `hyprlock` fallback) |
 | `SUPER + Escape` | Power Menu (`L` / `S` / `E` / `R` / `P` — works on OpenRC `elogind` & `systemd`) |
 | `SUPER + O` | Focus Pomodoro Timer & Todo |
-| `SUPER + G` | Quick Scratchpad / Notes |
+| `SUPER + G` | Multi-Tab Markdown & Clickable Checklist Notes (`Ctrl+E` Preview, `Ctrl+T` Tab) |
+| `SUPER + ~` / `Shift + B` / `Shift + M` | Named Drop-Down Quake Scratchpads (Terminal / `btop` / Music) |
 | `SUPER + Shift + N` | Notification Center & DND |
 | `SUPER + Shift + V` | Clipboard Studio v2 (2-Pane Preview, Filters & Persistent Pinned Snippets) |
 | `SUPER + .` | Emoji & Nerd Font Picker |
@@ -260,6 +263,7 @@ kova-ctl export-profile [~/kova-profile.json]    # export full Kova Studio confi
 kova-ctl import-profile [~/kova-profile.json]    # restore bundle safely (with .bak backups)
 kova-ctl eq <status|on|off|export|target>        # manage 10-band PipeWire DSP EQ
 kova-ctl shader <list|status|off|vibrance|...>   # toggle Hyprland GPU Screen Shaders (0% GPU off)
+kova-ctl scratchpad <terminal|monitor|music|list># toggle Named Drop-Down Quake Scratchpads
 kova-ctl monitor <list|preset|profile-save|ws-preset|save>  # monitors, profiles & workspace pinning
 kova-ctl sddm <status|preview|install|sync|uninstall>       # Kova Qt6 SDDM theme (Matugen sync)
 kova-ctl restart                                 # cleanly restart Quickshell

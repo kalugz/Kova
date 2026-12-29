@@ -15,3 +15,5 @@ config/hypr/modules/user_workspaces.lua
 config/quickshell/display_profiles.json
 config/quickshell/app_freq.json
 config/quickshell/pinned_clips.json
+config/quickshell/notif_history.json
+config/quickshell/notes.json

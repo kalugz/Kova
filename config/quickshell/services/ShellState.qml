@@ -379,6 +379,8 @@ QtObject {
     property alias notifCompact: stateAdapter.notifCompact
     property alias notifPrivacy: stateAdapter.notifPrivacy
     property alias notifSound: stateAdapter.notifSound
+    property alias notifGroupByApp: stateAdapter.notifGroupByApp
+    property alias notifPersistHistory: stateAdapter.notifPersistHistory
     property alias notifMutedAppsCsv: stateAdapter.notifMutedAppsCsv
     property alias lockClockStyle: stateAdapter.lockClockStyle
     property alias lockClockSize: stateAdapter.lockClockSize
@@ -855,7 +857,17 @@ QtObject {
     property alias liveWallExtraDirs: stateAdapter.liveWallExtraDirs
     property alias screenShader: stateAdapter.screenShader
     property alias screenShaderStrength: stateAdapter.screenShaderStrength
+    property alias routineSolarSchedule: stateAdapter.routineSolarSchedule
+    property alias routineGameAutoEq: stateAdapter.routineGameAutoEq
+    property alias routineGameAutoVibrance: stateAdapter.routineGameAutoVibrance
+    property alias routineGameClassesCsv: stateAdapter.routineGameClassesCsv
+    property alias routineBatteryEco: stateAdapter.routineBatteryEco
     property bool liveWallPaused: false
+    property string _lastSolarPhase: ""
+    property var _preGameEqSnap: null
+    property var _preGameShaderSnap: null
+    property bool _batteryEcoActive: false
+    property var _preBatterySnap: null
     property alias autoThemeSchedule: stateAdapter.autoThemeSchedule
     property alias autoNightLight: stateAdapter.autoNightLight
     function _findInstalledApp(candidates, fallbackEntry) {
@@ -1676,8 +1688,45 @@ QtObject {
 
     property Connections liveWallPowerConn: Connections {
         target: PowerService
-        function onChargingChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
-        function onHasBatteryChanged() { if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause(); }
+        function onChargingChanged() {
+            if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause();
+            root.evaluateBatteryEcoRoutine();
+        }
+        function onHasBatteryChanged() {
+            if (stateAdapter.liveWallEnabled) root.evaluateLiveWallAutoPause();
+            root.evaluateBatteryEcoRoutine();
+        }
+    }
+
+    function evaluateBatteryEcoRoutine() {
+        if (!stateAdapter.routineBatteryEco) {
+            if (_batteryEcoActive && _preBatterySnap) {
+                const snap = _preBatterySnap;
+                _batteryEcoActive = false;
+                _preBatterySnap = null;
+                if (snap.glassMode && glassMode !== snap.glassMode) setGlassMode(snap.glassMode);
+                if (snap.lyricsRefreshRate) setSetting("lyricsRefreshRate", snap.lyricsRefreshRate);
+            }
+            return;
+        }
+        const onBat = PowerService.isLaptopMode && PowerService.hasBattery && !PowerService.charging;
+        if (onBat && !_batteryEcoActive) {
+            _preBatterySnap = {
+                glassMode: glassMode,
+                lyricsRefreshRate: lyricsRefreshRate
+            };
+            _batteryEcoActive = true;
+            if (glassMode !== "solid") setGlassMode("solid");
+            if (lyricsRefreshRate !== 15) setSetting("lyricsRefreshRate", 15);
+            showStatusOsd("󰁹", I18n.t("routineBatEcoOn"), "Solid Matte · 15 Hz", true);
+        } else if (!onBat && _batteryEcoActive) {
+            const snap = _preBatterySnap;
+            _batteryEcoActive = false;
+            _preBatterySnap = null;
+            if (snap && snap.glassMode && glassMode !== snap.glassMode) setGlassMode(snap.glassMode);
+            if (snap && snap.lyricsRefreshRate) setSetting("lyricsRefreshRate", snap.lyricsRefreshRate);
+            showStatusOsd("󰂄", I18n.t("routineBatEcoOff"), I18n.t("routineRestored"), false);
+        }
     }
 
     function shaderMeta(sid) {
@@ -1761,9 +1810,22 @@ QtObject {
         applyWallpaper(list[idx]);
     }
 
-    function checkDayNightSchedule() {
-        const h = new Date().getHours();
-        const isNight = (h >= 20 || h < 7);
+    function checkDayNightSchedule(forceApply) {
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        let isNight = (now.getHours() >= 20 || now.getHours() < 7);
+        if (stateAdapter.routineSolarSchedule && WeatherService.loaded) {
+            const srMin = WeatherService.hhmmToMinutes(WeatherService.sunriseStr, 420);
+            const ssMin = WeatherService.hhmmToMinutes(WeatherService.sunsetStr, 1200);
+            if (ssMin > srMin) {
+                isNight = (nowMin < srMin || nowMin >= ssMin);
+            }
+        }
+        const phase = isNight ? "night" : "day";
+        // Respect manual user overrides within the same half-cycle unless forced
+        if (!forceApply && _lastSolarPhase === phase) return;
+        _lastSolarPhase = phase;
+
         if (autoThemeSchedule) {
             const wantMode = isNight ? "dark" : "light";
             if (mode !== wantMode) toggleMode();
@@ -2186,11 +2248,53 @@ QtObject {
         if (gameMode) {
             const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0,active_opacity=1.0,inactive_opacity=1.0},general={gaps_in=0,gaps_out=0}})";
             Quickshell.execDetached(["hyprctl", "eval", lua]);
+
+            // Optional Smart Routine: Auto Gaming EQ (saves exact pre-game EQ snapshot)
+            if (stateAdapter.routineGameAutoEq) {
+                _preGameEqSnap = {
+                    enabled: eqEnabled,
+                    preset: eqPreset,
+                    bands: eqBands.slice()
+                };
+                if (!eqEnabled) eqEnabled = true;
+                applyEqPreset("Gaming", [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1]);
+            }
+
+            // Optional Smart Routine: Auto Digital Vibrance GPU Shader (saves pre-game shader)
+            if (stateAdapter.routineGameAutoVibrance) {
+                _preGameShaderSnap = {
+                    shader: screenShader,
+                    strength: screenShaderStrength
+                };
+                if (screenShader !== "vibrance") {
+                    applyScreenShader("vibrance", 1.25);
+                }
+            }
+
             showStatusOsd("󰊴", gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON", (triggerName ? (triggerName + " · ") : "") + "Blur & anims paused", true);
         } else {
             const animOn = (animSpeed !== "instant") ? "true" : "false";
             Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=" + (shadowEnabled ? "true" : "false") + "}}})"]);
             applyHyprAppearance();
+
+            // Restore pre-game EQ snapshot cleanly
+            if (_preGameEqSnap) {
+                const eqS = _preGameEqSnap;
+                _preGameEqSnap = null;
+                if (eqS.enabled) {
+                    applyEqPreset(eqS.preset || "Custom", eqS.bands);
+                } else if (eqEnabled) {
+                    toggleEq();
+                }
+            }
+
+            // Restore pre-game GPU Screen Shader cleanly
+            if (_preGameShaderSnap) {
+                const shS = _preGameShaderSnap;
+                _preGameShaderSnap = null;
+                applyScreenShader(shS.shader || "off", shS.strength);
+            }
+
             showStatusOsd("󰊴", "Game Mode OFF", "Appearance restored", false);
         }
     }
@@ -2213,6 +2317,10 @@ QtObject {
         }
         const nonGameRe = /(firefox|chromium|google-chrome|brave|vivaldi|zen|librewolf|mpv|vlc|celluloid|imv|loupe|kitty|alacritty|foot|wezterm|code|obsidian)/i;
         const knownGameRe = /(gamescope|steam_app_|lutris|heroic|retroarch|minecraft|osu!|cs2|dota2|factorio|\.exe$)/i;
+        const customNeedles = String(stateAdapter.routineGameClassesCsv || "")
+            .split(",")
+            .map(s => s.trim().toLowerCase())
+            .filter(s => s.length > 0);
 
         let detectedApp = "";
         const wins = Hyprland.toplevels.values;
@@ -2225,10 +2333,19 @@ QtObject {
             if (!activeWsIds[wsId]) continue;
 
             const cls = String(ipc.class || (w.wayland ? w.wayland.appId : "") || "");
+            const clsLow = cls.toLowerCase();
             const title = String(w.title || ipc.title || cls || "");
             const fsMode = Number(ipc.fullscreen || 0);
 
-            if (cls.toLowerCase() === "gamescope" || knownGameRe.test(cls)) {
+            let customHit = false;
+            for (let k = 0; k < customNeedles.length; k++) {
+                if (clsLow.includes(customNeedles[k]) || title.toLowerCase().includes(customNeedles[k])) {
+                    customHit = true;
+                    break;
+                }
+            }
+
+            if (customHit || clsLow === "gamescope" || knownGameRe.test(cls)) {
                 detectedApp = title || cls;
                 break;
             }
@@ -3361,6 +3478,8 @@ QtObject {
             property bool notifCompact: false
             property bool notifPrivacy: false
             property bool notifSound: false
+            property bool notifGroupByApp: true
+            property bool notifPersistHistory: true
             property string notifMutedAppsCsv: ""
             property string lockClockStyle: "horizontal"
             property int lockClockSize: 96
@@ -3510,6 +3629,11 @@ QtObject {
             property string liveWallExtraDirs: ""
             property string screenShader: "off"
             property real screenShaderStrength: 1.25
+            property bool routineSolarSchedule: true
+            property bool routineGameAutoEq: false
+            property bool routineGameAutoVibrance: false
+            property string routineGameClassesCsv: ""
+            property bool routineBatteryEco: false
             property bool autoThemeSchedule: false
             property bool autoNightLight: false
             property bool prismWheelEnabled: true

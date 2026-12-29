@@ -82,9 +82,12 @@ for i = 1, 10 do
     hl.bind(mainMod .. " + SHIFT + " .. key,   hl.dsp.window.move({ workspace = i }))
 end
 
--- Scratchpad workspace
-hl.bind(mainMod .. " + S",       hl.dsp.workspace.toggle_special("magic"))
-hl.bind(mainMod .. " + ALT + S", hl.dsp.window.move({ workspace = "special:magic" }))
+-- Scratchpad workspaces (generic magic + Named Drop-Down Quake Scratchpads)
+hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
+hl.bind(mainMod .. " + ALT + S",   hl.dsp.window.move({ workspace = "special:magic" }))
+hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle terminal"))
+hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle monitor"))
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle music"))
 
 -- Scroll through workspaces
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))

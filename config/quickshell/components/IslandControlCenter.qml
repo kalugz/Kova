@@ -688,11 +688,17 @@ Item {
                                 spacing: 6
 
                                 Repeater {
-                                    model: NotificationService.history.slice(0, 3)
+                                    model: ShellState.notifGroupByApp
+                                        ? NotificationService.groupedHistory.slice(0, 4)
+                                        : NotificationService.history.slice(0, 4)
 
                                     Rectangle {
                                         id: nItem
                                         required property var modelData
+                                        readonly property bool isGrp: ShellState.notifGroupByApp && Array.isArray(modelData.items)
+                                        readonly property var lead: isGrp ? modelData.items[0] : modelData
+                                        readonly property int cnt: isGrp ? modelData.items.length : 1
+
                                         Layout.fillWidth: true
                                         implicitHeight: nItemRow.implicitHeight + 12
                                         radius: Theme.rSm
@@ -714,7 +720,7 @@ Item {
                                                     Layout.fillWidth: true
                                                     spacing: 6
                                                     Text {
-                                                        text: nItem.modelData.appName || "Kova"
+                                                        text: nItem.lead.appName || "Kova"
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 9
                                                         font.bold: true
@@ -722,8 +728,24 @@ Item {
                                                         elide: Text.ElideRight
                                                         Layout.fillWidth: true
                                                     }
+                                                    Rectangle {
+                                                        visible: nItem.cnt > 1
+                                                        implicitWidth: iccGrpCnt.implicitWidth + 10
+                                                        implicitHeight: 15
+                                                        radius: 8
+                                                        color: Theme.primaryContainer
+                                                        Text {
+                                                            id: iccGrpCnt
+                                                            anchors.centerIn: parent
+                                                            text: String(nItem.cnt)
+                                                            font.family: Theme.fontMono
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                            color: Theme.fgPrimaryContainer
+                                                        }
+                                                    }
                                                     Text {
-                                                        text: nItem.modelData.time || ""
+                                                        text: nItem.lead.time || ""
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 9
                                                         color: Theme.fgSurfaceVariant
@@ -731,7 +753,7 @@ Item {
                                                     }
                                                 }
                                                 Text {
-                                                    text: nItem.modelData.summary || ""
+                                                    text: nItem.lead.summary || ""
                                                     font.family: Theme.fontUi
                                                     font.pixelSize: 11
                                                     font.weight: Font.DemiBold
@@ -740,8 +762,8 @@ Item {
                                                     Layout.fillWidth: true
                                                 }
                                                 Text {
-                                                    visible: (nItem.modelData.body || "").length > 0
-                                                    text: nItem.modelData.body || ""
+                                                    visible: (nItem.lead.body || "").length > 0
+                                                    text: nItem.lead.body || ""
                                                     font.family: Theme.fontUi
                                                     font.pixelSize: 10
                                                     color: Theme.fgSurfaceVariant
@@ -761,7 +783,10 @@ Item {
                                                     anchors.fill: parent
                                                     anchors.margins: -5
                                                     cursorShape: Qt.PointingHandCursor
-                                                    onClicked: NotificationService.removeFromHistory(nItem.modelData.uid)
+                                                    onClicked: {
+                                                        if (nItem.isGrp && nItem.cnt > 1) NotificationService.clearAppGroup(nItem.modelData.appName);
+                                                        else NotificationService.removeFromHistory(nItem.lead.uid);
+                                                    }
                                                 }
                                             }
                                         }

@@ -909,13 +909,23 @@ Item {
 
                                     ListView {
                                         Layout.fillWidth: true; implicitHeight: 344; spacing: 7; clip: true; boundsBehavior: Flickable.StopAtBounds
-                                        model: NotificationService.history
+                                        model: ShellState.notifGroupByApp ? NotificationService.groupedHistory : NotificationService.history
 
                                         delegate: Rectangle {
                                             id: histCard
                                             required property var modelData
-                                            width: ListView.view.width; implicitHeight: histCol.implicitHeight + 20; radius: Theme.rMd
-                                            color: histCard.modelData.isCritical ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20) : Theme.tonalLow
+                                            readonly property bool isGroup: ShellState.notifGroupByApp && Array.isArray(modelData.items)
+                                            readonly property var grpItems: isGroup ? modelData.items : [modelData]
+                                            readonly property var lead: grpItems.length > 0 ? grpItems[0] : modelData
+                                            readonly property bool multi: grpItems.length > 1
+                                            readonly property bool expanded: isGroup && multi && NotificationService.isGroupExpanded(modelData.appKey)
+
+                                            width: ListView.view.width
+                                            implicitHeight: histCol.implicitHeight + 20
+                                            radius: Theme.rMd
+                                            color: modelData.isCritical
+                                                ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20)
+                                                : Theme.tonalLow
 
                                             Rectangle {
                                                 visible: histCard.modelData.isCritical
@@ -927,16 +937,114 @@ Item {
                                             ColumnLayout {
                                                 id: histCol
                                                 anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                                                anchors.margins: 10; anchors.leftMargin: histCard.modelData.isCritical ? 13 : 10; spacing: 4
+                                                anchors.margins: 10; anchors.leftMargin: histCard.modelData.isCritical ? 13 : 10; spacing: 5
+
+                                                // App header row (click to expand/collapse multi-message stack)
                                                 RowLayout {
                                                     Layout.fillWidth: true; spacing: 6
-                                                    Text { text: histCard.modelData.appName; font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true; color: histCard.modelData.isCritical ? Theme.errorColor : Theme.primary }
+
+                                                    Text {
+                                                        text: histCard.lead.appName || "System"
+                                                        font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
+                                                        color: histCard.modelData.isCritical ? Theme.errorColor : Theme.primary
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: histCard.multi
+                                                        implicitWidth: gCntLbl.implicitWidth + 12; implicitHeight: 16; radius: 8
+                                                        color: Theme.primaryContainer
+                                                        Text {
+                                                            id: gCntLbl; anchors.centerIn: parent
+                                                            text: histCard.grpItems.length + (histCard.expanded ? " ▾" : " ▸")
+                                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                                            color: Theme.fgPrimaryContainer
+                                                        }
+                                                        MouseArea {
+                                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: NotificationService.toggleGroupExpanded(histCard.modelData.appKey)
+                                                        }
+                                                    }
+
                                                     Item { Layout.fillWidth: true }
-                                                    Text { text: histCard.modelData.time; font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant; opacity: 0.78 }
-                                                    Text { text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgSurfaceVariant; MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: NotificationService.removeFromHistory(histCard.modelData.uid) } }
+
+                                                    Text {
+                                                        text: histCard.lead.time || ""
+                                                        font.family: Theme.fontMono; font.pixelSize: 10
+                                                        color: Theme.fgSurfaceVariant; opacity: 0.78
+                                                    }
+
+                                                    Text {
+                                                        text: "󰂛"
+                                                        font.family: Theme.fontIcon; font.pixelSize: 11
+                                                        color: muteGrpM.containsMouse ? Theme.tertiary : Theme.fgSurfaceVariant
+                                                        opacity: muteGrpM.containsMouse ? 1.0 : 0.60
+                                                        MouseArea {
+                                                            id: muteGrpM; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: NotificationService.muteApp(histCard.lead.appName)
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: "󰅖"
+                                                        font.family: Theme.fontIcon; font.pixelSize: 12
+                                                        color: Theme.fgSurfaceVariant
+                                                        MouseArea {
+                                                            anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                if (histCard.isGroup && histCard.multi) NotificationService.clearAppGroup(histCard.modelData.appName);
+                                                                else NotificationService.removeFromHistory(histCard.lead.uid);
+                                                            }
+                                                        }
+                                                    }
                                                 }
-                                                Text { Layout.fillWidth: true; text: histCard.modelData.summary; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.fgSurface; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                                                Text { Layout.fillWidth: true; visible: histCard.modelData.body.length > 0; text: histCard.modelData.body; font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
+
+                                                // Collapsed lead preview (or single item)
+                                                ColumnLayout {
+                                                    visible: !histCard.expanded
+                                                    Layout.fillWidth: true; spacing: 3
+                                                    Text { Layout.fillWidth: true; text: histCard.lead.summary || ""; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.fgSurface; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                                                    Text { Layout.fillWidth: true; visible: (histCard.lead.body || "").length > 0; text: histCard.lead.body || ""; font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
+                                                    MouseArea {
+                                                        visible: histCard.multi
+                                                        Layout.fillWidth: true; implicitHeight: 16
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: NotificationService.toggleGroupExpanded(histCard.modelData.appKey)
+                                                        Text {
+                                                            text: "+" + (histCard.grpItems.length - 1) + " " + I18n.t("notifMoreInGroup")
+                                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true
+                                                            color: Theme.primary; opacity: 0.85
+                                                        }
+                                                    }
+                                                }
+
+                                                // Expanded stack of all notifications in this app group
+                                                Repeater {
+                                                    model: histCard.expanded ? histCard.grpItems : []
+                                                    Rectangle {
+                                                        id: subNotif
+                                                        required property var modelData
+                                                        Layout.fillWidth: true
+                                                        implicitHeight: subNCol.implicitHeight + 12
+                                                        radius: Theme.rSm
+                                                        color: Theme.tonalMid
+
+                                                        ColumnLayout {
+                                                            id: subNCol
+                                                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                            anchors.margins: 6; spacing: 2
+                                                            RowLayout {
+                                                                Layout.fillWidth: true; spacing: 6
+                                                                Text { Layout.fillWidth: true; text: subNotif.modelData.summary || ""; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.fgSurface; elide: Text.ElideRight }
+                                                                Text { text: subNotif.modelData.time || ""; font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant; opacity: 0.72 }
+                                                                Text {
+                                                                    text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 10; color: Theme.fgSurfaceVariant
+                                                                    MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: NotificationService.removeFromHistory(subNotif.modelData.uid) }
+                                                                }
+                                                            }
+                                                            Text { Layout.fillWidth: true; visible: (subNotif.modelData.body || "").length > 0; text: subNotif.modelData.body || ""; font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
 

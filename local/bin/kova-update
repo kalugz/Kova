@@ -132,6 +132,7 @@ trap 'rm -rf "$TMP_PRESERVE"' EXIT
 [[ -f "$HOME/.config/quickshell/state.json" ]]         && cp -aL "$HOME/.config/quickshell/state.json"         "$TMP_PRESERVE/state.json"
 [[ -f "$HOME/.config/quickshell/todos.json" ]]         && cp -aL "$HOME/.config/quickshell/todos.json"         "$TMP_PRESERVE/todos.json"
 [[ -f "$HOME/.config/quickshell/notes.txt" ]]          && cp -aL "$HOME/.config/quickshell/notes.txt"          "$TMP_PRESERVE/notes.txt"
+[[ -f "$HOME/.config/quickshell/notes.json" ]]         && cp -aL "$HOME/.config/quickshell/notes.json"         "$TMP_PRESERVE/notes.json"
 [[ -f "$HOME/.config/quickshell/colors.json" ]]        && cp -aL "$HOME/.config/quickshell/colors.json"        "$TMP_PRESERVE/colors.json"
 [[ -f "$HOME/.config/quickshell/profiles.json" ]]      && cp -aL "$HOME/.config/quickshell/profiles.json"      "$TMP_PRESERVE/profiles.json"
 [[ -f "$HOME/.config/quickshell/user_keybinds.json" ]] && cp -aL "$HOME/.config/quickshell/user_keybinds.json" "$TMP_PRESERVE/user_keybinds.json"
@@ -172,6 +173,7 @@ PY
     fi
     [[ -f "$TMP_PRESERVE/todos.json" ]]         && cp -a "$TMP_PRESERVE/todos.json"         "$HOME/.config/quickshell/todos.json"
     [[ -f "$TMP_PRESERVE/notes.txt" ]]          && cp -a "$TMP_PRESERVE/notes.txt"          "$HOME/.config/quickshell/notes.txt"
+    [[ -f "$TMP_PRESERVE/notes.json" ]]         && cp -a "$TMP_PRESERVE/notes.json"         "$HOME/.config/quickshell/notes.json"
     [[ -f "$TMP_PRESERVE/colors.json" ]]        && cp -a "$TMP_PRESERVE/colors.json"        "$HOME/.config/quickshell/colors.json"
     [[ -f "$TMP_PRESERVE/profiles.json" ]]      && cp -a "$TMP_PRESERVE/profiles.json"      "$HOME/.config/quickshell/profiles.json"
     [[ -f "$TMP_PRESERVE/user_keybinds.json" ]] && cp -a "$TMP_PRESERVE/user_keybinds.json" "$HOME/.config/quickshell/user_keybinds.json"
@@ -244,7 +246,7 @@ else
                 cp -a "$src" "$dst"
             fi
         done
-        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
     fi
 fi
 

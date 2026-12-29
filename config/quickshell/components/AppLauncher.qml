@@ -359,7 +359,10 @@ PanelWindow {
         { id: "overview",  icon: "󰖲", title: "Open Workspace Overview",           desc: "Mission Control window switcher",      k: "overview windows mission control" },
         { id: "focus",     icon: "󱎫", title: "Open Focus / Pomodoro & Todo",      desc: "Start timer or manage tasks",          k: "focus pomodoro timer todo" },
         { id: "capture",   icon: "󰄀", title: "Open Capture & Color Studio",       desc: "Screenshot, record, OCR, QR & Pin",    k: "capture screenshot record ocr qr pin" },
-        { id: "notes",     icon: "󰠮", title: "Open Quick Scratchpad / Notes",     desc: "Auto-saved quick notes",               k: "notes scratchpad memo text" },
+        { id: "notes",     icon: "󰠮", title: "Open Multi-Tab Markdown Notes",     desc: "Checklists, Markdown preview & tabs",  k: "notes scratchpad memo text markdown checklist todo" },
+        { id: "scr-term",  icon: "󰆍", title: "Scratchpad: Drop-Down Terminal",    desc: "Toggle floating Quake Kitty (SUPER+~)",k: "scratchpad quake dropdown terminal kitty" },
+        { id: "scr-mon",   icon: "󰻠", title: "Scratchpad: Drop-Down btop Monitor",desc: "Toggle floating btop (SUPER+SHIFT+B)", k: "scratchpad quake dropdown btop monitor cpu" },
+        { id: "scr-music", icon: "󰓇", title: "Scratchpad: Drop-Down Music",       desc: "Toggle floating music (SUPER+SHIFT+M)",k: "scratchpad quake dropdown spotify music" },
         { id: "prism",     icon: "󰖨", title: "Open Kova Radial Wheel",            desc: "Segmented radial pie menu at cursor",  k: "wheel radial pie menu cursor kova" },
         { id: "loupe",     icon: "󰍉", title: "Open Kova Loupe",                   desc: "2x–12x lens, HEX/OKLCH & px ruler",    k: "loupe magnifier zoom color picker ruler pixel" },
         { id: "welcome",   icon: "󱁿", title: "Launch Kova Welcome Wizard",        desc: "Interactive setup tour",               k: "welcome wizard onboarding tour setup" },
@@ -611,6 +614,9 @@ PanelWindow {
             case "focus":     ShellState.openFocusPopup(); break;
             case "capture":   ShellState.toggleCaptureHub(); break;
             case "notes":     ShellState.toggleNotes(); break;
+            case "scr-term":  Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "terminal"]); break;
+            case "scr-mon":   Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "monitor"]); break;
+            case "scr-music": Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "music"]); break;
             case "prism":     ShellState.togglePrismWheel(); break;
             case "loupe":     ShellState.toggleOpticalLoupe(); break;
             case "welcome":   ShellState.openWelcome(); break;
