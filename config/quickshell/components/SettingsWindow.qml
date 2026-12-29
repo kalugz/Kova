@@ -238,7 +238,7 @@ PanelWindow {
     }
 
     readonly property var navItems: [
-        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font inter jetbrains cursor pointer size theme hyprcursor xcursor kursor popup attached floating motion animation spring bezier curve stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
+        { idx: 0, grp: "appear", icon: "󰂵", label: I18n.t("setTabGlass"),   kw: "appearance frosted solid blur opacity density compact comfortable corners sharp soft pill font typography google sans plus jakarta outfit dm sans inter jetbrains czcionka cursor pointer size color tint theme hyprcursor xcursor kursor popup attached floating motion animation spring bezier curve stiffness damping bouncy minimal instant snappy smooth popin slide fade gnomed rounding gaps game mode wheel loupe" },
         { idx: 1, grp: "appear", icon: "󰏘", label: I18n.t("setTabTheme"),   kw: "colors color studio accent hex vibrancy dark light matugen catppuccin tokyo night gruvbox nord dracula rose pine everforest kanagawa wallpaper slideshow firefox spicetify spotify kitty nvim gtk qt6 btop cava app theming" },
         { idx: 2, grp: "work",   icon: "󰘮", label: I18n.t("setTabBar"),     kw: "bar panel slot order left center right top bottom pills sculpted floating attached island notch height workspace launcher dock apps pin control center side sheet actions lyrics clock" },
         { idx: 3, grp: "work",   icon: "󰖲", label: I18n.t("setTabWidgets"), kw: "desktop widgets edit mode drag resize scale undo lyrics visualizer cava photo frame scallop countdown world clock weather stats media calendar focus pomodoro notes sticky quick launch arrange layout" },
@@ -268,7 +268,7 @@ PanelWindow {
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
-        { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size hyprcursor xcursor vimix adwaita kursor" },
+        { tab: 0, sub: -1, icon: "󰇀", label: I18n.t("setCardCursor"), subLbl: I18n.t("setTabGlass"), kw: "cursor pointer mouse theme size color tint hex matugen outline hyprcursor xcursor vimix adwaita kursor kolor" },
         { tab: 0, sub: -1, icon: "󰀻", label: I18n.t("setCardIcons"), subLbl: I18n.t("setTabGlass"), kw: "icon icons theme pack gtk gtk3 gtk4 qt6 qt6ct adwaita papirus tela colloid ikony" },
         { tab: 0, sub: -1, icon: "󱐋", label: I18n.t("setCardMotion"), subLbl: I18n.t("setTabGlass"), kw: "animation motion speed bezier curve cubic instant snappy smooth bouncy minimal spring stiffness damping window workspace layer style popin slide fade gnomed" },
         { tab: 0, sub: -1, icon: "󰊴", label: I18n.t("setAutoGameMode"), subLbl: I18n.t("setTabGlass"), kw: "game mode auto fullscreen gamescope fps" },
@@ -286,6 +286,7 @@ PanelWindow {
         { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("dispMonitorsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor display hz refresh rate scale vrr position monitors.lua ddcutil brightness" },
         { tab: 6, sub: -1, icon: "󰍺", label: I18n.t("dispProfilesTitle") + " & " + I18n.t("dispWsTitle"), subLbl: I18n.t("setTabDisplay"), kw: "monitor profile dual single gaming workspace pin split persistent user_workspaces.lua" },
         { tab: 6, sub: -1, icon: "󰈈", label: I18n.t("nightLight"), subLbl: I18n.t("setTabDisplay"), kw: "night light warmth temperature blue filter hyprsunset" },
+        { tab: 6, sub: -1, icon: "󰍹", label: I18n.t("setCardCalib"), subLbl: I18n.t("setTabDisplay"), kw: "nvidia control panel display calibration brightness contrast gamma digital vibrance rgb color balance desktop monitor dim fps gaming" },
         { tab: 6, sub: -1, icon: "󰏘", label: I18n.t("setCardShaders"), subLbl: I18n.t("setTabDisplay"), kw: "shader gpu screen filter digital vibrance gaming grayscale warm paper crt scanlines high contrast colorblind protanopia deuteranopia tritanopia" },
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
         { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
@@ -439,6 +440,8 @@ PanelWindow {
     property var detectedThemeApps: ({ firefox: true, zen: false, spicetify: false, discord: false, vscode: false, zed: false, obsidian: false, kitty: true, ghostty: false, alacritty: false, wezterm: false, foot: false, gtk: true, qt6: true, nvim: true, hyprland: true, btop: true, cava: true })
     property var cursorThemes: []
     property bool cursorThemesLoaded: false
+    property var fontCatalog: ({ ui: [], mono: [], totalInstalled: 0 })
+    property bool fontsLoaded: false
     property var iconThemes: []
     property bool iconThemesLoaded: false
     property var sddmStatus: ({ installed: false, active: false, hasGreeterQt6: false, installCmd: "doas ~/.local/bin/kova-sddm install", syncCmd: "doas ~/.local/bin/kova-sddm sync", currentTheme: "default" })
@@ -461,6 +464,11 @@ PanelWindow {
     function refreshCursorThemes() {
         cursorListProc.running = false;
         cursorListProc.running = true;
+    }
+
+    function refreshFonts() {
+        fontListProc.running = false;
+        fontListProc.running = true;
     }
 
     function refreshIconThemes() {
@@ -580,6 +588,22 @@ PanelWindow {
     }
 
     Process {
+        id: fontListProc
+        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-fonts"]
+        stdout: StdioCollector {
+            id: fontListCollector
+            waitForEnd: true
+            onStreamFinished: {
+                win.fontsLoaded = true;
+                try {
+                    const obj = JSON.parse(String(fontListCollector.text || "{}").trim());
+                    if (obj && typeof obj === "object") win.fontCatalog = obj;
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
         id: iconListProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-icons"]
         stdout: StdioCollector {
@@ -638,6 +662,7 @@ PanelWindow {
         if (ShellState.settingsTab === 0) {
             refreshCursorThemes();
             refreshIconThemes();
+            refreshFonts();
         } else if (ShellState.settingsTab === 1) refreshDetectedApps();
         else if (ShellState.settingsTab === 6) refreshDisplays();
         else if (ShellState.settingsTab === 7) {
@@ -658,6 +683,7 @@ PanelWindow {
             if (ShellState.settingsTab === 0) {
                 if (!win.cursorThemesLoaded) win.refreshCursorThemes();
                 if (!win.iconThemesLoaded) win.refreshIconThemes();
+                if (!win.fontsLoaded) win.refreshFonts();
             } else if (ShellState.settingsTab === 1) win.refreshDetectedApps();
             else if (ShellState.settingsTab === 6) win.refreshDisplays();
             else if (ShellState.settingsTab === 7) {

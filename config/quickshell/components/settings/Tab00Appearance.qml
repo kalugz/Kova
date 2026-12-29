@@ -333,89 +333,301 @@ ColumnLayout {
             }
         }
 
-        // UI Font Family Picker
+        // Expressive Font Studio (Live Specimen + Detected System Fonts + Custom Family)
         ColumnLayout {
+            id: fontStudioBox
             Layout.fillWidth: true
-            spacing: 6
-            Text { text: I18n.t("setFontUi"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
-            RowLayout {
+            spacing: 8
+            property string missingFontHint: ""
+
+            // Live Typography Specimen Strip
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: 6
+                implicitHeight: specRow.implicitHeight + 16
+                radius: Theme.rMd
+                color: Theme.tonalLow
+
+                RowLayout {
+                    id: specRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 10
+                    spacing: 12
+
+                    Text {
+                        text: "Aa"
+                        font.family: Theme.fontUi
+                        font.pixelSize: 26
+                        font.weight: Font.Bold
+                        color: Theme.primary
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: I18n.t("fontStudioLivePreview")
+                            font.family: Theme.fontUi
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: Theme.fgSurface
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: ShellState.fontUiFamily + "  •  " + ShellState.fontMonoFamily + "  12:45"
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            color: Theme.fgSurfaceVariant
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle {
+                        implicitWidth: 28; implicitHeight: 28; radius: 14
+                        color: rfFontM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                        Text { anchors.centerIn: parent; text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                        MouseArea {
+                            id: rfFontM
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: win.refreshFonts()
+                        }
+                    }
+                }
+            }
+
+            Text { text: I18n.t("setFontUi"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 4
+                columnSpacing: 6
+                rowSpacing: 6
+
                 Repeater {
-                    model: ["Inter", "Inter Display", "Adwaita Sans", "FreeSans"]
+                    model: (win.fontCatalog && Array.isArray(win.fontCatalog.ui) && win.fontCatalog.ui.length > 0)
+                        ? win.fontCatalog.ui
+                        : [
+                            { fam: "Inter",             lbl: "Inter",             tag: "Clean UI",      installed: true,  installHint: "" },
+                            { fam: "Inter Display",     lbl: "Inter Display",     tag: "Tight Display", installed: true,  installHint: "" },
+                            { fam: "Google Sans",       lbl: "Google Sans",       tag: "Material You",  installed: false, installHint: "Copy GoogleSans .ttf to ~/.local/share/fonts && fc-cache -f" },
+                            { fam: "Plus Jakarta Sans", lbl: "Plus Jakarta Sans", tag: "Expressive",    installed: false, installHint: "Copy PlusJakartaSans .ttf to ~/.local/share/fonts && fc-cache -f" }
+                          ]
+
                     Rectangle {
                         id: uiFontChip
-                        required property string modelData
-                        readonly property bool act: ShellState.fontUiFamily === modelData
+                        required property var modelData
+                        readonly property bool act: ShellState.fontUiFamily === modelData.fam
+                        readonly property bool inst: modelData.installed !== false
                         Layout.fillWidth: true
-                        implicitHeight: 32
+                        implicitHeight: 48
                         radius: Theme.rSm
                         color: act ? Theme.primaryContainer : (ufMouse.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        opacity: inst || act ? 1.0 : 0.66
+                        border.width: act ? 1.5 : 0
+                        border.color: Theme.primary
                         Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
-                        Text {
-                            anchors.centerIn: parent
-                            text: uiFontChip.modelData
-                            font.family: uiFontChip.modelData
-                            font.pixelSize: 11
-                            font.weight: uiFontChip.act ? Font.DemiBold : Font.Medium
-                            color: uiFontChip.act ? Theme.fgPrimaryContainer : Theme.fgSurface
-                            elide: Text.ElideRight
-                            width: parent.width - 12
-                            horizontalAlignment: Text.AlignHCenter
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            anchors.topMargin: 6
+                            anchors.bottomMargin: 6
+                            spacing: 1
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: uiFontChip.modelData.lbl
+                                    font.family: uiFontChip.inst ? uiFontChip.modelData.fam : Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: uiFontChip.act ? Font.Bold : Font.DemiBold
+                                    color: uiFontChip.act ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    text: uiFontChip.inst ? "✓" : "○"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    font.bold: uiFontChip.inst
+                                    color: uiFontChip.act ? Theme.fgPrimaryContainer : (uiFontChip.inst ? Theme.primary : Theme.fgSurfaceVariant)
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: uiFontChip.inst ? ("Aa 123 · " + (uiFontChip.modelData.tag || "")) : (uiFontChip.modelData.tag || "Install")
+                                font.family: uiFontChip.inst ? uiFontChip.modelData.fam : Theme.fontUi
+                                font.pixelSize: 9
+                                color: uiFontChip.act ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                opacity: 0.85
+                                elide: Text.ElideRight
+                            }
                         }
+
                         MouseArea {
                             id: ufMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.setSetting("fontUiFamily", uiFontChip.modelData)
+                            onClicked: {
+                                if (uiFontChip.inst) {
+                                    fontStudioBox.missingFontHint = "";
+                                    ShellState.setSetting("fontUiFamily", uiFontChip.modelData.fam);
+                                } else {
+                                    fontStudioBox.missingFontHint = uiFontChip.modelData.lbl + ": " + (uiFontChip.modelData.installHint || "Install font & click Rescan");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Inline install command hint when clicking an uninstalled font
+            Rectangle {
+                visible: fontStudioBox.missingFontHint.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 30
+                radius: Theme.rSm
+                color: Theme.tonalLow
+                border.width: 1
+                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
+                    spacing: 8
+                    Text { text: "󰛖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.t("fontMissingHintPrefix") + " — " + fontStudioBox.missingFontHint
+                        font.family: Theme.fontMono
+                        font.pixelSize: 9
+                        color: Theme.fgSurface
+                        elide: Text.ElideMiddle
+                    }
+                    Rectangle {
+                        implicitWidth: cpFntLbl.implicitWidth + 12; implicitHeight: 20; radius: 10
+                        color: Theme.primaryContainer
+                        Text { id: cpFntLbl; anchors.centerIn: parent; text: I18n.t("capPrevCopy"); font.family: Theme.fontUi; font.pixelSize: 9; font.bold: true; color: Theme.fgPrimaryContainer }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const parts = fontStudioBox.missingFontHint.split(": ");
+                                Quickshell.execDetached(["wl-copy", parts.length > 1 ? parts.slice(1).join(": ") : fontStudioBox.missingFontHint]);
+                                fontStudioBox.missingFontHint = "";
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Custom UI Font family override (supports ANY installed fontconfig family)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    radius: Theme.rSm
+                    color: Theme.tonalMid
+                    TextInput {
+                        id: customFontIn
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        text: ShellState.fontUiFamily
+                        font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurface
+                        clip: true
+                        Keys.onReturnPressed: {
+                            const v = text.trim();
+                            if (v.length > 0) ShellState.setSetting("fontUiFamily", v);
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: customFontIn.text.length === 0
+                            text: I18n.t("fontCustomPlaceholder")
+                            font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant; opacity: 0.65
+                        }
+                    }
+                }
+                Rectangle {
+                    implicitWidth: apFntLbl.implicitWidth + 16; implicitHeight: 28; radius: Theme.rSm
+                    color: Theme.primaryContainer
+                    Text { id: apFntLbl; anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.fgPrimaryContainer }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const v = customFontIn.text.trim();
+                            if (v.length > 0) ShellState.setSetting("fontUiFamily", v);
                         }
                     }
                 }
             }
         }
 
-        // Monospace Font Picker
+        // Monospace Font Picker (Auto-detected via fontconfig)
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 6
             Text { text: I18n.t("setFontMono"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: 6
                 Repeater {
-                    model: [
-                        { fam: "JetBrainsMono Nerd Font",   lbl: "JetBrainsMono" },
-                        { fam: "JetBrainsMonoNL Nerd Font", lbl: "JBMono NL" },
-                        { fam: "Adwaita Mono",              lbl: "Adwaita Mono" },
-                        { fam: "FreeMono",                  lbl: "FreeMono" }
-                    ]
+                    model: (win.fontCatalog && Array.isArray(win.fontCatalog.mono) && win.fontCatalog.mono.length > 0)
+                        ? win.fontCatalog.mono
+                        : [
+                            { fam: "JetBrainsMono Nerd Font",   lbl: "JetBrainsMono", installed: true, installHint: "" },
+                            { fam: "JetBrainsMonoNL Nerd Font", lbl: "JBMono NL",     installed: true, installHint: "" },
+                            { fam: "Adwaita Mono",              lbl: "Adwaita Mono",  installed: true, installHint: "" },
+                            { fam: "FreeMono",                  lbl: "FreeMono",      installed: true, installHint: "" }
+                          ]
                     Rectangle {
                         id: monoChip
                         required property var modelData
                         readonly property bool act: ShellState.fontMonoFamily === modelData.fam
-                        Layout.fillWidth: true
-                        implicitHeight: 32
+                        readonly property bool inst: modelData.installed !== false
+                        implicitWidth: mfRow.implicitWidth + 18
+                        implicitHeight: 30
                         radius: Theme.rSm
                         color: act ? Theme.primaryContainer : (mfMouse.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        opacity: inst || act ? 1.0 : 0.62
                         Behavior on color { ColorAnimation { duration: ShellState.animMs(110) } }
-                        Text {
+                        RowLayout {
+                            id: mfRow
                             anchors.centerIn: parent
-                            text: monoChip.modelData.lbl
-                            font.family: monoChip.modelData.fam
-                            font.pixelSize: 11
-                            font.weight: monoChip.act ? Font.DemiBold : Font.Medium
-                            color: monoChip.act ? Theme.fgPrimaryContainer : Theme.fgSurface
-                            elide: Text.ElideRight
-                            width: parent.width - 12
-                            horizontalAlignment: Text.AlignHCenter
+                            spacing: 5
+                            Text {
+                                text: monoChip.modelData.lbl
+                                font.family: monoChip.inst ? monoChip.modelData.fam : Theme.fontMono
+                                font.pixelSize: 11
+                                font.weight: monoChip.act ? Font.DemiBold : Font.Medium
+                                color: monoChip.act ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            }
+                            Text {
+                                text: monoChip.inst ? "✓" : "○"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                color: monoChip.act ? Theme.fgPrimaryContainer : (monoChip.inst ? Theme.primary : Theme.fgSurfaceVariant)
+                            }
                         }
                         MouseArea {
                             id: mfMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: ShellState.setSetting("fontMonoFamily", monoChip.modelData.fam)
+                            onClicked: {
+                                if (monoChip.inst) {
+                                    fontStudioBox.missingFontHint = "";
+                                    ShellState.setSetting("fontMonoFamily", monoChip.modelData.fam);
+                                } else {
+                                    fontStudioBox.missingFontHint = monoChip.modelData.lbl + ": " + (monoChip.modelData.installHint || "Install font & click Rescan");
+                                }
+                            }
                         }
                     }
                 }
@@ -1134,8 +1346,11 @@ ColumnLayout {
                     text: "󰇀"
                     font.family: Theme.fontIcon
                     font.pixelSize: Math.max(16, Math.min(44, ShellState.cursorSize))
-                    color: Theme.primary
+                    color: ShellState.cursorTheme === "Kova-Tinted"
+                        ? (ShellState.cursorColorSync ? Theme.primary : (ShellState.cursorColorHex || Theme.primary))
+                        : Theme.primary
                     Behavior on font.pixelSize { NumberAnimation { duration: ShellState.animMs(110); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(140) } }
                 }
             }
         }
@@ -1176,6 +1391,141 @@ ColumnLayout {
             }
 
             Item { Layout.fillWidth: true }
+        }
+
+        // Live Cursor Color Studio (Custom HEX + Matugen Auto-Sync Xcursor Generator)
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: curTintCol.implicitHeight + 20
+            radius: Theme.rMd
+            color: Theme.tonalLow
+
+            Connections {
+                target: ShellState
+                function onCursorTintFinished(ok) {
+                    if (ok) win.refreshCursorThemes();
+                }
+            }
+
+            ColumnLayout {
+                id: curTintCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: 8
+                opacity: ShellState.cursorTintBusy ? 0.65 : 1.0
+                Behavior on opacity { NumberAnimation { duration: ShellState.animMs(120) } }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text { text: "󰏘"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text { text: I18n.t("cursorTintTitle"); font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.fgSurface }
+                        Text { text: I18n.t("cursorTintSub"); font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                    }
+                    Rectangle {
+                        implicitWidth: matCurLbl.implicitWidth + 16
+                        implicitHeight: 28
+                        radius: 14
+                        color: (ShellState.cursorTheme === "Kova-Tinted" && ShellState.cursorColorSync)
+                            ? Theme.primary
+                            : (matCurM.containsMouse ? Theme.primaryContainer : Theme.tonalMid)
+                        Text {
+                            id: matCurLbl
+                            anchors.centerIn: parent
+                            text: "󰸉 " + I18n.t("cursorTintMatugen")
+                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold
+                            color: (ShellState.cursorTheme === "Kova-Tinted" && ShellState.cursorColorSync)
+                                ? Theme.contrastInk(Theme.primary)
+                                : Theme.fgSurface
+                        }
+                        MouseArea {
+                            id: matCurM
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.applyTintedCursor(true, Theme.primary, ShellState.cursorOutlineStyle)
+                        }
+                    }
+                }
+
+                // Curated Color Swatches + Custom HEX input
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: ["#f9e2af", "#c4c0ff", "#a6e3a1", "#74c7ec", "#f38ba8", "#fab387", "#cba6f7", "#ffffff", "#1e1e2e"]
+
+                        Rectangle {
+                            id: cSw
+                            required property string modelData
+                            readonly property bool isSel: ShellState.cursorTheme === "Kova-Tinted" && !ShellState.cursorColorSync
+                                && String(ShellState.cursorColorHex || "").toLowerCase() === modelData.toLowerCase()
+                            implicitWidth: 24; implicitHeight: 24; radius: 12
+                            color: modelData
+                            border.width: isSel ? 2.5 : 1
+                            border.color: isSel ? Theme.primary : Qt.rgba(1, 1, 1, 0.28)
+                            scale: cSwM.containsMouse ? 1.12 : 1.0
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(100) } }
+                            MouseArea {
+                                id: cSwM
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellState.applyTintedCursor(false, cSw.modelData, ShellState.cursorOutlineStyle)
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        implicitWidth: 92; implicitHeight: 26; radius: Theme.rSm; color: Theme.tonalMid
+                        TextInput {
+                            id: curHexIn
+                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                            verticalAlignment: TextInput.AlignVCenter
+                            text: ShellState.cursorColorHex || "#c4c0ff"
+                            font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurface
+                            clip: true
+                            Keys.onReturnPressed: ShellState.applyTintedCursor(false, text, ShellState.cursorOutlineStyle)
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: apCurHexLbl.implicitWidth + 14; implicitHeight: 26; radius: Theme.rSm; color: Theme.primaryContainer
+                        Text { id: apCurHexLbl; anchors.centerIn: parent; text: I18n.t("btnApply"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; color: Theme.fgPrimaryContainer }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.applyTintedCursor(false, curHexIn.text, ShellState.cursorOutlineStyle)
+                        }
+                    }
+                }
+
+                // Outline style selector (Dark / Light / Accent)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text { text: I18n.t("cursorOutlineLbl"); font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                    SegmentedControl {
+                        Layout.fillWidth: true
+                        compact: true
+                        model: [
+                            { id: "dark",   label: I18n.t("cursorOutlineDark") },
+                            { id: "light",  label: I18n.t("cursorOutlineLight") },
+                            { id: "accent", label: I18n.t("cursorOutlineAccent") }
+                        ]
+                        currentValue: ShellState.cursorOutlineStyle
+                        onSelected: st => {
+                            ShellState.setSetting("cursorOutlineStyle", st);
+                            if (ShellState.cursorTheme === "Kova-Tinted") {
+                                ShellState.applyTintedCursor(ShellState.cursorColorSync, ShellState.cursorColorHex, st);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Text {

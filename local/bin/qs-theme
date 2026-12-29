@@ -1515,6 +1515,14 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
         except Exception:
             pass
 
+    # 6. Live Cursor Color Studio (re-tint Kova-Tinted cursor to new wallpaper Matugen primary if active)
+    cur_sync = os.path.join(HOME, ".local/bin/qs-cursor-tint")
+    if os.path.isfile(cur_sync) and os.access(cur_sync, os.X_OK):
+        try:
+            subprocess.run([cur_sync, "sync-matugen"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        except Exception:
+            pass
+
     return 0
 
 

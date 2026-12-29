@@ -46,6 +46,194 @@ ColumnLayout {
         }
     }
 
+    // Display Color Calibration Studio ("NVIDIA Control Panel" for Desktop & Laptop — AMD / Intel / NVIDIA)
+    SettingsCard {
+        id: calibCard
+        title: I18n.t("setCardCalib")
+        subtitle: I18n.t("setCardCalibSub")
+        icon: "󰍹"
+        accentColor: Theme.tertiary
+        property bool showRgbChannels: false
+
+        headerExtra: RowLayout {
+            spacing: 6
+            Rectangle {
+                implicitWidth: calStLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: 12
+                color: (ShellState.screenShader === "calibrate" && ShellState.isDisplayCalibrated)
+                    ? Theme.primaryContainer
+                    : Theme.tonalMid
+                Text {
+                    id: calStLbl
+                    anchors.centerIn: parent
+                    text: (ShellState.screenShader === "calibrate" && ShellState.isDisplayCalibrated)
+                        ? ("● " + Math.round(ShellState.calBrightness * 100) + "% · Γ " + ShellState.calGamma.toFixed(2))
+                        : I18n.t("shaderOffShort")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: (ShellState.screenShader === "calibrate" && ShellState.isDisplayCalibrated)
+                        ? Theme.fgPrimaryContainer
+                        : Theme.fgSurfaceVariant
+                }
+            }
+            Rectangle {
+                visible: ShellState.isDisplayCalibrated || ShellState.screenShader === "calibrate"
+                implicitWidth: calRstLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: 12
+                color: calRstM.containsMouse ? Theme.errorColor : Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20)
+                Text {
+                    id: calRstLbl
+                    anchors.centerIn: parent
+                    text: "󰑐 " + I18n.t("calResetBtn")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: calRstM.containsMouse ? Theme.contrastInk(Theme.errorColor) : Theme.errorColor
+                }
+                MouseArea {
+                    id: calRstM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.resetDisplayCalibration()
+                }
+            }
+        }
+
+        // 1-Click Calibration Presets
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            rowSpacing: Theme.gapXs
+            columnSpacing: Theme.gapXs
+
+            Repeater {
+                model: [
+                    { name: I18n.t("calPresetNeutral"), icon: "󰈉", b: 1.00, c: 1.00, g: 1.00, v: 1.00, r: 1.00, gr: 1.00, bl: 1.00 },
+                    { name: I18n.t("calPresetGaming"),  icon: "󰊴", b: 1.03, c: 1.08, g: 1.10, v: 1.32, r: 1.00, gr: 1.00, bl: 1.00 },
+                    { name: I18n.t("calPresetFps"),     icon: "󰓾", b: 1.06, c: 1.12, g: 1.25, v: 1.28, r: 1.00, gr: 1.00, bl: 1.00 },
+                    { name: I18n.t("calPresetCinema"),  icon: "󰿎", b: 0.98, c: 1.14, g: 0.94, v: 1.12, r: 1.01, gr: 1.00, bl: 0.98 },
+                    { name: I18n.t("calPresetWarm"),    icon: "󰖔", b: 0.94, c: 0.96, g: 1.00, v: 0.88, r: 1.03, gr: 0.96, bl: 0.80 },
+                    { name: I18n.t("calPresetDim"),     icon: "󰃞", b: 0.72, c: 1.02, g: 0.95, v: 0.95, r: 1.00, gr: 0.98, bl: 0.94 }
+                ]
+
+                Rectangle {
+                    id: calPreBtn
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: Theme.rSm
+                    color: calPreM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
+
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Text { text: calPreBtn.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 13; color: calPreM.containsMouse ? Theme.primary : Theme.fgSurfaceVariant }
+                        Text { text: calPreBtn.modelData.name; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: calPreM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                    }
+                    MouseArea {
+                        id: calPreM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const p = calPreBtn.modelData;
+                            ShellState.applyDisplayCalPreset(p.name, p.b, p.c, p.g, p.v, p.r, p.gr, p.bl);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Core 4 NVIDIA-Control-Panel Sliders (Brightness, Contrast, Gamma, Digital Vibrance)
+        SettingSlider {
+            Layout.fillWidth: true
+            icon: "󰃠"
+            label: I18n.t("calBrightnessLbl")
+            from: 50; to: 130; step: 2; suffix: "%"
+            value: Math.round(ShellState.calBrightness * 100)
+            onChangedValue: v => ShellState.setDisplayCalProp("calBrightness", v / 100.0)
+        }
+
+        SettingSlider {
+            Layout.fillWidth: true
+            icon: "󰆨"
+            label: I18n.t("calContrastLbl")
+            from: 70; to: 150; step: 2; suffix: "%"
+            value: Math.round(ShellState.calContrast * 100)
+            onChangedValue: v => ShellState.setDisplayCalProp("calContrast", v / 100.0)
+        }
+
+        SettingSlider {
+            Layout.fillWidth: true
+            icon: "󰔏"
+            label: I18n.t("calGammaLbl")
+            from: 0.60; to: 1.80; step: 0.05; suffix: ""
+            value: ShellState.calGamma
+            onChangedValue: v => ShellState.setDisplayCalProp("calGamma", v)
+        }
+
+        SettingSlider {
+            Layout.fillWidth: true
+            icon: "󰏘"
+            label: I18n.t("calVibranceLbl")
+            from: 0; to: 160; step: 5; suffix: "%"
+            value: Math.round(ShellState.calVibrance * 100)
+            onChangedValue: v => ShellState.setDisplayCalProp("calVibrance", v / 100.0)
+        }
+
+        // Expandable Per-Channel RGB White Balance
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 30
+            radius: Theme.rSm
+            color: rgbTogM.containsMouse ? Theme.tonalHover : Theme.tonalMid
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                Text { text: "󰏘  " + I18n.t("calRgbToggle"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgSurface; Layout.fillWidth: true }
+                Text {
+                    text: "R " + Math.round(ShellState.calRed * 100) + "% · G " + Math.round(ShellState.calGreen * 100) + "% · B " + Math.round(ShellState.calBlue * 100) + "%  " + (calibCard.showRgbChannels ? "▾" : "▸")
+                    font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant
+                }
+            }
+            MouseArea { id: rgbTogM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: calibCard.showRgbChannels = !calibCard.showRgbChannels }
+        }
+
+        ColumnLayout {
+            visible: calibCard.showRgbChannels
+            Layout.fillWidth: true
+            spacing: Theme.gapXs
+
+            SettingSlider {
+                Layout.fillWidth: true
+                label: "Red Channel"
+                from: 70; to: 120; step: 2; suffix: "%"
+                value: Math.round(ShellState.calRed * 100)
+                onChangedValue: v => ShellState.setDisplayCalProp("calRed", v / 100.0)
+            }
+            SettingSlider {
+                Layout.fillWidth: true
+                label: "Green Channel"
+                from: 70; to: 120; step: 2; suffix: "%"
+                value: Math.round(ShellState.calGreen * 100)
+                onChangedValue: v => ShellState.setDisplayCalProp("calGreen", v / 100.0)
+            }
+            SettingSlider {
+                Layout.fillWidth: true
+                label: "Blue Channel"
+                from: 70; to: 120; step: 2; suffix: "%"
+                value: Math.round(ShellState.calBlue * 100)
+                onChangedValue: v => ShellState.setDisplayCalProp("calBlue", v / 100.0)
+            }
+        }
+    }
+
     // GPU Screen Shaders & Visual Filters Studio (Hyprland decoration:screen_shader — 0% GPU when Off)
     SettingsCard {
         title: I18n.t("setCardShaders")
@@ -177,7 +365,7 @@ ColumnLayout {
         }
 
         SettingSlider {
-            visible: ShellState.screenShader !== "off"
+            visible: ShellState.screenShader !== "off" && ShellState.screenShader !== "calibrate"
             readonly property var shMeta: ShellState.shaderMeta(ShellState.screenShader)
             Layout.fillWidth: true
             icon: "󰓅"

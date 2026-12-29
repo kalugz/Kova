@@ -307,6 +307,11 @@ QtObject {
     property alias fontMonoFamily: stateAdapter.fontMonoFamily
     property alias cursorTheme: stateAdapter.cursorTheme
     property alias cursorSize: stateAdapter.cursorSize
+    property alias cursorColorSync: stateAdapter.cursorColorSync
+    property alias cursorColorHex: stateAdapter.cursorColorHex
+    property alias cursorOutlineStyle: stateAdapter.cursorOutlineStyle
+    property bool cursorTintBusy: false
+    signal cursorTintFinished(bool ok)
     property alias iconTheme: stateAdapter.iconTheme
     property alias ambientLayout: stateAdapter.ambientLayout
     property alias ambientNightDim: stateAdapter.ambientNightDim
@@ -857,6 +862,13 @@ QtObject {
     property alias liveWallExtraDirs: stateAdapter.liveWallExtraDirs
     property alias screenShader: stateAdapter.screenShader
     property alias screenShaderStrength: stateAdapter.screenShaderStrength
+    property alias calBrightness: stateAdapter.calBrightness
+    property alias calContrast: stateAdapter.calContrast
+    property alias calGamma: stateAdapter.calGamma
+    property alias calVibrance: stateAdapter.calVibrance
+    property alias calRed: stateAdapter.calRed
+    property alias calGreen: stateAdapter.calGreen
+    property alias calBlue: stateAdapter.calBlue
     property alias routineSolarSchedule: stateAdapter.routineSolarSchedule
     property alias routineGameAutoEq: stateAdapter.routineGameAutoEq
     property alias routineGameAutoVibrance: stateAdapter.routineGameAutoVibrance
@@ -1731,6 +1743,7 @@ QtObject {
 
     function shaderMeta(sid) {
         switch (String(sid || "off")) {
+            case "calibrate":     return { id: "calibrate",     name: "Display Calibration", icon: "󰍹", min: 0.50, max: 1.80, step: 0.05, def: 1.00, suffix: "" };
             case "vibrance":      return { id: "vibrance",      name: "Digital Vibrance", icon: "󰏘", min: 1.00, max: 1.60, step: 0.05, def: 1.25, suffix: "x" };
             case "grayscale":     return { id: "grayscale",     name: "Grayscale Focus",  icon: "󰆗", min: 0.20, max: 1.00, step: 0.05, def: 1.00, suffix: "" };
             case "warm_paper":    return { id: "warm_paper",    name: "Warm Paper",       icon: "󰖔", min: 0.15, max: 0.85, step: 0.05, def: 0.45, suffix: "" };
@@ -1780,12 +1793,70 @@ QtObject {
         repeat: false
         onTriggered: {
             const sid = String(stateAdapter.screenShader || "off");
-            if (sid !== "off" && sid !== "") {
+            if (sid !== "off" && sid !== "" && sid !== "calibrate") {
                 Quickshell.execDetached([
                     Quickshell.env("HOME") + "/.local/bin/qs-shader",
                     "apply", sid, "--strength", String(stateAdapter.screenShaderStrength)
                 ]);
             }
+        }
+    }
+
+    readonly property bool isDisplayCalibrated:
+        Math.abs(calBrightness - 1.0) >= 0.006 || Math.abs(calContrast - 1.0) >= 0.006
+        || Math.abs(calGamma - 1.0) >= 0.006 || Math.abs(calVibrance - 1.0) >= 0.006
+        || Math.abs(calRed - 1.0) >= 0.006 || Math.abs(calGreen - 1.0) >= 0.006
+        || Math.abs(calBlue - 1.0) >= 0.006
+
+    function setDisplayCalProp(key, val) {
+        const rounded = Math.round(Number(val) * 100) / 100;
+        stateAdapter[key] = rounded;
+        stateAdapter.screenShader = isDisplayCalibrated ? "calibrate" : "off";
+        stateFile.writeAdapter();
+        calShaderDebounce.restart();
+    }
+
+    function applyDisplayCalPreset(label, b, c, g, v, r, gr, bl) {
+        stateAdapter.calBrightness = b;
+        stateAdapter.calContrast = c;
+        stateAdapter.calGamma = g;
+        stateAdapter.calVibrance = v;
+        stateAdapter.calRed = r;
+        stateAdapter.calGreen = gr;
+        stateAdapter.calBlue = bl;
+        const neutral = Math.abs(b - 1.0) < 0.006 && Math.abs(c - 1.0) < 0.006
+            && Math.abs(g - 1.0) < 0.006 && Math.abs(v - 1.0) < 0.006
+            && Math.abs(r - 1.0) < 0.006 && Math.abs(gr - 1.0) < 0.006 && Math.abs(bl - 1.0) < 0.006;
+        stateAdapter.screenShader = neutral ? "off" : "calibrate";
+        stateFile.writeAdapter();
+        calShaderDebounce.stop();
+        Quickshell.execDetached([
+            Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+            "--brightness", String(b), "--contrast", String(c),
+            "--gamma", String(g), "--vibrance", String(v),
+            "--r", String(r), "--g", String(gr), "--b", String(bl)
+        ]);
+        showStatusOsd(neutral ? "󰈉" : "󰍹", I18n.t("setCardCalib"), label, !neutral);
+    }
+
+    function resetDisplayCalibration() {
+        applyDisplayCalPreset(I18n.t("calPresetNeutral"), 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0);
+    }
+
+    property Timer calShaderDebounce: Timer {
+        interval: 80
+        repeat: false
+        onTriggered: {
+            Quickshell.execDetached([
+                Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+                "--brightness", String(stateAdapter.calBrightness),
+                "--contrast", String(stateAdapter.calContrast),
+                "--gamma", String(stateAdapter.calGamma),
+                "--vibrance", String(stateAdapter.calVibrance),
+                "--r", String(stateAdapter.calRed),
+                "--g", String(stateAdapter.calGreen),
+                "--b", String(stateAdapter.calBlue)
+            ]);
         }
     }
 
@@ -1948,6 +2019,53 @@ QtObject {
             String(stateAdapter.cursorSize || 24),
             "--no-apply"
         ])
+    }
+
+    property Process cursorTintProc: Process {
+        id: cursorTintProc
+        onExited: (code, status) => {
+            root.cursorTintBusy = false;
+            root.cursorTintFinished(code === 0);
+        }
+    }
+
+    function applyTintedCursor(useMatugen, hexColor, outlineStyle) {
+        const syncMat = !!useMatugen;
+        let cleanHex = String(hexColor || stateAdapter.cursorColorHex || "#c4c0ff").trim();
+        if (cleanHex.startsWith("#") && cleanHex.length === 9) {
+            // Strip #AA alpha prefix from QML color serialization (#AARRGGBB -> #RRGGBB)
+            cleanHex = "#" + cleanHex.slice(3);
+        }
+        if (!cleanHex.startsWith("#")) cleanHex = "#" + cleanHex;
+        if (!/^#[0-9a-fA-F]{6}$/.test(cleanHex)) {
+            cleanHex = String(stateAdapter.cursorColorHex || "#c4c0ff");
+        }
+        const cleanOut = ["dark", "light", "accent"].indexOf(String(outlineStyle || "").toLowerCase()) >= 0
+            ? String(outlineStyle).toLowerCase()
+            : (stateAdapter.cursorOutlineStyle || "dark");
+        const sz = Math.max(16, Math.min(48, Math.round(Number(stateAdapter.cursorSize) || 24)));
+
+        stateAdapter.cursorTheme = "Kova-Tinted";
+        stateAdapter.cursorColorSync = syncMat;
+        stateAdapter.cursorColorHex = cleanHex.toLowerCase();
+        stateAdapter.cursorOutlineStyle = cleanOut;
+        stateFile.writeAdapter();
+
+        const cmd = [
+            Quickshell.env("HOME") + "/.local/bin/qs-cursor-tint",
+            "generate",
+            "--outline", cleanOut,
+            "--size", String(sz)
+        ];
+        if (syncMat) {
+            cmd.push("--matugen");
+        } else {
+            cmd.push("--color", cleanHex);
+        }
+        root.cursorTintBusy = true;
+        cursorTintProc.running = false;
+        cursorTintProc.command = cmd;
+        cursorTintProc.running = true;
     }
 
     function applyIconTheme(themeName) {
@@ -3406,6 +3524,9 @@ QtObject {
             property string fontMonoFamily: "JetBrainsMono Nerd Font"
             property string cursorTheme: "Vimix-cursors"
             property int cursorSize: 24
+            property bool cursorColorSync: false
+            property string cursorColorHex: "#c4c0ff"
+            property string cursorOutlineStyle: "dark"
             property string iconTheme: "Adwaita"
             property string ambientLayout: "music"
             property bool ambientNightDim: false
@@ -3629,6 +3750,13 @@ QtObject {
             property string liveWallExtraDirs: ""
             property string screenShader: "off"
             property real screenShaderStrength: 1.25
+            property real calBrightness: 1.0
+            property real calContrast: 1.0
+            property real calGamma: 1.0
+            property real calVibrance: 1.0
+            property real calRed: 1.0
+            property real calGreen: 1.0
+            property real calBlue: 1.0
             property bool routineSolarSchedule: true
             property bool routineGameAutoEq: false
             property bool routineGameAutoVibrance: false

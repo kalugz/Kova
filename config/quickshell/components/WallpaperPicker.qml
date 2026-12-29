@@ -54,6 +54,7 @@ PanelWindow {
     property string liveQuery: ""
     property string liveStatusHint: ""
     property bool liveShowDirsBar: false
+    property bool liveShowGuide: false
 
     readonly property var filteredLiveItems: {
         const raw = liveItems || [];
@@ -1420,6 +1421,20 @@ PanelWindow {
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveShowDirsBar = !picker.liveShowDirsBar }
                         }
 
+                        // Steam Wallpaper Engine 3-Step Quick Guide toggle
+                        GlassPill {
+                            implicitWidth: gdPillRow.implicitWidth + 14; implicitHeight: 28; cornerRadius: 14; interactive: true
+                            active: picker.liveShowGuide
+                            RowLayout {
+                                id: gdPillRow
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text { text: "󰋗"; font.family: Theme.fontIcon; font.pixelSize: 13; color: picker.liveShowGuide ? Theme.fgPrimaryContainer : Theme.primary }
+                                Text { text: I18n.t("wallLiveGuideBtn"); font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: picker.liveShowGuide ? Theme.fgPrimaryContainer : Theme.fgSurface }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveShowGuide = !picker.liveShowGuide }
+                        }
+
                         // Rescan Live & Workshop library
                         GlassPill {
                             implicitWidth: 28; implicitHeight: 28; cornerRadius: 14; interactive: true
@@ -1474,6 +1489,160 @@ PanelWindow {
                                     onClicked: {
                                         ShellState.setSetting("liveWallExtraDirs", extraDirsInput.text.trim());
                                         picker.scanLiveWallpapers();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Steam Wallpaper Engine Workshop 3-Step Quick Guide (toggleable or auto-shown on empty Workshop filter)
+                    Rectangle {
+                        readonly property bool autoForWorkshop: !picker.loadingLive && picker.liveFilter === "workshop" && picker.filteredLiveItems.length === 0
+                        visible: picker.liveShowGuide || autoForWorkshop
+                        Layout.fillWidth: true
+                        implicitHeight: wsGuideCol.implicitHeight + 22
+                        radius: 16
+                        color: Theme.tonalMid
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28)
+
+                        ColumnLayout {
+                            id: wsGuideCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 12
+                            spacing: 9
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text { text: "󰓓"; font.family: Theme.fontIcon; font.pixelSize: 16; color: Theme.primary }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: I18n.t("wallLiveGuideTitle")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                    color: Theme.fgSurface
+                                }
+                                Rectangle {
+                                    readonly property int dirCount: (picker.liveCaps && Array.isArray(picker.liveCaps.workshopDirs)) ? picker.liveCaps.workshopDirs.length : 0
+                                    implicitWidth: wsDetLbl.implicitWidth + 14
+                                    implicitHeight: 22
+                                    radius: 11
+                                    color: dirCount > 0 ? Theme.primaryContainer : Theme.tonalHigh
+                                    Text {
+                                        id: wsDetLbl
+                                        anchors.centerIn: parent
+                                        text: parent.dirCount > 0
+                                            ? ("✓ " + I18n.t("wallLiveGuideDetected") + " (" + parent.dirCount + ")")
+                                            : ("○ " + I18n.t("wallLiveGuideNotFound"))
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 9
+                                        font.bold: parent.dirCount > 0
+                                        color: parent.dirCount > 0 ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    }
+                                }
+                                Rectangle {
+                                    visible: picker.liveShowGuide
+                                    implicitWidth: 22; implicitHeight: 22; radius: 11
+                                    color: Theme.tonalHigh
+                                    Text { anchors.centerIn: parent; text: "󰅖"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: picker.liveShowGuide = false }
+                                }
+                            }
+
+                            // 3-Column Material 3 Step Cards
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { num: "1", icon: "󰓓", title: I18n.t("wallLiveStep1Title"), desc: I18n.t("wallLiveStep1Desc") },
+                                        { num: "2", icon: "󰐊", title: I18n.t("wallLiveStep2Title"), desc: I18n.t("wallLiveStep2Desc") },
+                                        { num: "3", icon: "󰆧", title: I18n.t("wallLiveStep3Title"), desc: I18n.t("wallLiveStep3Desc") }
+                                    ]
+                                    Rectangle {
+                                        id: wsStepCard
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        implicitHeight: stpCardCol.implicitHeight + 16
+                                        radius: 12
+                                        color: Theme.tonalLow
+                                        ColumnLayout {
+                                            id: stpCardCol
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 9
+                                            spacing: 4
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Text { text: wsStepCard.modelData.icon; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: wsStepCard.modelData.title
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.Bold
+                                                    color: Theme.fgSurface
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: wsStepCard.modelData.desc
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: 10
+                                                color: Theme.fgSurfaceVariant
+                                                wrapMode: Text.WordWrap
+                                                lineHeight: 1.25
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Live Steam Workshop detected paths & engine capability strip
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: {
+                                        const dirs = (picker.liveCaps && Array.isArray(picker.liveCaps.workshopDirs)) ? picker.liveCaps.workshopDirs : [];
+                                        if (dirs.length > 0) return I18n.t("wallLiveScanPathsLbl") + ": " + dirs.join("  •  ");
+                                        return I18n.t("wallLiveScanPathsLbl") + ": ~/.local/share/Steam/steamapps/workshop/content/431960  •  Flatpak Steam  •  libraryfolders.vdf";
+                                    }
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    color: Theme.fgSurfaceVariant
+                                    elide: Text.ElideMiddle
+                                }
+                                Repeater {
+                                    model: [
+                                        { ok: !!picker.liveCaps.hasMpvpaper, lbl: "mpvpaper" },
+                                        { ok: !!picker.liveCaps.hasLwe,      lbl: "linux-wallpaperengine" }
+                                    ]
+                                    Rectangle {
+                                        required property var modelData
+                                        implicitWidth: gdCapLbl.implicitWidth + 12
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: modelData.ok ? Theme.primaryContainer : Theme.tonalHigh
+                                        Text {
+                                            id: gdCapLbl
+                                            anchors.centerIn: parent
+                                            text: (parent.modelData.ok ? "✓ " : "○ ") + parent.modelData.lbl
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.bold: parent.modelData.ok
+                                            color: parent.modelData.ok ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                        }
                                     }
                                 }
                             }
@@ -1673,7 +1842,7 @@ PanelWindow {
 
                         // Empty state guide (Local Videos/GIFs + Steam Wallpaper Engine Workshop 431960)
                         ColumnLayout {
-                            visible: !picker.loadingLive && picker.filteredLiveItems.length === 0
+                            visible: !picker.loadingLive && picker.filteredLiveItems.length === 0 && picker.liveFilter !== "workshop"
                             anchors.centerIn: parent
                             width: Math.min(560, parent.width - 40)
                             spacing: 10

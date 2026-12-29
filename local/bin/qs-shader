@@ -5,6 +5,7 @@ Applies native GLES 3.00 post-processing shaders via `decoration:screen_shader`.
 Zero background daemons; 0% GPU overhead when off (`""`).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -257,6 +258,101 @@ def apply_shader(shader_id: str, strength: float | None = None, persist: bool = 
     return {"ok": True, "active": sid, "strength": round(val, 2), "path": shader_path}
 
 
+def apply_calibration(
+    brightness: float = 1.0,
+    contrast: float = 1.0,
+    gamma: float = 1.0,
+    vibrance: float = 1.0,
+    red: float = 1.0,
+    green: float = 1.0,
+    blue: float = 1.0,
+    persist: bool = True,
+) -> dict:
+    b = max(0.50, min(1.30, float(brightness)))
+    c = max(0.70, min(1.50, float(contrast)))
+    g = max(0.60, min(1.80, float(gamma)))
+    v = max(0.00, min(1.60, float(vibrance)))
+    r = max(0.70, min(1.20, float(red)))
+    gr = max(0.70, min(1.20, float(green)))
+    bl = max(0.70, min(1.20, float(blue)))
+
+    # Auto-disable to 0% GPU when all 7 sliders are neutral
+    is_neutral = all(abs(x - 1.0) < 0.006 for x in (b, c, g, v, r, gr, bl))
+    if is_neutral:
+        res = apply_off(persist=persist)
+        if persist:
+            write_state_patch({
+                "screenShader": "off",
+                "calBrightness": 1.0, "calContrast": 1.0, "calGamma": 1.0,
+                "calVibrance": 1.0, "calRed": 1.0, "calGreen": 1.0, "calBlue": 1.0,
+            })
+        return res
+
+    tpl_path = find_template("calibrate")
+    if not tpl_path:
+        return {"ok": False, "error": "Shader template missing: calibrate.glsl"}
+
+    raw = open(tpl_path, "r", encoding="utf-8").read()
+    subs = {
+        "KOVA_BRIGHTNESS": f"{b:.3f}",
+        "KOVA_CONTRAST":   f"{c:.3f}",
+        "KOVA_GAMMA":      f"{g:.3f}",
+        "KOVA_VIBRANCE":   f"{v:.3f}",
+        "KOVA_RED":        f"{r:.3f}",
+        "KOVA_GREEN":      f"{gr:.3f}",
+        "KOVA_BLUE":       f"{bl:.3f}",
+    }
+    rendered = raw
+    for k, val_s in subs.items():
+        rendered = re.sub(
+            rf"/\*{k}\*/\s*[0-9]+(?:\.[0-9]+)?",
+            f"/*{k}*/{val_s}",
+            rendered,
+        )
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    sig = hashlib.md5("|".join(subs.values()).encode("utf-8")).hexdigest()[:10]
+    shader_path = os.path.join(CACHE_DIR, f"shader-cal-{sig}.glsl")
+    with open(shader_path, "w", encoding="utf-8") as f:
+        f.write(rendered)
+    try:
+        if os.path.lexists(ACTIVE_LINK):
+            os.remove(ACTIVE_LINK)
+        os.symlink(shader_path, ACTIVE_LINK)
+    except OSError:
+        pass
+
+    ok, msg = hypr_set_shader(shader_path)
+    if not ok:
+        apply_off(persist=False)
+        return {"ok": False, "error": msg}
+
+    _cleanup_old_shaders(shader_path)
+
+    chk = subprocess.run(["hyprctl", "configerrors"], capture_output=True, text=True, check=False)
+    if chk.returncode == 0 and "shader" in (chk.stdout or "").lower():
+        apply_off(persist=False)
+        return {"ok": False, "error": f"Shader rejected by Hyprland: {chk.stdout.strip()}"}
+
+    if persist:
+        write_state_patch({
+            "screenShader": "calibrate",
+            "calBrightness": round(b, 2),
+            "calContrast": round(c, 2),
+            "calGamma": round(g, 2),
+            "calVibrance": round(v, 2),
+            "calRed": round(r, 2),
+            "calGreen": round(gr, 2),
+            "calBlue": round(bl, 2),
+        })
+    return {
+        "ok": True, "active": "calibrate", "path": shader_path,
+        "brightness": round(b, 2), "contrast": round(c, 2),
+        "gamma": round(g, 2), "vibrance": round(v, 2),
+        "red": round(r, 2), "green": round(gr, 2), "blue": round(bl, 2),
+    }
+
+
 def main() -> int:
     args = sys.argv[1:]
     if not args or args[0] == "list":
@@ -286,8 +382,52 @@ def main() -> int:
         cur = str(st.get("screenShader") or "off")
         if cur in ("", "off", "none"):
             return 0
+        if cur == "calibrate":
+            res = apply_calibration(
+                brightness=float(st.get("calBrightness", 1.0)),
+                contrast=float(st.get("calContrast", 1.0)),
+                gamma=float(st.get("calGamma", 1.0)),
+                vibrance=float(st.get("calVibrance", 1.0)),
+                red=float(st.get("calRed", 1.0)),
+                green=float(st.get("calGreen", 1.0)),
+                blue=float(st.get("calBlue", 1.0)),
+                persist=False,
+            )
+            return 0 if res.get("ok") else 1
         val = st.get("screenShaderStrength")
         res = apply_shader(cur, float(val) if val is not None else None, persist=False)
+        return 0 if res.get("ok") else 1
+
+    if cmd == "calibrate":
+        st = read_state()
+        vals = {
+            "brightness": float(st.get("calBrightness", 1.0)),
+            "contrast": float(st.get("calContrast", 1.0)),
+            "gamma": float(st.get("calGamma", 1.0)),
+            "vibrance": float(st.get("calVibrance", 1.0)),
+            "red": float(st.get("calRed", 1.0)),
+            "green": float(st.get("calGreen", 1.0)),
+            "blue": float(st.get("calBlue", 1.0)),
+        }
+        flag_map = {
+            "--brightness": "brightness", "--contrast": "contrast",
+            "--gamma": "gamma", "--vibrance": "vibrance",
+            "--r": "red", "--red": "red",
+            "--g": "green", "--green": "green",
+            "--b": "blue", "--blue": "blue",
+        }
+        i = 1
+        while i < len(args):
+            if args[i] in flag_map and i + 1 < len(args):
+                try:
+                    vals[flag_map[args[i]]] = float(args[i + 1])
+                except ValueError:
+                    pass
+                i += 2
+            else:
+                i += 1
+        res = apply_calibration(**vals, persist=True)
+        print(json.dumps(res))
         return 0 if res.get("ok") else 1
 
     if cmd == "apply" and len(args) >= 2:

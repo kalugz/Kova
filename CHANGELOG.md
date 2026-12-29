@@ -1,3 +1,22 @@
+# Kova v4.7.0
+
+**Display Color Calibration Studio ("NVIDIA Control Panel for Hyprland"), Live Cursor Color Studio (Native Xcursor Binary Compiler + Matugen Sync), Expressive Font Studio & Steam Wallpaper Engine 3-Step Quick Guide**
+
+### What's New in v4.7.0
+- **Display Color Calibration Studio (`config/hypr/shaders/calibrate.glsl` + `qs-shader` + `Kova Studio → Display & Night`):**
+  - Added a unified 7-parameter **GLES 3.00 GPU Color Calibration Studio** right inside `Kova Studio → Display & Night` — bringing live desktop monitor controls to **AMD, Intel & NVIDIA** alike: **Brightness** (`-30%..+30%`), **Contrast** (`60–150%`), **Gamma** (`0.60–1.80`), **Digital Vibrance** (`0–180%`), and collapsible per-channel **Red / Green / Blue Gain** (`50–150%`) white-balance sliders.
+  - Ships with **6 one-click presets** (*Neutral 0% GPU*, *Gaming Vivid*, *Cinema*, *Night Soft*, *Cool 7500K*, *Warm 5500K*), live `110 ms` debounced Hyprland Lua IPC compilation (`hyprctl eval`), startup persistence, and automatic **0% GPU shader shutoff** whenever all values return to Neutral.
+- **Live Cursor Color Studio (`qs-cursor-tint` + `qs-theme` + `qs-hypr-sync` + `Kova Studio → Appearance`):**
+  - Built a pure Python 3 + Pillow **native Xcursor v1.0 binary compiler** (`qs-cursor-tint`, zero `xcursorgen` dependency!) generating 4×-supersampled anti-aliased cursors across 11 shapes (`16 / 24 / 32 / 40 / 48 px` + 90 X11/Wayland aliases) in **~155 ms** to `~/.local/share/icons/Kova-Tinted/` (auto-mirrored to `~/.icons/Kova-Tinted` for universal Hyprland/libXcursor/XWayland discovery).
+  - Supports **Match Wallpaper (Matugen v4 auto-sync)** — automatically recoloring your cursor on every wallpaper/palette change via `qs-theme` — plus **9 curated color swatches**, custom **`#HEX`** entry, and **Dark / White / Accent** outline styles with instant live Hyprland cache flush.
+  - Hardened `qs-hypr-sync cursor` so any user-installed cursor theme in `~/.local/share/icons/` is automatically mirrored to `~/.icons/` for reliable Hyprland loading.
+- **Expressive Font Studio (`qs-hypr-sync list-fonts` + `Kova Studio → Appearance`):**
+  - Upgraded the typography picker with a live **`Aa` Specimen Banner**, real `fontconfig` detection (`fc-list`, lazy-loaded on Appearance open), curated expressive Material 3 presets (**Inter**, **Inter Display**, **Google Sans / Product Sans**, **Plus Jakarta Sans**, **Outfit**, **DM Sans**, **Adwaita Sans**, **Noto Sans** + auto-detected bonus modern fonts), installed `✓` / missing `○` badges with 1-click Gentoo/Arch install command copy, and custom family override.
+- **Steam Wallpaper Engine 3-Step Quick Guide (`WallpaperPicker.qml → Live`):**
+  - Added a toggleable **`󰋗 Workshop Guide`** pill (and automatic 3-step onboarding card when opening an empty **Steam Workshop** filter) clearly explaining Steam Proton download-only setup (`AppID 431960` — no need to launch WE), native `mpvpaper` playback for Video packs, optional `linux-wallpaperengine` for Scene packs, and live detected Workshop paths & engine badges.
+
+---
+
 # Kova v4.6.0
 
 **Notification Center v2 (App Grouping + Persistence + Rich Banners), Kova Smart Routines (Solar Schedule, Auto-Game EQ & Vibrance, Battery Eco), Named Drop-Down Quake Scratchpads (`SUPER + ~`), Multi-Tab Markdown & Checklist Notes (`SUPER + G`) & Modular Lazy-Loaded Kova Studio**

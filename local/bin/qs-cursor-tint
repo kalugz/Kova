@@ -1,0 +1,461 @@
+#!/usr/bin/env python3
+"""Kova Live Cursor Color Studio — Native Xcursor Binary Compiler (v4.7.0).
+
+Generates a crisp, 4x-supersampled Material 3 cursor theme (`Kova-Tinted`) in
+~/.local/share/icons/Kova-Tinted/ using ANY custom HEX color or automatic
+Matugen v4 wallpaper palette sync — zero external tools (`xcursorgen` not needed!).
+"""
+
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter
+except ImportError:
+    print(json.dumps({"ok": False, "error": "Python Pillow (PIL) is required for cursor generation"}))
+    raise SystemExit(1)
+
+HOME = os.path.expanduser("~")
+STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
+COLORS_JSON = os.path.join(HOME, ".config/quickshell/colors.json")
+HYPR_SYNC = os.path.join(HOME, ".local/bin/qs-hypr-sync")
+THEME_NAME = "Kova-Tinted"
+THEME_DIR = os.path.join(HOME, ".local/share/icons", THEME_NAME)
+ICONS_LINK = os.path.join(HOME, ".icons", THEME_NAME)
+CURSORS_DIR = os.path.join(THEME_DIR, "cursors")
+
+SIZES = (16, 24, 32, 40, 48)
+XCURSOR_IMAGE_TYPE = 0xFFFD0002
+
+SYMLINK_ALIASES = {
+    "default": [
+        "left_ptr", "arrow", "top_left_arrow", "right_ptr", "draft_large", "draft_small",
+        "context-menu", "copy", "dnd-copy", "dnd-ask",
+        "4498f0e0c1937ffe01fd06f973665830", "08e8e1c95fe2fc01f976f1e063a24ccd",
+        "1081e37283d90000800003c07f3ef6bf", "6407b0e94181790501fd1e167b474872",
+    ],
+    "pointer": [
+        "hand2", "hand1", "hand", "pointing_hand", "link", "alias", "dnd-link",
+        "9d800788f1b08800ae810202380a0822", "e29285e634086352946a0e7090d73106",
+        "3085a0e285430894940527032f8b26df", "640fb0e74195791501fd1ed57b41487f",
+    ],
+    "text": ["xterm", "ibeam", "vertical-text"],
+    "crosshair": ["cross", "tcross", "cell", "plus", "color-picker"],
+    "move": [
+        "fleur", "all-scroll", "grab", "grabbing", "openhand", "closedhand",
+        "size_all", "dnd-move", "9081237383d90e509aa00f00170e968f",
+    ],
+    "sb_h_double_arrow": [
+        "ew-resize", "e-resize", "w-resize", "col-resize", "h_double_arrow",
+        "size_hor", "split_h", "left_side", "right_side", "sb_left_arrow", "sb_right_arrow",
+    ],
+    "sb_v_double_arrow": [
+        "ns-resize", "n-resize", "s-resize", "row-resize", "v_double_arrow",
+        "size_ver", "split_v", "top_side", "bottom_side", "sb_up_arrow", "sb_down_arrow",
+        "00008160000006810000408080010102",
+    ],
+    "bd_double_arrow": [
+        "nwse-resize", "nw-resize", "se-resize", "size_fdiag",
+        "top_left_corner", "bottom_right_corner",
+    ],
+    "fd_double_arrow": [
+        "nesw-resize", "ne-resize", "sw-resize", "size_bdiag",
+        "top_right_corner", "bottom_left_corner",
+    ],
+    "not-allowed": [
+        "no-drop", "dnd-none", "crossed_circle", "circle", "forbidden", "pirate",
+        "03b6e0fcb3499374a867c041f52298f0",
+    ],
+    "wait": [
+        "watch", "progress", "left_ptr_watch", "half-busy", "help", "question_arrow",
+        "00000000000000020006000e7e9ffc3f", "3ecb610c1bf2410f44200f48c40d3599",
+        "5c6cd98b3f3ebcb1f9c7f1c204630408",
+    ],
+}
+
+
+def parse_hex(h: str, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+    s = str(h or "").strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(c * 2 for c in s)
+    if re.match(r"^[0-9a-fA-F]{6}$", s):
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    return fallback
+
+
+def read_json(path: str) -> dict:
+    if not os.path.isfile(path):
+        return {}
+    try:
+        d = json.load(open(path, "r", encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_xcursor(out_path: str, frames: list[tuple[int, Image.Image, int, int]]) -> None:
+    """Write a native freedesktop Xcursor v1.0 binary directly (zero xcursorgen needed)."""
+    ntoc = len(frames)
+    header_size = 16
+    toc_size = 12 * ntoc
+    chunks = []
+    offsets = []
+    cur_off = header_size + toc_size
+
+    for nom_size, img, xhot, yhot in frames:
+        rgba = img.convert("RGBA")
+        w, h = rgba.size
+        raw = rgba.tobytes()
+        # Premultiplied little-endian ARGB32 -> byte order B, G, R, A
+        px = bytearray(len(raw))
+        for i in range(0, len(raw), 4):
+            a = raw[i + 3]
+            if a == 255:
+                px[i] = raw[i + 2]
+                px[i + 1] = raw[i + 1]
+                px[i + 2] = raw[i]
+                px[i + 3] = 255
+            elif a > 0:
+                px[i] = (raw[i + 2] * a + 127) // 255
+                px[i + 1] = (raw[i + 1] * a + 127) // 255
+                px[i + 2] = (raw[i] * a + 127) // 255
+                px[i + 3] = a
+        chunk_hdr = struct.pack(
+            "<IIIIIIIII",
+            36, XCURSOR_IMAGE_TYPE, nom_size, 1, w, h, xhot, yhot, 50,
+        )
+        offsets.append((nom_size, cur_off))
+        chunk = chunk_hdr + bytes(px)
+        chunks.append(chunk)
+        cur_off += len(chunk)
+
+    with open(out_path, "wb") as f:
+        f.write(struct.pack("<4sIII", b"Xcur", header_size, 0x00010000, ntoc))
+        for nom_size, off in offsets:
+            f.write(struct.pack("<III", XCURSOR_IMAGE_TYPE, nom_size, off))
+        for ch in chunks:
+            f.write(ch)
+
+
+def _add_soft_shadow(img: Image.Image, scale: int) -> Image.Image:
+    alpha = img.getchannel("A")
+    shad = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    shad_mask = alpha.point(lambda a: int(a * 0.38))
+    shad.putalpha(shad_mask)
+    shad = shad.filter(ImageFilter.GaussianBlur(radius=max(1.0, scale * 0.7)))
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(shad, (max(1, scale // 2), max(1, scale)), shad)
+    out.alpha_composite(img)
+    return out
+
+
+def render_cursor_shape(shape: str, size: int, fill_rgb: tuple[int, int, int], outline_rgb: tuple[int, int, int]) -> tuple[Image.Image, int, int]:
+    ss = 4  # 4x supersampling for silky anti-aliased edges
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    fill = (*fill_rgb, 255)
+    out = (*outline_rgb, 255)
+    stroke = max(4, round(S * 0.062))
+
+    def pt(x: float, y: float) -> tuple[float, float]:
+        return (x * S, y * S)
+
+    if shape == "default":
+        # Modern Material 3 ergonomic pointer arrow
+        poly = [
+            pt(0.14, 0.08),
+            pt(0.14, 0.80),
+            pt(0.32, 0.63),
+            pt(0.45, 0.89),
+            pt(0.57, 0.83),
+            pt(0.44, 0.58),
+            pt(0.68, 0.57),
+        ]
+        # Thick rounded outer border + crisp fill
+        d.polygon(poly, fill=out)
+        for i in range(len(poly)):
+            p1, p2 = poly[i], poly[(i + 1) % len(poly)]
+            d.line([p1, p2], fill=out, width=stroke * 2, joint="curve")
+            r = stroke
+            d.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill=out)
+        d.polygon(poly, fill=fill)
+        xhot, yhot = round(0.14 * size), round(0.08 * size)
+
+    elif shape == "pointer":
+        # Modern sleek link pointer (tapered arrow + glowing accent dot)
+        poly = [
+            pt(0.28, 0.08),
+            pt(0.28, 0.64),
+            pt(0.18, 0.54),
+            pt(0.11, 0.62),
+            pt(0.32, 0.88),
+            pt(0.64, 0.88),
+            pt(0.76, 0.64),
+            pt(0.76, 0.44),
+            pt(0.44, 0.40),
+            pt(0.44, 0.08),
+        ]
+        for i in range(len(poly)):
+            p1, p2 = poly[i], poly[(i + 1) % len(poly)]
+            d.line([p1, p2], fill=out, width=stroke * 2)
+            d.ellipse([p1[0] - stroke, p1[1] - stroke, p1[0] + stroke, p1[1] + stroke], fill=out)
+        d.polygon(poly, fill=fill)
+        # Clean top finger cap
+        r_cap = round(0.08 * S)
+        cx, cy = pt(0.36, 0.12)
+        d.ellipse([cx - r_cap - stroke, cy - r_cap - stroke, cx + r_cap + stroke, cy + r_cap + stroke], fill=out)
+        d.ellipse([cx - r_cap, cy - r_cap, cx + r_cap, cy + r_cap], fill=fill)
+        xhot, yhot = round(0.36 * size), round(0.10 * size)
+
+    elif shape == "text":
+        # Crisp I-beam cursor
+        cx = S * 0.5
+        top, bot = S * 0.14, S * 0.86
+        ser = S * 0.16
+        w_out = stroke * 2 + round(S * 0.05)
+        w_in = max(3, round(S * 0.055))
+        d.line([(cx, top), (cx, bot)], fill=out, width=w_out)
+        d.line([(cx - ser, top), (cx + ser, top)], fill=out, width=w_out)
+        d.line([(cx - ser, bot), (cx + ser, bot)], fill=out, width=w_out)
+        d.line([(cx, top), (cx, bot)], fill=fill, width=w_in)
+        d.line([(cx - ser, top), (cx + ser, top)], fill=fill, width=w_in)
+        d.line([(cx - ser, bot), (cx + ser, bot)], fill=fill, width=w_in)
+        xhot, yhot = size // 2, size // 2
+
+    elif shape == "crosshair":
+        cx = cy = S * 0.5
+        arm = S * 0.34
+        gap = S * 0.08
+        w_out = stroke * 2 + round(S * 0.04)
+        w_in = max(3, round(S * 0.05))
+        for seg in (
+            [(cx - arm, cy), (cx - gap, cy)],
+            [(cx + gap, cy), (cx + arm, cy)],
+            [(cx, cy - arm), (cx, cy - gap)],
+            [(cx, cy + gap), (cx, cy + arm)],
+        ):
+            d.line(seg, fill=out, width=w_out)
+            d.line(seg, fill=fill, width=w_in)
+        dr = max(3, round(S * 0.035))
+        d.ellipse([cx - dr - 2, cy - dr - 2, cx + dr + 2, cy + dr + 2], fill=out)
+        d.ellipse([cx - dr, cy - dr, cx + dr, cy + dr], fill=fill)
+        xhot, yhot = size // 2, size // 2
+
+    elif shape == "move":
+        cx = cy = S * 0.5
+        arm = S * 0.34
+        ah = S * 0.13
+        w_out = stroke * 2 + round(S * 0.04)
+        w_in = max(3, round(S * 0.055))
+        d.line([(cx - arm + ah * 0.5, cy), (cx + arm - ah * 0.5, cy)], fill=out, width=w_out)
+        d.line([(cx, cy - arm + ah * 0.5), (cx, cy + arm - ah * 0.5)], fill=out, width=w_out)
+        tris = [
+            [(cx, cy - arm), (cx - ah, cy - arm + ah), (cx + ah, cy - arm + ah)],
+            [(cx, cy + arm), (cx - ah, cy + arm - ah), (cx + ah, cy + arm - ah)],
+            [(cx - arm, cy), (cx - arm + ah, cy - ah), (cx - arm + ah, cy + ah)],
+            [(cx + arm, cy), (cx + arm - ah, cy - ah), (cx + arm - ah, cy + ah)],
+        ]
+        for tri in tris:
+            for i in range(3):
+                d.line([tri[i], tri[(i + 1) % 3]], fill=out, width=stroke * 2)
+            d.polygon(tri, fill=out)
+        d.line([(cx - arm + ah * 0.5, cy), (cx + arm - ah * 0.5, cy)], fill=fill, width=w_in)
+        d.line([(cx, cy - arm + ah * 0.5), (cx, cy + arm - ah * 0.5)], fill=fill, width=w_in)
+        for tri in tris:
+            d.polygon(tri, fill=fill)
+        xhot, yhot = size // 2, size // 2
+
+    elif shape in ("sb_h_double_arrow", "sb_v_double_arrow", "bd_double_arrow", "fd_double_arrow"):
+        ang_map = {
+            "sb_h_double_arrow": 0.0,
+            "sb_v_double_arrow": math.pi * 0.5,
+            "bd_double_arrow": math.pi * 0.25,
+            "fd_double_arrow": -math.pi * 0.25,
+        }
+        ang = ang_map[shape]
+        cx = cy = S * 0.5
+        ca, sa = math.cos(ang), math.sin(ang)
+        def rot(ux: float, uy: float) -> tuple[float, float]:
+            return (cx + ux * ca - uy * sa, cy + ux * sa + uy * ca)
+        arm = S * 0.34
+        ah = S * 0.14
+        w_out = stroke * 2 + round(S * 0.04)
+        w_in = max(3, round(S * 0.055))
+        t1 = [rot(-arm, 0), rot(-arm + ah, -ah), rot(-arm + ah, ah)]
+        t2 = [rot(arm, 0), rot(arm - ah, -ah), rot(arm - ah, ah)]
+        d.line([rot(-arm + ah * 0.5, 0), rot(arm - ah * 0.5, 0)], fill=out, width=w_out)
+        for tri in (t1, t2):
+            for i in range(3):
+                d.line([tri[i], tri[(i + 1) % 3]], fill=out, width=stroke * 2)
+            d.polygon(tri, fill=out)
+        d.line([rot(-arm + ah * 0.5, 0), rot(arm - ah * 0.5, 0)], fill=fill, width=w_in)
+        for tri in (t1, t2):
+            d.polygon(tri, fill=fill)
+        xhot, yhot = size // 2, size // 2
+
+    elif shape == "not-allowed":
+        cx = cy = S * 0.5
+        r = S * 0.32
+        d.ellipse([cx - r - stroke, cy - r - stroke, cx + r + stroke, cy + r + stroke], fill=out)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(220, 72, 82, 255))
+        ir = S * 0.21
+        d.ellipse([cx - ir, cy - ir, cx + ir, cy + ir], fill=(0, 0, 0, 0))
+        off = r * 0.65
+        d.line([(cx - off, cy - off), (cx + off, cy + off)], fill=out, width=stroke * 2 + round(S * 0.04))
+        d.line([(cx - off, cy - off), (cx + off, cy + off)], fill=(220, 72, 82, 255), width=max(4, round(S * 0.07)))
+        xhot, yhot = size // 2, size // 2
+
+    else:  # "wait"
+        cx = cy = S * 0.5
+        r = S * 0.30
+        d.ellipse([cx - r - stroke, cy - r - stroke, cx + r + stroke, cy + r + stroke], fill=out)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+        ir = S * 0.16
+        d.ellipse([cx - ir, cy - ir, cx + ir, cy + ir], fill=out)
+        d.pieslice([cx - r, cy - r, cx + r, cy + r], start=0, end=120, fill=(*outline_rgb, 210))
+        d.ellipse([cx - ir * 0.7, cy - ir * 0.7, cx + ir * 0.7, cy + ir * 0.7], fill=(0, 0, 0, 0))
+        xhot, yhot = size // 2, size // 2
+
+    img = _add_soft_shadow(img, ss)
+    resample = getattr(Image, "Resampling", Image).LANCZOS
+    final_img = img.resize((size, size), resample)
+    return final_img, max(0, min(size - 1, xhot)), max(0, min(size - 1, yhot))
+
+
+def resolve_colors(hex_arg: str, outline_mode: str, use_matugen: bool) -> tuple[str, tuple[int, int, int], tuple[int, int, int]]:
+    colors_doc = read_json(COLORS_JSON)
+    if use_matugen:
+        fill_hex = str(colors_doc.get("primary") or "#c4c0ff").strip()
+    else:
+        fill_hex = str(hex_arg or colors_doc.get("primary") or "#c4c0ff").strip()
+    if not fill_hex.startswith("#"):
+        fill_hex = "#" + fill_hex
+    fill_rgb = parse_hex(fill_hex, (196, 192, 255))
+
+    om = str(outline_mode or "dark").strip().lower()
+    if om == "light":
+        out_rgb = (248, 249, 252)
+    elif om == "accent":
+        out_rgb = parse_hex(str(colors_doc.get("primaryContainer") or "#383564"), (56, 53, 100))
+    else:
+        out_rgb = parse_hex(str(colors_doc.get("surfaceContainerLowest") or "#101016"), (16, 16, 22))
+    return fill_hex.upper(), fill_rgb, out_rgb
+
+
+def generate_theme(fill_hex: str, fill_rgb: tuple[int, int, int], out_rgb: tuple[int, int, int]) -> None:
+    os.makedirs(CURSORS_DIR, exist_ok=True)
+    # libXcursor & Hyprland CXCursorManager scan ~/.icons/ by default — mirror symlink there!
+    icons_dir = os.path.dirname(ICONS_LINK)
+    os.makedirs(icons_dir, exist_ok=True)
+    if os.path.islink(ICONS_LINK):
+        if os.readlink(ICONS_LINK) != THEME_DIR:
+            os.unlink(ICONS_LINK)
+            os.symlink(THEME_DIR, ICONS_LINK)
+    elif not os.path.exists(ICONS_LINK):
+        os.symlink(THEME_DIR, ICONS_LINK)
+
+    with open(os.path.join(THEME_DIR, "index.theme"), "w", encoding="utf-8") as f:
+        f.write(
+            "[Icon Theme]\n"
+            f"Name={THEME_NAME}\n"
+            f"Comment=Kova Material You Custom Tinted Cursor ({fill_hex})\n"
+            "Inherits=Adwaita,hicolor\n"
+        )
+
+    for shape, aliases in SYMLINK_ALIASES.items():
+        frames = []
+        for sz in SIZES:
+            im, xh, yh = render_cursor_shape(shape, sz, fill_rgb, out_rgb)
+            frames.append((sz, im, xh, yh))
+        target_file = os.path.join(CURSORS_DIR, shape)
+        write_xcursor(target_file, frames)
+        for al in aliases:
+            lp = os.path.join(CURSORS_DIR, al)
+            if os.path.lexists(lp):
+                try:
+                    os.remove(lp)
+                except OSError:
+                    pass
+            try:
+                os.symlink(shape, lp)
+            except OSError:
+                pass
+
+
+def apply_live(size: int) -> None:
+    sz = max(16, min(48, int(size)))
+    # Force Hyprland to flush cached Kova-Tinted cursor bitmaps by briefly flipping theme
+    if shutil.which("hyprctl"):
+        subprocess.run(["hyprctl", "setcursor", "Adwaita", str(sz)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if os.path.isfile(HYPR_SYNC) and os.access(HYPR_SYNC, os.X_OK):
+        subprocess.run([HYPR_SYNC, "cursor", THEME_NAME, str(sz)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    elif shutil.which("hyprctl"):
+        subprocess.run(["hyprctl", "setcursor", THEME_NAME, str(sz)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    cmd = args[0].lower() if args else "generate"
+
+    st = read_json(STATE_FILE)
+    cur_size = int(st.get("cursorSize") or 24)
+    outline_mode = str(st.get("cursorOutlineStyle") or "dark")
+    custom_hex = str(st.get("cursorColorHex") or "#c4c0ff")
+    sync_matugen = bool(st.get("cursorColorSync", False))
+
+    if cmd == "sync-matugen":
+        # Only auto-recolor when user actively uses Kova-Tinted with Matugen Sync enabled
+        if str(st.get("cursorTheme") or "") != THEME_NAME or not sync_matugen:
+            return 0
+        fhex, frgb, orgb = resolve_colors(custom_hex, outline_mode, use_matugen=True)
+        generate_theme(fhex, frgb, orgb)
+        apply_live(cur_size)
+        return 0
+
+    use_mat = sync_matugen
+    apply_now = True
+    i = 1 if cmd in ("generate", "apply") else 0
+    while i < len(args):
+        a = args[i]
+        if a == "--color" and i + 1 < len(args):
+            custom_hex = args[i + 1]; use_mat = False; i += 2
+        elif a == "--matugen":
+            use_mat = True; i += 1
+        elif a == "--outline" and i + 1 < len(args):
+            outline_mode = args[i + 1]; i += 2
+        elif a == "--size" and i + 1 < len(args):
+            try:
+                cur_size = int(args[i + 1])
+            except ValueError:
+                pass
+            i += 2
+        elif a == "--no-apply":
+            apply_now = False; i += 1
+        else:
+            i += 1
+
+    fhex, frgb, orgb = resolve_colors(custom_hex, outline_mode, use_matugen=use_mat)
+    generate_theme(fhex, frgb, orgb)
+    if apply_now:
+        apply_live(cur_size)
+
+    print(json.dumps({
+        "ok": True,
+        "theme": THEME_NAME,
+        "color": fhex,
+        "outline": outline_mode,
+        "matugenSync": use_mat,
+        "dir": THEME_DIR,
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
