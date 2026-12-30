@@ -64,13 +64,18 @@ Singleton {
         btScanProc.running = true;
     }
 
-    function runAction(args, afterRefreshWifi, afterRefreshBt) {
+    function runAction(args, afterRefreshWifi, afterRefreshBt, stdinPayload) {
         if (actionProc.running) return;
         busy = true;
         actionProc.afterWifi = !!afterRefreshWifi;
         actionProc.afterBt = !!afterRefreshBt;
+        actionProc.pendingStdin = (stdinPayload !== undefined && stdinPayload !== null) ? String(stdinPayload) : "";
         actionProc.command = [helper].concat(args);
         actionProc.running = true;
+        if (actionProc.pendingStdin.length > 0) {
+            actionProc.write(actionProc.pendingStdin + "\n");
+            actionProc.pendingStdin = "";
+        }
     }
 
     function toggleWifi() {
@@ -80,8 +85,11 @@ Singleton {
 
     function connectWifi(ssid, password) {
         connectingSsid = ssid || "";
-        const args = password && password.length > 0 ? ["wifi-connect", ssid, password] : ["wifi-connect", ssid];
-        runAction(args, true, false);
+        if (password && password.length > 0) {
+            runAction(["wifi-connect-stdin", ssid], true, false, password);
+        } else {
+            runAction(["wifi-connect", ssid], true, false);
+        }
     }
 
     function disconnectWifi(ssid) {
@@ -112,8 +120,8 @@ Singleton {
     }
 
     Timer {
-        interval: 15000
-        running: true
+        interval: (ShellState.controlCenterVisible || ShellState.settingsVisible) ? 15000 : 45000
+        running: !ShellState.lockScreenOpen && !ShellState.gameMode
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refreshStatus()
@@ -122,10 +130,13 @@ Singleton {
     Process {
         id: statusProc
         command: [root.helper, "status"]
-        stdout: SplitParser {
-            onRead: line => {
+        stdout: StdioCollector {
+            id: netStatusCollector
+            waitForEnd: true
+            onStreamFinished: {
+                if (actionProc.running) return;
                 try {
-                    const d = JSON.parse(line.trim());
+                    const d = JSON.parse(String(netStatusCollector.text || "").trim());
                     root.wifiEnabled = !!d.wifiEnabled;
                     root.wifiSsid = d.wifiSsid || "";
                     root.wifiSignal = d.wifiSignal || 0;
@@ -142,10 +153,13 @@ Singleton {
     Process {
         id: wifiListProc
         command: [root.helper, "wifi-list"]
-        stdout: SplitParser {
-            onRead: line => {
+        stdout: StdioCollector {
+            id: wifiListCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    root.wifiNetworks = JSON.parse(line.trim());
+                    const parsed = JSON.parse(String(wifiListCollector.text || "[]").trim());
+                    if (Array.isArray(parsed)) root.wifiNetworks = parsed;
                 } catch (e) {}
             }
         }
@@ -157,10 +171,13 @@ Singleton {
     Process {
         id: btListProc
         command: [root.helper, "bt-list"]
-        stdout: SplitParser {
-            onRead: line => {
+        stdout: StdioCollector {
+            id: btListCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    root.btDevices = JSON.parse(line.trim());
+                    const parsed = JSON.parse(String(btListCollector.text || "[]").trim());
+                    if (Array.isArray(parsed)) root.btDevices = parsed;
                 } catch (e) {}
             }
         }
@@ -169,10 +186,13 @@ Singleton {
     Process {
         id: btScanProc
         command: [root.helper, "bt-scan"]
-        stdout: SplitParser {
-            onRead: line => {
+        stdout: StdioCollector {
+            id: btScanCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    root.btDevices = JSON.parse(line.trim());
+                    const parsed = JSON.parse(String(btScanCollector.text || "[]").trim());
+                    if (Array.isArray(parsed)) root.btDevices = parsed;
                 } catch (e) {}
             }
         }
@@ -183,8 +203,10 @@ Singleton {
 
     Process {
         id: actionProc
+        stdinEnabled: true
         property bool afterWifi: false
         property bool afterBt: false
+        property string pendingStdin: ""
         onRunningChanged: {
             if (!running) {
                 root.busy = false;

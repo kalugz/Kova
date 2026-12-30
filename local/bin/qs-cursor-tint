@@ -500,14 +500,19 @@ def generate_theme(fill_hex: str, fill_rgb: tuple[int, int, int], out_rgb: tuple
         if os.readlink(ICONS_LINK) != THEME_DIR:
             os.unlink(ICONS_LINK)
             os.symlink(THEME_DIR, ICONS_LINK)
+    elif os.path.isdir(ICONS_LINK):
+        # Replace stale non-symlink directory so ~/.icons/Kova-Tinted never shadows regenerated cursors
+        shutil.rmtree(ICONS_LINK, ignore_errors=True)
+        os.symlink(THEME_DIR, ICONS_LINK)
     elif not os.path.exists(ICONS_LINK):
         os.symlink(THEME_DIR, ICONS_LINK)
 
+    safe_hex = re.sub(r"[\r\n]", "", str(fill_hex or "#c4c0ff")).strip()
     with open(os.path.join(THEME_DIR, "index.theme"), "w", encoding="utf-8") as f:
         f.write(
             "[Icon Theme]\n"
             f"Name={THEME_NAME}\n"
-            f"Comment=Kova Material You Custom Tinted Cursor ({fill_hex})\n"
+            f"Comment=Kova Material You Custom Tinted Cursor ({safe_hex})\n"
             "Inherits=Adwaita,hicolor\n"
         )
 
@@ -556,7 +561,10 @@ def main() -> int:
     cmd = args[0].lower() if args else "generate"
 
     st = read_json(STATE_FILE)
-    cur_size = int(st.get("cursorSize") or 24)
+    try:
+        cur_size = max(16, min(48, int(st.get("cursorSize") or 24)))
+    except (TypeError, ValueError):
+        cur_size = 24
     outline_mode = str(st.get("cursorOutlineStyle") or "dark")
     custom_hex = str(st.get("cursorColorHex") or "#c4c0ff")
     sync_matugen = bool(st.get("cursorColorSync", False))

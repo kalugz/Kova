@@ -518,7 +518,7 @@ ColumnLayout {
                             anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 const parts = fontStudioBox.missingFontHint.split(": ");
-                                Quickshell.execDetached(["wl-copy", parts.length > 1 ? parts.slice(1).join(": ") : fontStudioBox.missingFontHint]);
+                                Quickshell.execDetached(["wl-copy", "--", parts.length > 1 ? parts.slice(1).join(": ") : fontStudioBox.missingFontHint]);
                                 fontStudioBox.missingFontHint = "";
                             }
                         }

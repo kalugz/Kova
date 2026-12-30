@@ -1133,7 +1133,7 @@ Item {
                                                     }
                                                     implicitWidth: clipRow.modelData.isImage ? 92 : (hexSwatch.length > 0 ? 22 : 18)
                                                     implicitHeight: clipRow.modelData.isImage ? 60 : 22
-                                                    RoundedImage { visible: clipRow.modelData.isImage && clipRow.modelData.imagePath.length > 0; anchors.fill: parent; radius: Theme.rSm; source: clipRow.modelData.imagePath.length > 0 ? ("file://" + clipRow.modelData.imagePath) : ""; sourceWidth: 192; sourceHeight: 124 }
+                                                    RoundedImage { visible: clipRow.modelData.isImage && clipRow.modelData.imagePath.length > 0; anchors.fill: parent; radius: Theme.rSm; source: clipRow.modelData.imagePath.length > 0 ? ("file://" + encodeURI(clipRow.modelData.imagePath)) : ""; sourceWidth: 192; sourceHeight: 124; cacheImage: false }
                                                     Rectangle { visible: !clipRow.modelData.isImage && parent.hexSwatch.length > 0; anchors.fill: parent; radius: Theme.rXs; color: parent.hexSwatch.length > 0 ? parent.hexSwatch : "transparent" }
                                                     Text { visible: !clipRow.modelData.isImage && parent.hexSwatch.length === 0; anchors.centerIn: parent; text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 14; color: clipRowMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
                                                 }

@@ -22,8 +22,8 @@ void main() {
     col = (col - 0.5) * CAL_CONTRAST + 0.5;
     col = clamp(col, 0.0, 1.0);
 
-    // 3. Perceptual gamma lift / crush (NVIDIA Control Panel style: >1.0 lifts dark shadows)
-    col = pow(col, vec3(1.0 / max(0.25, CAL_GAMMA)));
+    // 3. Perceptual gamma lift / crush (NVIDIA Control Panel style: >1.0 lifts dark shadows; guard >0 for GLES fast-math)
+    col = pow(max(col, vec3(1e-6)), vec3(1.0 / max(0.25, CAL_GAMMA)));
 
     // 4. Perceptual Digital Vibrance (0.0 = grayscale, 1.0 = neutral, >1.0 = vivid pop without clipping)
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));

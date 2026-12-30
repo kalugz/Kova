@@ -11,7 +11,7 @@ Item {
     property real imageOpacity: 1.0
     property int sourceWidth: 0
     property int sourceHeight: 0
-    property bool cacheImage: true
+    property bool cacheImage: false
     readonly property int status: img.status
 
     Image {
@@ -26,24 +26,31 @@ Item {
         visible: false
     }
 
-    Rectangle {
-        id: maskRect
+    Loader {
         anchors.fill: parent
-        radius: root.radius
-        color: "#ffffff"
-        visible: false
-        layer.enabled: true
-        layer.smooth: true
-    }
+        active: root.visible && img.status === Image.Ready
+        sourceComponent: Item {
+            anchors.fill: parent
 
-    MultiEffect {
-        anchors.fill: parent
-        source: img
-        maskEnabled: true
-        maskSource: maskRect
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1.0
-        opacity: root.imageOpacity
-        visible: img.status === Image.Ready
+            Rectangle {
+                id: maskRect
+                anchors.fill: parent
+                radius: root.radius
+                color: "#ffffff"
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                source: img
+                maskEnabled: true
+                maskSource: maskRect
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+                opacity: root.imageOpacity
+            }
+        }
     }
 }

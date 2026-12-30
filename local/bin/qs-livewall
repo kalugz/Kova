@@ -25,34 +25,43 @@ import time
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import (
+    atomic_write_json,
+    get_runtime_dir,
+    is_path_within,
+    patch_state,
+    pid_matches_cmdline,
+    safe_notify,
+)
+
 HOME = os.path.expanduser("~")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
 RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
 THUMB_DIR = os.path.join(HOME, ".cache/kova/live-thumbs")
-MPV_SOCK = "/tmp/kova-mpvpaper.sock"
-RUNTIME_FILE = "/tmp/kova-livewall.json"
-LWE_LOG = "/tmp/kova-lwe.log"
-MPV_LOG = "/tmp/kova-mpvpaper.log"
+_LIVE_RT = get_runtime_dir("livewall")
+MPV_SOCK = os.path.join(_LIVE_RT, "mpvpaper.sock")
+RUNTIME_FILE = os.path.join(_LIVE_RT, "runtime.json")
+LWE_LOG = os.path.join(_LIVE_RT, "lwe.log")
+MPV_LOG = os.path.join(_LIVE_RT, "mpvpaper.log")
 
 VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
 ANIM_EXTS = (".gif", ".webp")
+LIVE_PROC_NAMES = ("mpvpaper", "linux-wallpaperengine")
 
 
 def is_gentoo() -> bool:
     try:
         if os.path.isfile("/etc/os-release"):
-            return "gentoo" in open("/etc/os-release", "r", encoding="utf-8", errors="ignore").read().lower()
+            with open("/etc/os-release", "r", encoding="utf-8", errors="ignore") as f:
+                return "gentoo" in f.read().lower()
     except Exception:
         pass
     return False
 
 
 def notify(title: str, body: str, urgency: str = "normal") -> None:
-    if shutil.which("notify-send"):
-        subprocess.run(
-            ["notify-send", "-u", urgency, "-a", "Kova Live Wallpapers", title, body],
-            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+    safe_notify("Kova Live Wallpapers", title, body, urgency=urgency)
 
 
 def read_state() -> dict:
@@ -69,13 +78,7 @@ def read_state() -> dict:
 def write_state_patch(patch: dict) -> None:
     if not os.path.isfile(STATE_FILE):
         return
-    try:
-        data = read_state()
-        data.update(patch)
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-    except Exception:
-        pass
+    patch_state(patch, state_file=STATE_FILE)
 
 
 def read_runtime() -> dict:
@@ -91,20 +94,13 @@ def read_runtime() -> dict:
 
 def write_runtime(obj: dict) -> None:
     try:
-        with open(RUNTIME_FILE, "w", encoding="utf-8") as f:
-            json.dump(obj, f)
+        atomic_write_json(RUNTIME_FILE, obj, indent=2, mode=0o600)
     except Exception:
         pass
 
 
 def pid_alive(pid: int) -> bool:
-    if not isinstance(pid, int) or pid <= 1:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+    return pid_matches_cmdline(pid, LIVE_PROC_NAMES)
 
 
 def is_animated_webp(path: str) -> bool:
@@ -180,19 +176,21 @@ def find_lwe_assets_dir() -> str:
 def _resolve_case_insensitive_file(base_dir: str, rel_name: str) -> str:
     if not rel_name:
         return ""
-    direct = os.path.join(base_dir, rel_name)
-    if os.path.isfile(direct):
+    clean_rel = str(rel_name).replace("\\", "/").lstrip("/")
+    direct = os.path.join(base_dir, clean_rel)
+    if os.path.isfile(direct) and is_path_within(base_dir, direct):
         return direct
-    target_low = rel_name.replace("\\", "/").strip("/").lower()
+    target_low = clean_rel.strip("/").lower()
     try:
         for rdir, _, files in os.walk(base_dir):
             for fn in files:
                 full = os.path.join(rdir, fn)
                 rel = os.path.relpath(full, base_dir).replace("\\", "/").lower()
-                if rel == target_low:
+                if rel == target_low and is_path_within(base_dir, full):
                     return full
     except OSError:
         pass
+    return ""
     return ""
 
 
@@ -235,10 +233,13 @@ def extract_video_frame(video_path: str, high_res: bool = False) -> str:
     scale = "1920:-2" if high_res else "480:-2"
     qual = "3" if high_res else "5"
     for seek in ("00:00:01", "00:00:00"):
-        r = subprocess.run(
-            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", seek, "-i", video_path, "-vframes", "1", "-vf", f"scale={scale}", "-q:v", qual, out_jpg],
-            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
-        )
+        try:
+            r = subprocess.run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", seek, "-i", video_path, "-vframes", "1", "-vf", f"scale={scale}", "-q:v", qual, out_jpg],
+                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
+            )
+        except subprocess.TimeoutExpired:
+            continue
         if r.returncode == 0 and os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
             return out_jpg
     return ""
@@ -315,10 +316,11 @@ def scan_items(extra_dirs_arg: str = "") -> dict:
     for sdir in scan_dirs:
         if not os.path.isdir(sdir):
             continue
-        for root_dir, _, files in os.walk(sdir):
-            # Limit depth to 2
+        for root_dir, dirs, files in os.walk(sdir):
+            # Limit depth to 2 and prune deeper traversal
             rel = os.path.relpath(root_dir, sdir)
             if rel != "." and rel.count(os.sep) >= 1:
+                dirs[:] = []
                 continue
             for fn in sorted(files):
                 low = fn.lower()
@@ -369,18 +371,21 @@ def scan_items(extra_dirs_arg: str = "") -> dict:
             if not os.path.isfile(proj_path):
                 continue
             try:
-                proj = json.load(open(proj_path, "r", encoding="utf-8", errors="ignore"))
+                with open(proj_path, "r", encoding="utf-8", errors="ignore") as pf:
+                    proj = json.load(pf)
             except Exception:
                 continue
             title = str(proj.get("title") or f"Workshop {wid}").strip()
-            wtype = str(proj.get("type") or "scene").strip().lower()
+            raw_type = str(proj.get("type") or "").strip().lower()
+            dep_id = str(proj.get("dependency") or "").strip()
+            wtype = raw_type if raw_type else ("preset" if dep_id else "scene")
             rel_file = str(proj.get("file") or "").strip()
             rel_prev = str(proj.get("preview") or "").strip()
 
             thumb = ""
             if rel_prev:
-                cand_prev = os.path.join(item_dir, rel_prev)
-                if os.path.isfile(cand_prev):
+                cand_prev = _resolve_case_insensitive_file(item_dir, rel_prev)
+                if cand_prev:
                     thumb = cand_prev
             if not thumb:
                 for pfn in ("preview.jpg", "preview.png", "preview.gif", "preview.webp"):
@@ -416,6 +421,48 @@ def scan_items(extra_dirs_arg: str = "") -> dict:
                     "playable": caps["hasMpvpaper"],
                     "engine": "mpvpaper",
                     "missingHint": "" if caps["hasMpvpaper"] else mpv_hint,
+                })
+            elif wtype in ("web", "application"):
+                src = f"workshop:{wid}"
+                if src in seen_sources:
+                    continue
+                seen_sources.add(src)
+                sz = _format_size(_dir_size_bytes(item_dir))
+                items.append({
+                    "source": src,
+                    "kind": wtype,
+                    "origin": "workshop",
+                    "workshopId": wid,
+                    "title": title,
+                    "sizeLabel": sz,
+                    "tag": tag_label or wtype.upper(),
+                    "thumb": thumb,
+                    "playable": False,
+                    "engine": "linux-wallpaperengine",
+                    "missingHint": f"Workshop '{wtype}' items are not supported by linux-wallpaperengine",
+                })
+            elif wtype == "preset":
+                # Preset items reference a parent workshop item via 'dependency'
+                dep_dir = os.path.join(ws_dir, dep_id) if dep_id else ""
+                dep_ok = bool(dep_dir and os.path.isfile(os.path.join(dep_dir, "project.json")))
+                target_wid = dep_id if dep_ok else wid
+                src = f"workshop:{target_wid}"
+                if src in seen_sources:
+                    continue
+                seen_sources.add(src)
+                sz = _format_size(_dir_size_bytes(dep_dir if dep_ok else item_dir))
+                items.append({
+                    "source": src,
+                    "kind": "scene",
+                    "origin": "workshop",
+                    "workshopId": target_wid,
+                    "title": title,
+                    "sizeLabel": sz,
+                    "tag": tag_label or "Preset",
+                    "thumb": thumb,
+                    "playable": caps["hasLwe"] and dep_ok,
+                    "engine": "linux-wallpaperengine",
+                    "missingHint": ("" if caps["hasLwe"] else lwe_hint) if dep_ok else "Workshop preset requires its base wallpaper item",
                 })
             else:
                 src = f"workshop:{wid}"
@@ -589,16 +636,20 @@ def _extract_scene_preview(item_dir: str, wid: str) -> str:
 
     # Convert animated preview.gif frame 0 -> cached static .jpg so Lockscreen / SDDM / Matugen render cleanly
     os.makedirs(THUMB_DIR, exist_ok=True)
-    out_jpg = os.path.join(THUMB_DIR, f"scene-{wid}.jpg")
+    safe_wid = hashlib.md5(str(wid).encode("utf-8")).hexdigest()[:12] if (os.sep in str(wid)) else re.sub(r"[^A-Za-z0-9_-]", "_", str(wid))
+    out_jpg = os.path.join(THUMB_DIR, f"scene-{safe_wid}.jpg")
     if os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
         return out_jpg
     if shutil.which("ffmpeg"):
-        r = subprocess.run(
-            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", best, "-vframes", "1", "-q:v", "2", out_jpg],
-            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
-        )
-        if r.returncode == 0 and os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
-            return out_jpg
+        try:
+            r = subprocess.run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", best, "-vframes", "1", "-q:v", "2", out_jpg],
+                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
+            )
+            if r.returncode == 0 and os.path.isfile(out_jpg) and os.path.getsize(out_jpg) > 512:
+                return out_jpg
+        except subprocess.TimeoutExpired:
+            pass
     try:
         from PIL import Image
         im = Image.open(best)

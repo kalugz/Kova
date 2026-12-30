@@ -240,9 +240,18 @@ def generate_horizon_cutout(wall_path: str, out_path: str, sensitivity: float = 
     out_rgba.putalpha(mask_full)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    tmp = out_path + ".tmp.png"
-    out_rgba.save(tmp, format="PNG", compress_level=3)
-    os.replace(tmp, out_path)
+    import tempfile
+    fd, tmp = tempfile.mkstemp(prefix=".depth-", suffix=".png", dir=os.path.dirname(out_path))
+    os.close(fd)
+    try:
+        out_rgba.save(tmp, format="PNG", compress_level=3)
+        os.replace(tmp, out_path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
     return {
         "ok": True,
@@ -256,14 +265,19 @@ def generate_horizon_cutout(wall_path: str, out_path: str, sensitivity: float = 
 
 
 def generate_rembg_cutout(wall_path: str, out_path: str):
+    import tempfile
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    tmp = out_path + ".tmp.png"
+    fd, tmp = tempfile.mkstemp(prefix=".rembg-", suffix=".png", dir=os.path.dirname(out_path))
+    os.close(fd)
     rembg_bin = shutil.which("rembg")
     if rembg_bin:
-        r = subprocess.run([rembg_bin, "i", wall_path, tmp], capture_output=True, text=True, timeout=60)
-        if r.returncode == 0 and os.path.isfile(tmp):
-            os.replace(tmp, out_path)
-            return {"ok": True, "engine": "rembg", "maskPath": out_path, "skyRatio": 0.5, "fgRatio": 0.5}
+        try:
+            r = subprocess.run([rembg_bin, "i", wall_path, tmp], capture_output=True, text=True, timeout=60)
+            if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+                os.replace(tmp, out_path)
+                return {"ok": True, "engine": "rembg", "maskPath": out_path, "skyRatio": 0.5, "fgRatio": 0.5}
+        except Exception:
+            pass
     try:
         from PIL import Image
         from rembg import remove
@@ -273,6 +287,10 @@ def generate_rembg_cutout(wall_path: str, out_path: str):
         os.replace(tmp, out_path)
         return {"ok": True, "engine": "rembg", "maskPath": out_path, "skyRatio": 0.5, "fgRatio": 0.5}
     except Exception as e:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
         return {"ok": False, "error": f"rembg failed: {e}"}
 
 

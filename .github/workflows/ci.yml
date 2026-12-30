@@ -1,0 +1,41 @@
+name: Kova CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: Syntax, Shaders & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Lua & GLSL validators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.4 glslang-tools
+
+      - name: Validate Lua configs
+        run: |
+          find config/hypr config/nvim -name '*.lua' -print0 | xargs -0 -n1 luac -p
+
+      - name: Validate GLSL shaders
+        run: |
+          for s in config/hypr/shaders/*.glsl; do
+            echo "Checking $s"
+            glslangValidator -S frag "$s"
+          done
+
+      - name: Validate Python TUI installer syntax
+        run: python3 -m py_compile scripts/kova-tui-installer.py
+
+      - name: Run Kova unit tests & static regression gates
+        run: python3 -m unittest discover -s tests -v

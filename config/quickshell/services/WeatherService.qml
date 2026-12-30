@@ -8,11 +8,12 @@ Singleton {
 
     // Coordinates loaded dynamically from Kova Studio (ShellState -> state.json)
     readonly property string city: ShellState.weatherCity || "Gorzów Wlkp."
-    readonly property real latitude: ShellState.weatherLat || 52.7325
-    readonly property real longitude: ShellState.weatherLon || 15.2369
+    readonly property real latitude: (ShellState.weatherLat !== undefined && ShellState.weatherLat !== null && isFinite(Number(ShellState.weatherLat))) ? Number(ShellState.weatherLat) : 52.7325
+    readonly property real longitude: (ShellState.weatherLon !== undefined && ShellState.weatherLon !== null && isFinite(Number(ShellState.weatherLon))) ? Number(ShellState.weatherLon) : 15.2369
 
     property bool loaded: false
     property bool loading: false
+    property int retryAttempt: 0
     property int weatherCode: -1
     property string tempC: "--"
     property string feelsLikeC: "--"
@@ -28,8 +29,24 @@ Singleton {
     property int currentSlotIndex: 4
     property var forecastDays: []
 
-    onLatitudeChanged: refresh()
-    onLongitudeChanged: refresh()
+    onLatitudeChanged: refreshDebounce.restart()
+    onLongitudeChanged: refreshDebounce.restart()
+
+    Timer {
+        id: refreshDebounce
+        interval: 120
+        repeat: false
+        onTriggered: root.refresh()
+    }
+
+    Timer {
+        id: retryTimer
+        interval: root.retryAttempt <= 1 ? 15000 : 45000
+        repeat: false
+        onTriggered: {
+            if (!root.loaded) root.refresh();
+        }
+    }
 
     function iconForWmo(code, isDay) {
         switch (code) {
@@ -120,7 +137,7 @@ Singleton {
             if (daily && Array.isArray(daily.time)) {
                 const daysOut = [];
                 const hTimes = (hourly && Array.isArray(hourly.time)) ? hourly.time : [];
-                const hMap = {};
+                const hMap = Object.create(null);
                 for (let hi = 0; hi < hTimes.length; hi++) {
                     hMap[hTimes[hi]] = hi;
                 }
@@ -142,13 +159,13 @@ Singleton {
                         const hrPad = (hr < 10 ? "0" : "") + hr;
                         const key = dIso + "T" + hrPad + ":00";
                         const idx = hMap[key];
-                        if (idx !== undefined) {
-                            const tVal = Number(hourly.temperature_2m[idx]);
-                            const fVal = Number(hourly.apparent_temperature[idx]);
-                            const humVal = Number(hourly.relative_humidity_2m[idx]);
+                        if (idx !== undefined && hourly) {
+                            const tVal = hourly.temperature_2m ? Number(hourly.temperature_2m[idx]) : NaN;
+                            const fVal = hourly.apparent_temperature ? Number(hourly.apparent_temperature[idx]) : NaN;
+                            const humVal = hourly.relative_humidity_2m ? Number(hourly.relative_humidity_2m[idx]) : NaN;
                             const rainVal = Number(hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0);
-                            const windVal = Number(hourly.wind_speed_10m[idx]);
-                            const wCode = Number(hourly.weather_code[idx]);
+                            const windVal = hourly.wind_speed_10m ? Number(hourly.wind_speed_10m[idx]) : NaN;
+                            const wCode = hourly.weather_code ? Number(hourly.weather_code[idx]) : NaN;
                             const dayFlag = hourly.is_day ? (hourly.is_day[idx] === 1) : (hr >= 6 && hr < 20);
                             slots.push({
                                 slotIndex: s,
@@ -221,7 +238,15 @@ Singleton {
             waitForEnd: true
             onStreamFinished: {
                 root.loading = false;
-                root.parsePayload(String(weatherCollector.text || ""));
+                const payload = String(weatherCollector.text || "");
+                root.parsePayload(payload);
+                if (root.loaded) {
+                    root.retryAttempt = 0;
+                    retryTimer.stop();
+                } else if (root.retryAttempt < 4) {
+                    root.retryAttempt += 1;
+                    retryTimer.restart();
+                }
             }
         }
         onRunningChanged: {

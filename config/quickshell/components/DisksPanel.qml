@@ -211,7 +211,7 @@ ColumnLayout {
                 MouseArea {
                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        Quickshell.execDetached(["wl-copy", root.copyHintCmd]);
+                        Quickshell.execDetached(["wl-copy", "--", root.copyHintCmd]);
                         root.statusMsg = I18n.t("copiedToast");
                         root.statusIsError = false;
                         root.copyHintCmd = "";

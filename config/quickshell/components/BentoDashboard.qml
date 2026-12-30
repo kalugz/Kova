@@ -67,11 +67,12 @@ PanelWindow {
 
     Process {
         id: dashInfoProc
-        command: ["bash", "-lc", "up=$(uptime -p 2>/dev/null | sed 's/^up //'); dfLine=$(df -BG --output=pcent,used,size / | tail -n 1); echo \"$up|$dfLine\""]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                const segs = data.trim().split("|");
+        command: ["sh", "-c", "up=$(uptime -p 2>/dev/null | sed 's/^up //'); dfLine=$(df -BG --output=pcent,used,size / | tail -n 1); echo \"$up|$dfLine\""]
+        stdout: StdioCollector {
+            id: dashInfoCollector
+            waitForEnd: true
+            onStreamFinished: {
+                const segs = String(dashInfoCollector.text || "").trim().split("|");
                 if (segs.length >= 1) dashWin.uptimeStr = segs[0].trim();
                 if (segs.length >= 2) {
                     const p = segs[1].trim().split(/\s+/);

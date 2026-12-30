@@ -675,7 +675,7 @@ QtObject {
         } else if (id === "settings") {
             openSettingsTab(0);
         } else if (id === "lock") {
-            openLockScreen();
+            lockScreen();
         } else if (id === "wheel") {
             togglePrismWheel();
         } else if (id === "terminal") {
@@ -1630,9 +1630,11 @@ QtObject {
     }
 
     function closeOpticalLoupe() {
+        loupeDelayTimer.stop();
+        if (loupeSnapProc.running) loupeSnapProc.running = false;
         opticalLoupeOpen = false;
         loupeImagePath = "";
-        Quickshell.execDetached(["bash", "-lc", "rm -f /tmp/vitrum-loupe-*.png"]);
+        Quickshell.execDetached(["sh", "-c", "rm -f \"${XDG_RUNTIME_DIR:-$HOME/.cache/kova}/kova-loupe\"/loupe-*.png /tmp/vitrum-loupe-*.png 2>/dev/null || true"]);
     }
 
     function launchLoupeCapture() {
@@ -1787,7 +1789,7 @@ QtObject {
             };
             _batteryEcoActive = true;
             if (glassMode !== "solid") setGlassMode("solid");
-            if (lyricsRefreshRate !== 15) setSetting("lyricsRefreshRate", 15);
+            if (String(lyricsRefreshRate) !== "15") setSetting("lyricsRefreshRate", "15");
             showStatusOsd("󰁹", I18n.t("routineBatEcoOn"), "Solid Matte · 15 Hz", true);
         } else if (!onBat && _batteryEcoActive) {
             const snap = _preBatterySnap;
@@ -2052,6 +2054,9 @@ QtObject {
 
     function setSetting(prop, val) {
         stateAdapter[prop] = val;
+        if (prop === "barPosition" && (val === "left" || val === "right") && stateAdapter.barStyle === "island") {
+            stateAdapter.barStyle = "crown";
+        }
         stateFile.writeAdapter();
     }
 
@@ -2525,7 +2530,7 @@ QtObject {
                 detectedApp = title || cls;
                 break;
             }
-            if (fsMode === 2 && cls.length > 0 && !nonGameRe.test(cls)) {
+            if ((fsMode & 2) !== 0 && cls.length > 0 && !nonGameRe.test(cls)) {
                 detectedApp = title || cls;
                 break;
             }
@@ -2538,13 +2543,21 @@ QtObject {
         }
     }
 
+    property Timer nightLightTimer: Timer {
+        interval: 80
+        repeat: false
+        onTriggered: {
+            const t = Math.max(1500, Math.min(6500, Math.round(Number(root.nightLightTemp) || 4200)));
+            const cmd = root.nightLight
+                ? "(pgrep -x hyprsunset >/dev/null || (nohup hyprsunset >/dev/null 2>&1 & sleep 0.3)); hyprctl hyprsunset temperature " + t
+                : "(pgrep -x hyprsunset >/dev/null && hyprctl hyprsunset identity) || true";
+            Quickshell.execDetached(["sh", "-c", cmd]);
+        }
+    }
+
     function applyNightLight() {
         stateFile.writeAdapter();
-        const t = Math.round(nightLightTemp);
-        const cmd = nightLight
-            ? "(pgrep -x hyprsunset >/dev/null || (nohup hyprsunset >/dev/null 2>&1 & sleep 0.3)); hyprctl hyprsunset temperature " + t
-            : "(pgrep -x hyprsunset >/dev/null && hyprctl hyprsunset identity) || true";
-        Quickshell.execDetached(["bash", "-lc", cmd]);
+        nightLightTimer.restart();
     }
 
     function toggleNightLight() {
@@ -3113,44 +3126,63 @@ QtObject {
         const prevMode = mode;
         const prevScheme = scheme;
 
-        if (p.glassMode !== undefined) glassMode = p.glassMode;
-        if (p.blurPreset !== undefined) blurPreset = p.blurPreset;
-        if (p.frostedOpacity !== undefined) frostedOpacity = Number(p.frostedOpacity);
-        if (p.blurSize !== undefined) blurSize = Number(p.blurSize);
-        if (p.blurPasses !== undefined) blurPasses = Number(p.blurPasses);
-        if (p.blurVibrancy !== undefined) blurVibrancy = Number(p.blurVibrancy);
-        if (p.blurContrast !== undefined) blurContrast = Number(p.blurContrast);
-        if (p.blurBrightness !== undefined) blurBrightness = Number(p.blurBrightness);
-        if (p.blurNoise !== undefined) blurNoise = Number(p.blurNoise);
-        if (p.activeOpacity !== undefined) activeOpacity = Number(p.activeOpacity);
-        if (p.uiDensity !== undefined) uiDensity = p.uiDensity;
-        if (p.cornerProfile !== undefined) cornerProfile = p.cornerProfile;
-        if (p.popupStyle !== undefined) popupStyle = p.popupStyle;
-        if (p.fontUiFamily !== undefined) fontUiFamily = p.fontUiFamily;
-        if (p.fontMonoFamily !== undefined) fontMonoFamily = p.fontMonoFamily;
-        if (p.barStyle !== undefined) barStyle = p.barStyle;
-        if (p.barPosition !== undefined) barPosition = p.barPosition;
-        if (p.barHeight !== undefined) barHeight = Number(p.barHeight);
-        if (p.rounding !== undefined) rounding = Number(p.rounding);
-        if (p.gapsIn !== undefined) gapsIn = Number(p.gapsIn);
-        if (p.gapsOut !== undefined) gapsOut = Number(p.gapsOut);
-        if (p.animSpeed !== undefined) animSpeed = p.animSpeed;
-        if (p.animDurationScale !== undefined) animDurationScale = Number(p.animDurationScale);
-        if (p.animWindowStyle !== undefined) animWindowStyle = p.animWindowStyle;
-        if (p.animWorkspaceStyle !== undefined) animWorkspaceStyle = p.animWorkspaceStyle;
-        if (p.animLayerStyle !== undefined) animLayerStyle = p.animLayerStyle;
-        if (p.springStiffness !== undefined) springStiffness = Number(p.springStiffness);
-        if (p.springDamping !== undefined) springDamping = Number(p.springDamping);
+        const clampNum = (v, lo, hi, fb) => {
+            const n = Number(v);
+            return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
+        };
+        const enumVal = (v, allowed, fb) => allowed.indexOf(String(v || "")) >= 0 ? String(v) : fb;
+
+        if (p.glassMode !== undefined) glassMode = enumVal(p.glassMode, ["frosted", "solid"], "frosted");
+        if (p.blurPreset !== undefined) blurPreset = String(p.blurPreset || "").slice(0, 32);
+        if (p.frostedOpacity !== undefined) frostedOpacity = clampNum(p.frostedOpacity, 0.45, 0.99, frostedOpacity);
+        if (p.blurSize !== undefined) blurSize = Math.round(clampNum(p.blurSize, 0, 24, blurSize));
+        if (p.blurPasses !== undefined) blurPasses = Math.round(clampNum(p.blurPasses, 0, 8, blurPasses));
+        if (p.blurVibrancy !== undefined) blurVibrancy = clampNum(p.blurVibrancy, 0.0, 1.0, blurVibrancy);
+        if (p.blurContrast !== undefined) blurContrast = clampNum(p.blurContrast, 0.5, 2.0, blurContrast);
+        if (p.blurBrightness !== undefined) blurBrightness = clampNum(p.blurBrightness, 0.5, 2.0, blurBrightness);
+        if (p.blurNoise !== undefined) blurNoise = clampNum(p.blurNoise, 0.0, 0.15, blurNoise);
+        if (p.activeOpacity !== undefined) activeOpacity = clampNum(p.activeOpacity, 0.5, 1.0, activeOpacity);
+        if (p.uiDensity !== undefined) uiDensity = enumVal(p.uiDensity, ["compact", "comfortable", "spacious"], uiDensity);
+        if (p.cornerProfile !== undefined) cornerProfile = enumVal(p.cornerProfile, ["sharp", "soft", "pill"], cornerProfile);
+        if (p.popupStyle !== undefined) popupStyle = enumVal(p.popupStyle, ["standard", "island"], popupStyle);
+        if (p.fontUiFamily !== undefined) fontUiFamily = String(p.fontUiFamily || "Inter").replace(/[\r\n]/g, "").slice(0, 80);
+        if (p.fontMonoFamily !== undefined) fontMonoFamily = String(p.fontMonoFamily || "JetBrainsMono Nerd Font").replace(/[\r\n]/g, "").slice(0, 80);
+        if (p.barStyle !== undefined) barStyle = enumVal(p.barStyle, ["pills", "crown", "floating", "attached", "island"], barStyle);
+        if (p.barPosition !== undefined) barPosition = enumVal(p.barPosition, ["top", "bottom", "left", "right"], barPosition);
+        if ((barPosition === "left" || barPosition === "right") && barStyle === "island") barStyle = "crown";
+        if (p.barHeight !== undefined) barHeight = Math.round(clampNum(p.barHeight, 28, 64, barHeight));
+        if (p.rounding !== undefined) rounding = Math.round(clampNum(p.rounding, 0, 32, rounding));
+        if (p.gapsIn !== undefined) gapsIn = Math.round(clampNum(p.gapsIn, 0, 32, gapsIn));
+        if (p.gapsOut !== undefined) gapsOut = Math.round(clampNum(p.gapsOut, 0, 48, gapsOut));
+        if (p.animSpeed !== undefined) animSpeed = enumVal(p.animSpeed, ["instant", "snappy", "smooth"], animSpeed);
+        if (p.animDurationScale !== undefined) animDurationScale = clampNum(p.animDurationScale, 0.25, 2.5, animDurationScale);
+        if (p.animWindowStyle !== undefined) animWindowStyle = String(p.animWindowStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+        if (p.animWorkspaceStyle !== undefined) animWorkspaceStyle = String(p.animWorkspaceStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+        if (p.animLayerStyle !== undefined) animLayerStyle = String(p.animLayerStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+        if (p.springStiffness !== undefined) springStiffness = Math.round(clampNum(p.springStiffness, 100, 900, springStiffness));
+        if (p.springDamping !== undefined) springDamping = Math.round(clampNum(p.springDamping, 10, 60, springDamping));
         if (p.animWindowsEnabled !== undefined) animWindowsEnabled = !!p.animWindowsEnabled;
         if (p.animWorkspacesEnabled !== undefined) animWorkspacesEnabled = !!p.animWorkspacesEnabled;
         if (p.animLayersEnabled !== undefined) animLayersEnabled = !!p.animLayersEnabled;
         if (p.animBorderEnabled !== undefined) animBorderEnabled = !!p.animBorderEnabled;
-        if (p.customAccent !== undefined) customAccent = String(p.customAccent || "");
-        if (p.accentVibrancy !== undefined) accentVibrancy = Number(p.accentVibrancy);
-        if (p.mode !== undefined) mode = p.mode;
-        if (p.scheme !== undefined) scheme = p.scheme;
-        if (p.colorPreset !== undefined) colorPreset = p.colorPreset;
-        if (p.wallpaper && String(p.wallpaper).length > 0) currentWallpaper = String(p.wallpaper);
+        if (p.customAccent !== undefined) {
+            const acc = String(p.customAccent || "").trim();
+            customAccent = (acc === "" || /^#[0-9a-fA-F]{6}$/.test(acc)) ? acc : "";
+        }
+        if (p.accentVibrancy !== undefined) accentVibrancy = clampNum(p.accentVibrancy, 0.0, 2.0, accentVibrancy);
+        if (p.mode !== undefined) mode = enumVal(p.mode, ["dark", "light"], mode);
+        if (p.scheme !== undefined) {
+            const sc = String(p.scheme || "").trim();
+            if (/^scheme-[a-z0-9-]+$/.test(sc)) scheme = sc;
+        }
+        if (p.colorPreset !== undefined) {
+            const cp = String(p.colorPreset || "").trim();
+            if (/^[a-zA-Z0-9_-]{1,40}$/.test(cp)) colorPreset = cp;
+        }
+        if (p.wallpaper && typeof p.wallpaper === "string") {
+            const wp = p.wallpaper.trim();
+            if (wp.startsWith("/") && !wp.includes("\n") && !wp.includes("\r")) currentWallpaper = wp;
+        }
         activeProfileId = p.id;
 
         stateFile.writeAdapter();
@@ -3158,25 +3190,31 @@ QtObject {
         hyprAnimReloadTimer.restart();
 
         const wallChanged = (currentWallpaper !== prevWall);
+        const home = Quickshell.env("HOME");
         if (colorPreset === "matugen") {
             if (wallChanged || mode !== prevMode || scheme !== prevScheme || prevPreset !== "matugen") {
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    home + "/.local/bin/rice-theme",
                     "--wallpaper", currentWallpaper,
                     "--mode", mode,
                     "--scheme", scheme
                 ]);
             }
         } else {
-            if (wallChanged) {
+            if (wallChanged && colorPreset !== prevPreset) {
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    "sh", "-c", "\"$1\" --wallpaper \"$2\" && \"$3\" apply \"$4\"", "_",
+                    home + "/.local/bin/rice-theme", currentWallpaper,
+                    home + "/.local/bin/qs-theme", colorPreset
+                ]);
+            } else if (wallChanged) {
+                Quickshell.execDetached([
+                    home + "/.local/bin/rice-theme",
                     "--wallpaper", currentWallpaper
                 ]);
-            }
-            if (colorPreset !== prevPreset) {
+            } else if (colorPreset !== prevPreset) {
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/qs-theme",
+                    home + "/.local/bin/qs-theme",
                     "apply", colorPreset
                 ]);
             }
@@ -3197,7 +3235,7 @@ QtObject {
 
     function exportProfilesToClipboard() {
         const payload = JSON.stringify(profilesList, null, 2);
-        Quickshell.execDetached(["wl-copy", payload]);
+        Quickshell.execDetached(["wl-copy", "--", payload]);
         showProfileStatus(I18n.t("profExportedToast"));
     }
 
@@ -3208,23 +3246,40 @@ QtObject {
 
     property Process profileImportProc: Process {
         command: ["wl-paste", "-n"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: profileImportCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const parsed = JSON.parse(data.trim());
+                    const parsed = JSON.parse(String(profileImportCollector.text || "").trim());
                     const incoming = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === "object" ? [parsed] : []);
                     const valid = incoming.filter(p => p && typeof p === "object" && typeof p.name === "string" && p.name.trim().length > 0);
                     if (valid.length === 0) {
                         root.showProfileStatus(I18n.t("profImportErr"));
                         return;
                     }
+                    const allowedKeys = [
+                        "glassMode", "blurPreset", "frostedOpacity", "blurSize", "blurPasses",
+                        "blurVibrancy", "blurContrast", "blurBrightness", "blurNoise", "activeOpacity",
+                        "uiDensity", "cornerProfile", "popupStyle", "fontUiFamily", "fontMonoFamily",
+                        "barStyle", "barPosition", "barHeight", "rounding", "gapsIn", "gapsOut",
+                        "animSpeed", "animDurationScale", "animWindowStyle", "animWorkspaceStyle",
+                        "animLayerStyle", "springStiffness", "springDamping", "animWindowsEnabled",
+                        "animWorkspacesEnabled", "animLayersEnabled", "animBorderEnabled",
+                        "customAccent", "accentVibrancy", "mode", "scheme", "colorPreset", "wallpaper"
+                    ];
                     const list = root.profilesList.slice();
                     let added = 0;
                     for (let i = 0; i < valid.length; i++) {
-                        const item = Object.assign({}, valid[i]);
-                        item.name = String(item.name).trim().slice(0, 42);
-                        item.id = "p_" + (Date.now() + i);
+                        const src = valid[i];
+                        const item = {
+                            id: "p_" + (Date.now() + i),
+                            name: String(src.name).trim().slice(0, 42)
+                        };
+                        for (let k = 0; k < allowedKeys.length; k++) {
+                            const key = allowedKeys[k];
+                            if (src[key] !== undefined) item[key] = src[key];
+                        }
                         const idx = list.findIndex(x => x && String(x.name || "").toLowerCase() === item.name.toLowerCase());
                         if (idx >= 0) list.splice(idx, 1);
                         list.unshift(item);
@@ -3353,20 +3408,30 @@ QtObject {
         onTriggered: root.evaluateLiveWallAutoPause()
     }
 
+    property Timer hyprToplevelRefreshTimer: Timer {
+        interval: 60
+        repeat: false
+        onTriggered: Hyprland.refreshToplevels()
+    }
+
     property Connections hyprEventWatcher: Connections {
         target: Hyprland
         function onRawEvent(ev) {
             if (!ev || !ev.name) return;
             const n = ev.name;
             if (n === "movewindow" || n === "movewindowv2" || n === "changefloatingmode"
-                || n === "fullscreen" || n === "activewindow" || n === "openwindow"
+                || n === "fullscreen" || n === "openwindow"
                 || n === "closewindow" || n === "workspace" || n === "workspacev2") {
-                Hyprland.refreshToplevels();
+                hyprToplevelRefreshTimer.restart();
                 if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
                     gameModeCheckTimer.restart();
                 }
                 if (root.liveWallEnabled && root.liveWallAutoPause && root.liveWallKind !== "gif") {
                     liveWallPauseTimer.restart();
+                }
+            } else if (n === "activewindow") {
+                if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
+                    gameModeCheckTimer.restart();
                 }
             }
         }
@@ -3406,11 +3471,12 @@ QtObject {
 
     property Process eqExportProc: Process {
         command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "export"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: eqExportCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const res = JSON.parse(data.trim());
+                    const res = JSON.parse(String(eqExportCollector.text || "").trim());
                     if (res && res.ok) {
                         root.showEqStatus(I18n.t("eqExported"), false);
                     }
@@ -3421,11 +3487,12 @@ QtObject {
 
     property Process eqImportProc: Process {
         command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "import-clipboard"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: eqImportCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const res = JSON.parse(data.trim());
+                    const res = JSON.parse(String(eqImportCollector.text || "").trim());
                     if (res && res.ok && Array.isArray(res.bands) && res.bands.length >= 10) {
                         const presetName = String(res.name || "Imported");
                         const list = root.eqCustomPresets.filter(p => p && p.name !== presetName);
@@ -3568,13 +3635,41 @@ QtObject {
         onLoaded: root.parseOsRelease(text())
     }
 
+    property Timer stateReloadDebounce: Timer {
+        interval: 80
+        repeat: false
+        onTriggered: stateFile.reload()
+    }
+
     property FileView stateFile: FileView {
         id: stateFile
         path: Qt.resolvedUrl("../state.json")
         blockLoading: true
         watchChanges: true
-        onFileChanged: reload()
+        onFileChanged: stateReloadDebounce.restart()
         onLoaded: {
+            let migrated = false;
+            if (stateAdapter.glassMode !== "frosted" && stateAdapter.glassMode !== "solid") {
+                stateAdapter.glassMode = "frosted";
+                migrated = true;
+            }
+            if (stateAdapter.liquidGlass) {
+                stateAdapter.liquidGlass = false;
+                migrated = true;
+            }
+            if (stateAdapter.liveWindowRefraction) {
+                stateAdapter.liveWindowRefraction = false;
+                migrated = true;
+            }
+            if (stateAdapter.audioReactiveGlass) {
+                stateAdapter.audioReactiveGlass = false;
+                migrated = true;
+            }
+            if ((stateAdapter.barPosition === "left" || stateAdapter.barPosition === "right") && stateAdapter.barStyle === "island") {
+                stateAdapter.barStyle = "crown";
+                migrated = true;
+            }
+            if (migrated) stateFile.writeAdapter();
             if (stateAdapter.lockDepthEnabled && root.lockDepthMaskWallpaper !== String(stateAdapter.wallpaper || "").trim()) {
                 root.requestDepthMask(false);
             }
@@ -3856,37 +3951,47 @@ QtObject {
         id: loupeSnapProc
         command: [
             "python3", "-c",
-            "import glob, json, os, shutil, subprocess, time\n" +
+            "import glob, json, os, shutil, subprocess, tempfile, time\n" +
             "if not shutil.which('grim'):\n" +
             "    print(json.dumps({'error': 'grim missing'})); raise SystemExit(0)\n" +
-            "for f in glob.glob('/tmp/vitrum-loupe-*.png'):\n" +
+            "rt = os.environ.get('XDG_RUNTIME_DIR') or os.path.join(os.path.expanduser('~'), '.cache', 'kova')\n" +
+            "ldir = os.path.join(rt, 'kova-loupe')\n" +
+            "os.makedirs(ldir, mode=0o700, exist_ok=True)\n" +
+            "try: os.chmod(ldir, 0o700)\n" +
+            "except OSError: pass\n" +
+            "for f in glob.glob(os.path.join(ldir, 'loupe-*.png')):\n" +
             "    try: os.remove(f)\n" +
-            "    except: pass\n" +
+            "    except OSError: pass\n" +
             "mon = ''\n" +
             "try:\n" +
-            "    ms = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True))\n" +
+            "    ms = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True, timeout=2))\n" +
             "    for m in ms:\n" +
             "        if m.get('focused'): mon = m.get('name', ''); break\n" +
             "    if not mon and ms: mon = ms[0].get('name', '')\n" +
-            "except: pass\n" +
+            "except Exception: pass\n" +
             "cx = cy = None\n" +
             "try:\n" +
-            "    cp = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j'], text=True))\n" +
+            "    cp = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j'], text=True, timeout=2))\n" +
             "    cx, cy = cp.get('x'), cp.get('y')\n" +
-            "except: pass\n" +
-            "out = f'/tmp/vitrum-loupe-{int(time.time()*1000)}.png'\n" +
+            "except Exception: pass\n" +
+            "fd, out = tempfile.mkstemp(prefix='loupe-', suffix='.png', dir=ldir)\n" +
+            "os.close(fd)\n" +
             "cmd = ['grim', '-o', mon, out] if mon else ['grim', out]\n" +
             "r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n" +
-            "if r.returncode == 0 and os.path.exists(out):\n" +
+            "if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:\n" +
+            "    os.chmod(out, 0o600)\n" +
             "    print(json.dumps({'path': out, 'mon': mon, 'x': cx, 'y': cy}))\n" +
             "else:\n" +
+            "    try: os.remove(out)\n" +
+            "    except OSError: pass\n" +
             "    print(json.dumps({'error': 'capture failed'}))\n"
         ]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: loupeSnapCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const res = JSON.parse(data.trim());
+                    const res = JSON.parse(String(loupeSnapCollector.text || "").trim());
                     if (res && res.path) {
                         if (res.mon) root.activeScreen = res.mon;
                         if (res.x !== null && res.x !== undefined && res.y !== null && res.y !== undefined) {
@@ -3897,7 +4002,7 @@ QtObject {
                         root.loupeImagePath = res.path;
                         root.opticalLoupeOpen = true;
                     } else if (res && res.error) {
-                        Quickshell.execDetached(["notify-send", "-a", "Kova Loupe", "Optical Loupe", "Missing dependency: grim"]);
+                        Quickshell.execDetached(["notify-send", "-a", "Kova Loupe", "--", "Optical Loupe", "Missing dependency: grim"]);
                     }
                 } catch (e) {}
             }
@@ -3907,11 +4012,12 @@ QtObject {
     property Process prismCursorProc: Process {
         id: prismCursorProc
         command: ["hyprctl", "cursorpos", "-j"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: prismCursorCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const pos = JSON.parse(data.trim());
+                    const pos = JSON.parse(String(prismCursorCollector.text || "").trim());
                     if (pos && pos.x !== undefined && pos.y !== undefined) {
                         root.prismWheelX = Number(pos.x);
                         root.prismWheelY = Number(pos.y);
@@ -3921,7 +4027,7 @@ QtObject {
             }
         }
         onRunningChanged: {
-            if (!running) {
+            if (!running && !root.lockScreenOpen) {
                 root.prismWheelOpen = true;
             }
         }
@@ -3930,16 +4036,17 @@ QtObject {
     property Process wallpaperScanner: Process {
         id: wallpaperScanner
         command: [
-            "bash", "-lc",
+            "sh", "-c",
             "mkdir -p \"$HOME/Pictures/Wallpapers\"; " +
             "find \"$HOME/Pictures/Wallpapers\" /usr/share/hypr -maxdepth 2 -type f " +
             "\\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) " +
             "! -name 'lockdead*' 2>/dev/null | sort"
         ]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                const lines = data.trim().split("\n").filter(l => l.length > 0);
+        stdout: StdioCollector {
+            id: wallpaperListCollector
+            waitForEnd: true
+            onStreamFinished: {
+                const lines = String(wallpaperListCollector.text || "").trim().split("\n").filter(l => l.length > 0);
                 root.wallpapers = lines;
             }
         }

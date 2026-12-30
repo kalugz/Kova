@@ -52,7 +52,12 @@ def resolve_music_cmd() -> tuple[list[str], str]:
 
 
 def get_clients() -> list[dict]:
-    r = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, check=False)
+    if not shutil.which("hyprctl"):
+        return []
+    try:
+        r = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, check=False, timeout=2)
+    except Exception:
+        return []
     if r.returncode != 0:
         return []
     try:
@@ -63,14 +68,26 @@ def get_clients() -> list[dict]:
 
 
 def hypr_toggle_special(ws_name: str) -> None:
-    lua = f"hl.dsp.workspace.toggle_special('{ws_name}')"
-    r = subprocess.run(["hyprctl", "dispatch", lua], capture_output=True, text=True, check=False)
-    if r.returncode != 0 or "ok" not in (r.stdout or "").lower():
-        subprocess.run(["hyprctl", "dispatch", "togglespecialworkspace", ws_name], check=False)
+    if not shutil.which("hyprctl"):
+        return
+    safe_ws = ws_name.replace("\\", "\\\\").replace("'", "\\'")
+    lua = f"hl.dsp.workspace.toggle_special('{safe_ws}')"
+    try:
+        subprocess.run(["hyprctl", "dispatch", lua], capture_output=True, text=True, check=False, timeout=2)
+    except Exception:
+        pass
 
 
 def hypr_move_to_special(addr: str, ws_name: str) -> None:
-    subprocess.run(["hyprctl", "dispatch", f"movetoworkspacesilent special:{ws_name},address:{addr}"], check=False)
+    if not shutil.which("hyprctl"):
+        return
+    safe_ws = ws_name.replace("\\", "\\\\").replace("'", "\\'")
+    safe_addr = addr.replace("\\", "\\\\").replace("'", "\\'")
+    lua = f"hl.dsp.window.move({{ workspace = 'special:{safe_ws}', window = 'address:{safe_addr}', silent = true }})"
+    try:
+        subprocess.run(["hyprctl", "dispatch", lua], capture_output=True, text=True, check=False, timeout=2)
+    except Exception:
+        pass
 
 
 def find_existing(ws_name: str, class_match: str) -> list[dict]:

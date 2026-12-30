@@ -109,12 +109,45 @@ PanelWindow {
 
     FileView {
         id: deskNotesFile
-        path: Quickshell.env("HOME") + "/.config/quickshell/notes.txt"
+        path: Quickshell.env("HOME") + "/.config/quickshell/notes.json"
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: deskWin.notePreviewText = text().trim()
+        onLoaded: {
+            const raw = text().trim();
+            if (raw.length === 0) {
+                deskWin.notePreviewText = "";
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.notes) && parsed.notes.length > 0) {
+                    const idx = Math.max(0, Math.min(parsed.notes.length - 1, Number(parsed.activeIndex) || 0));
+                    deskWin.notePreviewText = String(parsed.notes[idx].content || "").trim();
+                    return;
+                }
+            } catch (e) {}
+            deskWin.notePreviewText = raw;
+        }
+        onLoadFailed: {
+            deskLegacyNotesFile.path = Quickshell.env("HOME") + "/.config/quickshell/notes.txt";
+        }
         Component.onCompleted: {
             if (ShellState.wNotes) reload();
+        }
+    }
+
+    FileView {
+        id: deskLegacyNotesFile
+        path: ""
+        onLoaded: {
+            if (deskWin.notePreviewText.length === 0) deskWin.notePreviewText = text().trim();
+        }
+    }
+
+    Connections {
+        target: ShellState
+        function onWNotesChanged() {
+            if (ShellState.wNotes) deskNotesFile.reload();
         }
     }
 

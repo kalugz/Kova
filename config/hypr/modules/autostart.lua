@@ -1,6 +1,9 @@
 -- Autostart services and daemons
 
 hl.on("hyprland.start", function()
+    -- Export Wayland session variables to D-Bus / systemd user environment before starting agents & portals
+    hl.exec_cmd("bash -lc 'if [ -d /run/systemd/system ]; then dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORMTHEME 2>/dev/null || true; systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE QT_QPA_PLATFORMTHEME 2>/dev/null || true; else dbus-update-activation-environment --all 2>/dev/null || true; fi'")
+
     -- Non-systemd (e.g. Gentoo OpenRC) PipeWire + WirePlumber session launcher
     hl.exec_cmd("bash -lc 'if [ ! -d /run/systemd/system ] && command -v gentoo-pipewire-launcher >/dev/null 2>&1 && ! pgrep -u \"$USER\" -x \"pipewire|wireplumber\" >/dev/null 2>&1; then exec gentoo-pipewire-launcher; fi'")
 

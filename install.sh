@@ -33,6 +33,7 @@ LINKS=(
     "config/gtk-4.0|$CONFIG_DIR/gtk-4.0"
     "config/starship.toml|$CONFIG_DIR/starship.toml"
     "zshrc|$HOME/.zshrc"
+    "local/bin/kova_common.py|$BIN_DIR/kova_common.py"
     "local/bin/rice-theme|$BIN_DIR/rice-theme"
     "local/bin/qs-capture|$BIN_DIR/qs-capture"
     "local/bin/qs-depth|$BIN_DIR/qs-depth"
@@ -248,9 +249,12 @@ print_banner_and_confirm() {
         mode_label="Dependencies + Symlinked configs & scripts"
     fi
 
+    local kova_ver="4.9.0"
+    [[ -f "$REPO_DIR/VERSION" ]] && kova_ver="$(tr -d '[:space:]' < "$REPO_DIR/VERSION")"
+
     printf "\n"
     printf "${C_CYAN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
-    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v4.5 — Material 3 Expressive Shell Installer${C_RESET}       ${C_CYAN}║${C_RESET}\n"
+    printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v%-5s — Material 3 Expressive Shell Installer${C_RESET}    ${C_CYAN}║${C_RESET}\n" "$kova_ver"
     printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
     printf "  ${C_DIM}OS      :${C_RESET} %s (${C_DIM}init:${C_RESET} %s)\n" "$os_name" "$init_name"
     printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"
@@ -387,7 +391,9 @@ finalize_environment() {
         "$REPO_DIR/config/btop/themes" \
         "$REPO_DIR/config/qt6ct/colors"
 
-    run chmod +x "$REPO_DIR/local/bin/"*
+    for _b in "$REPO_DIR/local/bin/"*; do
+        [[ -f "$_b" && "$_b" != *.py ]] && run chmod +x "$_b"
+    done
 
     # Adapt default repository template paths when installing for another username
     if [[ "$HOME" != "/home/kalugz" ]]; then
@@ -591,7 +597,9 @@ setup_login_manager() {
     [[ "$LOGIN_MANAGER" == "none" || -z "$LOGIN_MANAGER" ]] && return 0
 
     local priv=""
-    if command -v doas >/dev/null 2>&1; then
+    if [[ -n "${KOVA_PRIV_CMD:-}" ]] && command -v "$KOVA_PRIV_CMD" >/dev/null 2>&1; then
+        priv="$KOVA_PRIV_CMD"
+    elif command -v doas >/dev/null 2>&1 && [[ -r /etc/doas.conf ]]; then
         priv="doas"
     elif command -v sudo >/dev/null 2>&1; then
         priv="sudo"
@@ -631,9 +639,10 @@ setup_login_manager() {
             elif [[ "$ids" == *" fedora "* ]]; then
                 "$priv" dnf install -y sddm qt6-qtdeclarative qt6-qtsvg || warn "Could not install SDDM via dnf."
             elif [[ "$ids" == *" suse "* || "$ids" == *" opensuse "* ]]; then
-                "$priv" zypper --non-interactive install sddm qt6-declarative-imports qt6-svg || warn "Could not install SDDM via zypper."
+                "$priv" zypper --non-interactive install sddm-qt6 qt6-declarative-imports qt6-svg || \
+                    "$priv" zypper --non-interactive install sddm qt6-declarative-imports qt6-svg || warn "Could not install SDDM via zypper."
             elif [[ "$ids" == *" debian "* || "$ids" == *" ubuntu "* ]]; then
-                "$priv" apt-get update -y && "$priv" apt-get install -y sddm qml6-module-qtquick qml6-module-qtquick-controls || warn "Could not install SDDM via apt."
+                "$priv" apt-get update -y && "$priv" apt-get install -y sddm qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-effects libqt6svg6 || warn "Could not install SDDM via apt."
             else
                 warn "Unsupported distro for automatic SDDM install; install 'sddm' manually."
             fi

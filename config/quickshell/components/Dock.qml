@@ -244,15 +244,15 @@ PanelWindow {
     function focusFirstWindow(matchStr) {
         const wins = matchingWindows(matchStr);
         if (wins.length === 0) return false;
-        if (wins[0].addr) Hyprland.dispatch("focuswindow address:" + wins[0].addr);
-        else Hyprland.dispatch("workspace " + wins[0].ws);
+        if (wins[0].addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + wins[0].addr + "' })");
+        else Hyprland.dispatch("hl.dsp.focus({ workspace = " + wins[0].ws + " })");
         return true;
     }
 
     function closeAllAppWindows(matchStr) {
         const wins = matchingWindows(matchStr);
         for (let i = 0; i < wins.length; i++) {
-            if (wins[i].addr) Hyprland.dispatch("closewindow address:" + wins[i].addr);
+            if (wins[i].addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + wins[i].addr + "' })");
         }
     }
 
@@ -489,7 +489,7 @@ PanelWindow {
                                         anchors.fill: parent; anchors.margins: -3
                                         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (liveCard.modelData.addr) Hyprland.dispatch("closewindow address:" + liveCard.modelData.addr);
+                                            if (liveCard.modelData.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + liveCard.modelData.addr + "' })");
                                         }
                                     }
                                 }
@@ -510,6 +510,7 @@ PanelWindow {
                                     sourceComponent: ScreencopyView {
                                         anchors.fill: parent
                                         captureSource: liveCard.modelData.wayland
+                                        constraintSize: Qt.size(220, 140)
                                         live: true
                                     }
                                 }
@@ -535,8 +536,8 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (liveCard.modelData.addr) Hyprland.dispatch("focuswindow address:" + liveCard.modelData.addr);
-                                else Hyprland.dispatch("workspace " + liveCard.modelData.ws);
+                                if (liveCard.modelData.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + liveCard.modelData.addr + "' })");
+                                else Hyprland.dispatch("hl.dsp.focus({ workspace = " + liveCard.modelData.ws + " })");
                                 dockWin.tipCardHovered = false;
                                 dockWin.hoveredTooltip = "";
                                 dockWin.hoveredMatch = "";
@@ -605,7 +606,7 @@ PanelWindow {
                                 anchors.fill: parent; anchors.margins: -4
                                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    if (dwItem.modelData.addr) Hyprland.dispatch("closewindow address:" + dwItem.modelData.addr);
+                                    if (dwItem.modelData.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + dwItem.modelData.addr + "' })");
                                 }
                             }
                         }
@@ -618,8 +619,8 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (dwItem.modelData.addr) Hyprland.dispatch("focuswindow address:" + dwItem.modelData.addr);
-                            else Hyprland.dispatch("workspace " + dwItem.modelData.ws);
+                            if (dwItem.modelData.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + dwItem.modelData.addr + "' })");
+                            else Hyprland.dispatch("hl.dsp.focus({ workspace = " + dwItem.modelData.ws + " })");
                             dockWin.tipCardHovered = false;
                             dockWin.hoveredTooltip = "";
                             dockWin.hoveredMatch = "";

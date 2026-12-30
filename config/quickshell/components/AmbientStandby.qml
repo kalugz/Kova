@@ -85,13 +85,13 @@ PanelWindow {
         onTriggered: ambWin.chromeActive = false
     }
 
-    // Smooth vinyl rotation ONLY while in Layout 3 ("vinyl") and actively playing (0% GPU otherwise)
+    // Smooth vinyl rotation ONLY on primary monitor in Layout 3 ("vinyl"), pausing cleanly instead of snapping to 0°
     NumberAnimation on vinylAngle {
         from: 0
         to: 360
         duration: 18000
         loops: Animation.Infinite
-        running: ambWin.shown && ambWin.layoutMode === "vinyl" && MediaService.isPlaying && !ShellState.gameMode
+        running: ambWin.isPrimary && ambWin.shown && ambWin.layoutMode === "vinyl" && !ShellState.gameMode
         paused: !MediaService.isPlaying
     }
 

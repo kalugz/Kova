@@ -487,16 +487,21 @@ PanelWindow {
     }
 
     function runSddmInTerminal(cmdStr) {
-        if (!cmdStr) return;
+        const action = (win.sddmStatus && win.sddmStatus.active) ? "sync" : "install";
+        const priv = (win.sddmStatus && (win.sddmStatus.privCmd === "doas" || win.sddmStatus.privCmd === "sudo"))
+            ? win.sddmStatus.privCmd
+            : "sudo";
+        const binPath = Quickshell.env("HOME") + "/.local/bin/kova-sddm";
         Quickshell.execDetached([
             "kitty", "-e", "sh", "-c",
-            cmdStr + "; echo ''; read -p 'Press Enter to close...' _"
+            "\"$1\" \"$2\" \"$3\"; printf '\\nPress Enter to close... '; IFS= read -r _",
+            "_", priv, binPath, action
         ]);
     }
 
     function copySddmCmd(cmdStr) {
         if (!cmdStr) return;
-        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", cmdStr]);
+        Quickshell.execDetached(["wl-copy", "--", String(cmdStr)]);
         win.sddmToastMsg = I18n.t("sddmCopiedToast");
         sddmToastTimer.restart();
     }
@@ -651,11 +656,12 @@ PanelWindow {
     Process {
         id: detectAppsProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: detectAppsCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const obj = JSON.parse(data.trim());
+                    const obj = JSON.parse(String(detectAppsCollector.text || "").trim());
                     if (obj && typeof obj === "object") win.detectedThemeApps = obj;
                 } catch (e) {}
             }
@@ -751,12 +757,13 @@ PanelWindow {
     Process {
         id: ddcProbeProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "ddc-probe"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: ddcProbeCollector
+            waitForEnd: true
+            onStreamFinished: {
                 win.ddcProbing = false;
                 try {
-                    const parsed = JSON.parse(data.trim());
+                    const parsed = JSON.parse(String(ddcProbeCollector.text || "").trim());
                     win.ddcDisplays = Array.isArray(parsed.displays) ? parsed.displays : [];
                     win.ddcReason = parsed.reason || "";
                 } catch (e) {}
@@ -768,11 +775,12 @@ PanelWindow {
     Process {
         id: dispSaveProc
         command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "save"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: dispSaveCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const r = JSON.parse(data.trim());
+                    const r = JSON.parse(String(dispSaveCollector.text || "").trim());
                     if (r && r.ok) {
                         win.dispToastMsg = I18n.t("dispSavedToast");
                         dispToastTimer.restart();

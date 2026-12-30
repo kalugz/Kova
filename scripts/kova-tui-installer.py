@@ -131,7 +131,7 @@ I18N = {
         "stage_sddm": "Menedżer logowania (SDDM / Ly)",
         "stage_verify": "Weryfikacja końcowa",
         "next_steps": "Skróty na start: SUPER+Space (Panel) · SUPER+, (Studio) · SUPER+Shift+A (StandBy)",
-        "sddm_tip": "SDDM zainstalujesz w dowolnej chwili przez: doas ~/.local/bin/kova-sddm install",
+        "sddm_tip": "SDDM zainstalujesz w dowolnej chwili przez: sudo/doas ~/.local/bin/kova-sddm install",
     },
     "en": {
         "steps": ["Language", "Hardware", "Style", "Components", "Summary", "Install"],
@@ -206,7 +206,7 @@ I18N = {
         "stage_sddm": "Login Manager (SDDM / Ly)",
         "stage_verify": "Final verification",
         "next_steps": "Shortcuts: SUPER+Space (Panel) · SUPER+, (Studio) · SUPER+Shift+A (StandBy)",
-        "sddm_tip": "Install SDDM anytime later via: doas ~/.local/bin/kova-sddm install",
+        "sddm_tip": "Install SDDM anytime later via: sudo/doas ~/.local/bin/kova-sddm install",
     },
 }
 
@@ -220,7 +220,7 @@ def read_version():
                 return "v" + v.lstrip("vV")
     except OSError:
         pass
-    return "v4.8.0"
+    return "v4.9.0"
 
 
 def probe_system():
@@ -1226,6 +1226,7 @@ class KovaInstallerApp:
             text=True,
             bufsize=1,
             env=env,
+            start_new_session=True,
         )
         fd = proc.stdout.fileno()
         os.set_blocking(fd, False)
@@ -1245,7 +1246,10 @@ class KovaInstallerApp:
             if self.term.fd in r:
                 k = self.term.read_key(0.0)
                 if k == "CTRL_C":
-                    proc.terminate()
+                    try:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    except OSError:
+                        proc.terminate()
                     raise KeyboardInterrupt()
 
             if fd in r:
@@ -1286,7 +1290,7 @@ class KovaInstallerApp:
         bar_style_val = "crown" if self.bar_style == "vertical" else self.bar_style
 
         if self.dry_run:
-            logs.append(f"[dry-run] state.json: lang={self.lang}, deviceProfile={self.device}, barStyle={bar_style_val}, barPosition={bar_pos}, glassMode={self.surface_mode}")
+            logs.append(f"[dry-run] state.json: lang={self.lang}, deviceType={self.device}, barStyle={bar_style_val}, barPosition={bar_pos}, glassMode={self.surface_mode}")
             if self.do_fastfetch:
                 logs.append("[dry-run] qs-fastfetch apply kova --matugen 1")
             return 0
@@ -1300,7 +1304,7 @@ class KovaInstallerApp:
                 if isinstance(raw, dict):
                     data = raw
             data["lang"] = self.lang
-            data["deviceProfile"] = self.device
+            data["deviceType"] = self.device
             data["barStyle"] = bar_style_val
             data["barPosition"] = bar_pos
             data["glassMode"] = self.surface_mode
@@ -1377,6 +1381,8 @@ class KovaInstallerApp:
         can_stream_priv, sudo_stop_evt = self._prepare_privileges()
         start_ts = time.monotonic()
         env = {**os.environ, "KOVA_FROM_INSTALLER": "1"}
+        if self.sys.get("priv_cmd"):
+            env["KOVA_PRIV_CMD"] = self.sys["priv_cmd"]
 
         try:
             # Stage 0: Quick environment check animation (0 -> 10%)
@@ -1392,7 +1398,7 @@ class KovaInstallerApp:
 
             # Stage 1: Dependencies (deps.sh) (10 -> 45%) — streams LIVE inside the TUI!
             if self.do_deps and os.path.isfile(DEPS_SH):
-                deps_cmd = [DEPS_SH, "--yes", f"--{self.device}", "--gpu", self.gpu_mode]
+                deps_cmd = ["bash", DEPS_SH, "--yes", f"--{self.device}", "--gpu", self.gpu_mode]
                 if self.sys["is_gentoo"] and self.gentoo_binpkg:
                     deps_cmd.append("--binpkg")
                 if self.dry_run:
@@ -1416,7 +1422,7 @@ class KovaInstallerApp:
 
             # Stage 2: Symlinks, backups & Zsh default shell via install.sh --no-tui --yes --skip-deps (45 -> 72%)
             if self.do_links:
-                inst_cmd = [INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--gpu", self.gpu_mode]
+                inst_cmd = ["bash", INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--gpu", self.gpu_mode]
                 if not self.do_zsh:
                     inst_cmd.append("--no-chsh")
                 if self.dry_run:
@@ -1435,7 +1441,7 @@ class KovaInstallerApp:
 
             # Stage 4: Optional Login Manager Setup (SDDM + Kova Qt6 Theme OR Ly TUI) (84 -> 92%) — streams inside TUI!
             if self.login_manager != "none":
-                dm_cmd = [INSTALL_SH, "--only-dm", "--dm", self.login_manager]
+                dm_cmd = ["bash", INSTALL_SH, "--only-dm", "--dm", self.login_manager]
                 if self.sys["is_gentoo"] and self.gentoo_binpkg:
                     dm_cmd.append("--binpkg")
                 if self.dry_run:
@@ -1457,18 +1463,19 @@ class KovaInstallerApp:
 
             # Stage 5: Final Runtime Verification via deps.sh --check-only (92 -> 100%)
             if os.path.isfile(DEPS_SH):
-                self._run_streamed_stage([DEPS_SH, "--check-only"], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
+                self._run_streamed_stage(["bash", DEPS_SH, "--check-only", f"--{self.device}"], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
             else:
                 stages[5]["state"] = "done"
         finally:
             if sudo_stop_evt is not None:
                 sudo_stop_evt.set()
 
-        # Final 100% steaming coffee celebration screen!
+        # Final 100% status screen (reflects actual stage failures cleanly!)
+        any_failed = any(st["state"] == "fail" for st in stages)
         total_final = time.monotonic() - start_ts
         frame = 0
         while True:
-            self.term.render(self.render_install_screen(stages, 5, 100.0, frame, total_final, "", logs, done=True))
+            self.term.render(self.render_install_screen(stages, 5, 100.0, frame, total_final, "", logs, done=not any_failed, failed=any_failed))
             frame += 1
             k = self.term.read_key(0.16)
             if k in ("ENTER", "q", "Q", "ESC", "CTRL_C"):

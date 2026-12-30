@@ -446,6 +446,9 @@ def sync_cursor(theme=None, size=None, apply_live=True):
         except OSError:
             pass
 
+    theme = re.sub(r"[\r\n\t]", "", str(theme or "Vimix-cursors")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._ -]+", theme) or theme in (".", ".."):
+        theme = "Vimix-cursors"
     esc_theme = lua_escape(theme)
     # Ensure user themes in ~/.local/share/icons/<theme> are also visible in ~/.icons/<theme> for libXcursor/Hyprland
     user_theme_dir = os.path.expanduser(f"~/.local/share/icons/{theme}")

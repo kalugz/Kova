@@ -8,6 +8,11 @@ import sys
 import time
 
 ENV_C = {**os.environ, "LC_ALL": "C"}
+MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+
+
+def is_valid_mac(mac: str) -> bool:
+    return bool(MAC_RE.match(str(mac or "").strip()))
 
 
 def run(cmd, timeout=15):
@@ -22,7 +27,15 @@ def run(cmd, timeout=15):
 
 
 def notify(app, title, body="", urgency="normal"):
-    subprocess.Popen(["notify-send", "-a", app, "-u", urgency, title, body])
+    if not shutil.which("notify-send"):
+        return
+    cmd = ["notify-send", "-a", str(app), "-u", str(urgency), "--", str(title)]
+    if body:
+        cmd.append(str(body))
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
 
 
 def split_nmcli_line(line):
@@ -62,9 +75,9 @@ def get_saved_ssids():
     return set(get_saved_wifi_map().keys())
 
 
-def get_bt_battery(mac):
+def get_bt_battery(mac, upower_cache=None):
     """Read Bluetooth device battery % from BlueZ (`bluetoothctl info`) with UPower fallback."""
-    if not mac:
+    if not is_valid_mac(mac):
         return -1
     info = run(["bluetoothctl", "info", mac], timeout=3).stdout
     m = re.search(r"Battery Percentage:\s*0x[0-9a-fA-F]+\s*\((\d+)\)", info)
@@ -72,7 +85,7 @@ def get_bt_battery(mac):
         return max(0, min(100, int(m.group(1))))
     if shutil.which("upower"):
         mac_u = mac.upper().replace(":", "_")
-        up = run(["upower", "-d"], timeout=3).stdout
+        up = upower_cache if upower_cache is not None else run(["upower", "-d"], timeout=3).stdout
         in_block = False
         for line in up.splitlines():
             s = line.strip()
@@ -185,15 +198,15 @@ def cmd_wifi_connect(ssid, password=""):
 
     def attempt():
         if con_name and not password:
-            res = run(["nmcli", "connection", "up", con_name], timeout=20)
+            res = run(["nmcli", "connection", "up", "id", con_name], timeout=20)
             if res.returncode == 0:
                 return res
             # Fallback to direct wifi connect if saved profile name failed
-            return run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+            return run(["nmcli", "device", "wifi", "connect", "--", ssid], timeout=25)
         elif password:
-            return run(["nmcli", "device", "wifi", "connect", ssid, "password", password], timeout=25)
+            return run(["nmcli", "device", "wifi", "connect", "--", ssid, "password", password], timeout=25)
         else:
-            return run(["nmcli", "device", "wifi", "connect", ssid], timeout=25)
+            return run(["nmcli", "device", "wifi", "connect", "--", ssid], timeout=25)
 
     r = attempt()
     if r.returncode != 0:
@@ -206,19 +219,20 @@ def cmd_wifi_connect(ssid, password=""):
     if r.returncode == 0:
         notify("Wi-Fi", "Connected", ssid)
     else:
-        err = (r.stderr or r.stdout or "Connection failed").strip().splitlines()[-1]
+        lines = (r.stderr or r.stdout or "").strip().splitlines()
+        err = lines[-1] if lines else "Connection failed"
         notify("Wi-Fi", f"Failed: {ssid}", err, urgency="critical")
 
 
 def cmd_wifi_disconnect(ssid):
     con_name = get_saved_wifi_map().get(ssid, ssid)
-    run(["nmcli", "connection", "down", con_name], timeout=10)
+    run(["nmcli", "connection", "down", "id", con_name], timeout=10)
     notify("Wi-Fi", "Disconnected", ssid)
 
 
 def cmd_wifi_forget(ssid):
     con_name = get_saved_wifi_map().get(ssid, ssid)
-    run(["nmcli", "connection", "delete", con_name], timeout=10)
+    run(["nmcli", "connection", "delete", "id", con_name], timeout=10)
     notify("Wi-Fi", "Removed saved network", ssid)
 
 
@@ -236,6 +250,7 @@ def cmd_bt_list():
     all_devs = parse_bt_devices(run(["bluetoothctl", "devices"], timeout=4).stdout)
     paired = set(parse_bt_devices(run(["bluetoothctl", "devices", "Paired"], timeout=4).stdout).keys())
     connected = set(parse_bt_devices(run(["bluetoothctl", "devices", "Connected"], timeout=4).stdout).keys())
+    upower_cache = run(["upower", "-d"], timeout=3).stdout if (connected and shutil.which("upower")) else ""
     items = []
     for mac, name in all_devs.items():
         # Skip raw unnamed MAC addresses unless paired or connected
@@ -247,7 +262,7 @@ def cmd_bt_list():
             "name": name,
             "paired": mac in paired,
             "connected": is_conn,
-            "battery": get_bt_battery(mac) if is_conn else -1,
+            "battery": get_bt_battery(mac, upower_cache=upower_cache) if is_conn else -1,
         })
     items.sort(key=lambda x: (not x["connected"], not x["paired"], x["name"].lower()))
     print(json.dumps(items, ensure_ascii=False))
@@ -265,6 +280,9 @@ def cmd_bt_scan():
 
 
 def cmd_bt_connect(mac, name=""):
+    if not is_valid_mac(mac):
+        notify("Bluetooth", "Invalid MAC address", str(mac), urgency="critical")
+        return
     paired = parse_bt_devices(run(["bluetoothctl", "devices", "Paired"], timeout=4).stdout)
     if mac not in paired:
         run(["bluetoothctl", "pair", mac], timeout=15)
@@ -274,15 +292,19 @@ def cmd_bt_connect(mac, name=""):
     if r.returncode == 0 and "Connection successful" in (r.stdout + r.stderr):
         notify("Bluetooth", "Connected", label)
     else:
-        notify("Bluetooth", f"Connection failed", label, urgency="critical")
+        notify("Bluetooth", "Connection failed", label, urgency="critical")
 
 
 def cmd_bt_disconnect(mac, name=""):
+    if not is_valid_mac(mac):
+        return
     run(["bluetoothctl", "disconnect", mac], timeout=10)
     notify("Bluetooth", "Disconnected", name or mac)
 
 
 def cmd_bt_remove(mac, name=""):
+    if not is_valid_mac(mac):
+        return
     run(["bluetoothctl", "remove", mac], timeout=8)
     notify("Bluetooth", "Device removed", name or mac)
 
@@ -295,6 +317,9 @@ if __name__ == "__main__":
         cmd_wifi_list(rescan=("--rescan" in sys.argv))
     elif arg == "wifi-toggle":
         cmd_wifi_toggle()
+    elif arg == "wifi-connect-stdin" and len(sys.argv) >= 3:
+        pw = sys.stdin.readline().rstrip("\r\n")
+        cmd_wifi_connect(sys.argv[2], pw)
     elif arg == "wifi-connect" and len(sys.argv) >= 3:
         cmd_wifi_connect(sys.argv[2], sys.argv[3] if len(sys.argv) >= 4 else "")
     elif arg == "wifi-disconnect" and len(sys.argv) >= 3:

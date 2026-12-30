@@ -396,7 +396,11 @@ ColumnLayout {
                         lineHeight: 1.32
                         color: Theme.fgSurfaceVariant
                         linkColor: Theme.primary
-                        onLinkActivated: link => Quickshell.execDetached(["xdg-open", link])
+                        onLinkActivated: link => {
+                            if (/^https?:\/\//i.test(String(link || "").trim())) {
+                                Quickshell.execDetached(["xdg-open", String(link).trim()]);
+                            }
+                        }
                     }
                 }
             }

@@ -16,77 +16,96 @@ ShellRoot {
         target: "shell"
 
         function toggleControlCenter(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleControlCenter();
         }
 
         function toggleWallpaperPicker(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleWallpaperPicker();
         }
 
         function toggleMode(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleMode();
         }
 
         function toggleLiquidGlass(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleLiquidGlass();
         }
         function toggleActiveWindowSurface(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleActiveWindowSurface();
         }
 
         function toggleLauncher(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleLauncher();
         }
 
         function toggleMediaPopup(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleMediaPopup();
         }
 
         function toggleAudioPopup(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleAudioPopup();
         }
 
         function toggleNotifications(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleNotifications();
         }
 
         function toggleClipboard(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleClipboard();
         }
 
         function togglePowerMenu(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.togglePowerMenu();
         }
 
         function toggleCheatSheet(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleCheatSheet();
         }
 
         function toggleAbout(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleAbout();
         }
 
         function toggleSettings(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleSettings(-1);
         }
 
         function toggleDisks(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleDisks();
         }
 
         function toggleOverview(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleOverview();
         }
 
         function toggleEmojiPicker(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleEmojiPicker();
         }
 
         function openFocusPopup(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.openFocusPopup();
         }
 
         function openWeatherPopup(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.openWeatherPopup();
         }
 
@@ -95,38 +114,47 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleCaptureHub();
         }
 
         function toggleNotes(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleNotes();
         }
 
         function toggleDashboard(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleDashboard();
         }
 
         function toggleAmbient(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleAmbient();
         }
 
         function toggleDesktopEdit(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleDesktopEditMode();
         }
 
         function toggleZenMode(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleZenMode();
         }
 
         function togglePrismWheel(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.togglePrismWheel();
         }
 
         function toggleOpticalLoupe(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleOpticalLoupe();
         }
 
         function openWelcome(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.openWelcome();
         }
 
@@ -135,22 +163,27 @@ ShellRoot {
         }
 
         function toggleLang(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleLang();
         }
 
         function altTabNext(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.altTabNext();
         }
 
         function altTabPrev(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.altTabPrev();
         }
 
         function altTabConfirm(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.altTabConfirm();
         }
 
         function toggleSysMon(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleSysMon();
         }
 
@@ -159,14 +192,17 @@ ShellRoot {
         }
 
         function toggleGameMode(): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.toggleGameMode();
         }
 
         function showCapturePreview(filePath: string): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.showCapturePreview(filePath);
         }
 
         function pinCapture(filePath: string, w: int, h: int): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.pinCapture(filePath, w, h);
         }
 
@@ -175,14 +211,17 @@ ShellRoot {
         }
 
         function setGlassMode(mode: string): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.setGlassMode(mode);
         }
 
         function setColorPreset(preset: string): void {
+            if (ShellState.lockScreenOpen) return;
             ShellState.setColorPreset(preset);
         }
 
         function setBarStyle(style: string): void {
+            if (ShellState.lockScreenOpen) return;
             if (style === "pills" || style === "crown" || style === "floating" || style === "attached" || style === "island") {
                 ShellState.setSetting("barStyle", style);
                 if (style === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
@@ -192,6 +231,7 @@ ShellRoot {
         }
 
         function setBarPosition(pos: string): void {
+            if (ShellState.lockScreenOpen) return;
             if (pos === "top" || pos === "bottom" || pos === "left" || pos === "right") {
                 ShellState.setSetting("barPosition", pos);
             }

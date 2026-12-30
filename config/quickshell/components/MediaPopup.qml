@@ -166,8 +166,9 @@ Item {
                         : 0.0
                 }
 
-                // Live 16-bar Cava visualizer along the bottom edge (Media tab)
+                // Live 16-bar Cava visualizer along the bottom edge (Media tab — paused when hidden or Game Mode)
                 Row {
+                    visible: popup.activeTab === 0 && MediaService.isPlaying && !ShellState.gameMode && island.contentProgress > 0.01
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
@@ -757,29 +758,32 @@ Item {
                                             readonly property bool isBlank: !modelData.text || modelData.text.length === 0
 
                                             width: ListView.view.width
-                                            implicitHeight: isBlank ? 20 : ((isCurrent ? activeKaraoke.implicitHeight : lyrTxt.implicitHeight) + 12)
+                                            implicitHeight: isBlank ? 20 : (((isCurrent && activeKaraokeLoader.item) ? activeKaraokeLoader.item.implicitHeight : lyrTxt.implicitHeight) + 12)
                                             radius: Theme.rSm
                                             color: isCurrent
                                                 ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
                                                 : (lyrM.containsMouse && modelData.time >= 0 ? Theme.tonalHover : "transparent")
                                             Behavior on color { ColorAnimation { duration: ShellState.animMs(150) } }
 
-                                            KaraokeLine {
-                                                id: activeKaraoke
-                                                visible: lyrRow.isCurrent && !lyrRow.isBlank
+                                            Loader {
+                                                id: activeKaraokeLoader
+                                                active: lyrRow.isCurrent && !lyrRow.isBlank
                                                 anchors.left: parent.left
                                                 anchors.right: parent.right
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 anchors.leftMargin: 12
                                                 anchors.rightMargin: 12
-                                                singleLine: false
-                                                pixelSize: 14
-                                                text: lyrRow.modelData.text
-                                                progress: MediaService.currentLineProgress
-                                                activeColor: Theme.primary
-                                                dimColor: Theme.fgSurface
-                                                glowEnabled: ShellState.lyricsGlow
-                                                glowStrength: 0.60
+                                                sourceComponent: KaraokeLine {
+                                                    width: activeKaraokeLoader.width
+                                                    singleLine: false
+                                                    pixelSize: 14
+                                                    text: lyrRow.modelData.text
+                                                    progress: MediaService.currentLineProgress
+                                                    activeColor: Theme.primary
+                                                    dimColor: Theme.fgSurface
+                                                    glowEnabled: ShellState.lyricsGlow
+                                                    glowStrength: 0.60
+                                                }
                                             }
 
                                             Text {

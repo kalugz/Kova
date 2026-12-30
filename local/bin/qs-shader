@@ -122,29 +122,21 @@ SHADERS = [
     },
 ]
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import patch_state, read_json_safe
+
 SHADER_BY_ID = {s["id"]: s for s in SHADERS}
 
 
 def read_state() -> dict:
-    if not os.path.isfile(STATE_FILE):
-        return {}
-    try:
-        d = json.load(open(STATE_FILE, "r", encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    d = read_json_safe(STATE_FILE, {})
+    return d if isinstance(d, dict) else {}
 
 
 def write_state_patch(patch: dict) -> None:
     if not os.path.isfile(STATE_FILE):
         return
-    try:
-        data = read_state()
-        data.update(patch)
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-    except Exception:
-        pass
+    patch_state(patch, state_file=STATE_FILE)
 
 
 def find_template(shader_id: str) -> str | None:

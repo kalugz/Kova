@@ -3,12 +3,16 @@
 Supports hotplug-safe sink resolution, per-device retargeting, and JSON preset import/export.
 """
 import json
+import math
 import os
 import shutil
 import signal
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import atomic_write_text, pid_matches_cmdline
 
 ENV = {**os.environ, "LC_ALL": "C"}
 if "XDG_RUNTIME_DIR" not in ENV:
@@ -142,9 +146,10 @@ def resolve_hardware_sink(preferred_name=""):
 def is_eq_running():
     if os.path.exists(PID_FILE):
         try:
-            pid = int(open(PID_FILE).read().strip())
-            os.kill(pid, 0)
-            return pid
+            with open(PID_FILE, encoding="utf-8") as f:
+                pid = int(f.read().strip())
+            if pid_matches_cmdline(pid, ("pipewire",)):
+                return pid
         except Exception:
             pass
     return None
@@ -165,7 +170,7 @@ def write_chain_conf(gains, target_sink_name=""):
     for i in range(len(BANDS) - 1):
         links_cfg.append(f'                    {{ output = "{BANDS[i][0]}:Out" input = "{BANDS[i + 1][0]}:In" }}')
 
-    target_line = f'                target.object = "{target_sink_name}"\n' if target_sink_name else ""
+    target_line = f'                target.object = {json.dumps(target_sink_name)}\n' if target_sink_name else ""
 
     conf = f"""# Auto-generated Vitrum 10-Band PipeWire Equalizer
 context.properties = {{
@@ -220,8 +225,12 @@ def parse_gains(args):
     gains = []
     for a in args[:10]:
         try:
-            gains.append(max(-12.0, min(12.0, round(float(a) * 2.0) / 2.0)))
-        except (ValueError, TypeError):
+            val = float(a)
+            if not math.isfinite(val):
+                gains.append(0.0)
+            else:
+                gains.append(max(-12.0, min(12.0, round(val * 2.0) / 2.0)))
+        except (ValueError, TypeError, OverflowError):
             gains.append(0.0)
     while len(gains) < 10:
         gains.append(0.0)
@@ -269,12 +278,14 @@ def stop_eq_process():
     if pid:
         try:
             os.kill(pid, signal.SIGTERM)
-            for _ in range(12):
+            alive = True
+            for _ in range(15):
                 time.sleep(0.04)
-                try:
-                    os.kill(pid, 0)
-                except OSError:
+                if not pid_matches_cmdline(pid, ("pipewire",)):
+                    alive = False
                     break
+            if alive and pid_matches_cmdline(pid, ("pipewire",)):
+                os.kill(pid, signal.SIGKILL)
         except Exception:
             pass
     try:
@@ -287,10 +298,10 @@ def cmd_on(gains, preferred_sink=""):
     if not has_pipewire_tools():
         return
 
+    os.makedirs(RUNTIME_DIR, mode=0o700, exist_ok=True)
     target_name = resolve_hardware_sink(preferred_sink)
     if target_name:
-        with open(PREV_SINK_FILE, "w") as f:
-            f.write(target_name)
+        atomic_write_text(PREV_SINK_FILE, target_name)
 
     pid = is_eq_running()
     if pid and find_node_by_name("vitrum_eq_sink") is not None and not preferred_sink:
@@ -311,11 +322,16 @@ def cmd_on(gains, preferred_sink=""):
         start_new_session=True,
         env=ENV,
     )
-    with open(PID_FILE, "w") as f:
-        f.write(str(proc.pid))
+    atomic_write_text(PID_FILE, str(proc.pid))
 
     eq_id = None
     for _ in range(30):
+        if proc.poll() is not None:
+            try:
+                os.remove(PID_FILE)
+            except OSError:
+                pass
+            break
         eq_id = find_node_by_name("vitrum_eq_sink")
         if eq_id is not None:
             break

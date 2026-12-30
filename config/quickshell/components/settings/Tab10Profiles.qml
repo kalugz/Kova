@@ -376,10 +376,11 @@ ColumnLayout {
 
                     RoundedImage {
                         anchors.fill: parent
-                        source: profCard.modelData.wallpaper ? ("file://" + profCard.modelData.wallpaper) : ""
+                        source: profCard.modelData.wallpaper ? ("file://" + encodeURI(profCard.modelData.wallpaper)) : ""
                         radius: Theme.rMd
                         sourceWidth: 680
                         sourceHeight: 220
+                        cacheImage: false
                         fillMode: Image.PreserveAspectCrop
                     }
 

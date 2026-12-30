@@ -1,9 +1,12 @@
 # ============================================================
-# Zsh — Vitrum (Hyprland Lua + Material You + Liquid Glass)
+# Zsh — Kova (Hyprland 0.57+ Lua + Material 3 Expressive)
 # ============================================================
 
-# Local scripts (e.g., rice-theme)
-export PATH="$HOME/.local/bin:$PATH"
+# Local scripts (idempotent PATH)
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
 export EDITOR="nvim"
 export VISUAL="nvim"
 
@@ -36,26 +39,16 @@ zle -N up-line-or-beginning-search
 zle -N down-line-or-beginning-search
 bindkey '^[[A' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
 
-# Zsh plugins (multi-distro paths: Arch, CachyOS, Gentoo, Fedora, Debian/Ubuntu, openSUSE, Void)
+# Zsh autosuggestions (multi-distro paths: Arch, CachyOS, Gentoo, Fedora, Debian/Ubuntu, openSUSE, Void)
 for _zplug in \
     /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
     /usr/share/zsh/site-functions/zsh-autosuggestions.zsh \
     /usr/share/zsh/site-contrib/zsh-autosuggestions/zsh-autosuggestions.zsh \
     /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
     /usr/local/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
-    if [[ -f "$_zplug" ]]; then
-        source "$_zplug"
-        break
-    fi
-done
-
-for _zplug in \
-    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
-    /usr/share/zsh/site-functions/zsh-syntax-highlighting.zsh \
-    /usr/share/zsh/site-contrib/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
-    /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
-    /usr/local/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
     if [[ -f "$_zplug" ]]; then
         source "$_zplug"
         break
@@ -89,7 +82,6 @@ if command -v eza >/dev/null 2>&1; then
     alias ll='eza -la --icons --group-directories-first'
     alias la='eza -a --icons --group-directories-first'
     alias lt='eza --tree --level=2 --icons'
-    alias exo='/home/kalugz/.local/bin/ExoPanda.AppImage'
 else
     alias ls='ls --color=auto'
     alias ll='ls -lah --color=auto'
@@ -100,6 +92,20 @@ alias ff='fastfetch'
 alias theme='rice-theme'
 alias reload-hypr='hyprctl reload'
 alias c='clear'
+
+# zsh-syntax-highlighting MUST be sourced at the very end of .zshrc (wraps ZLE widgets cleanly)
+for _zplug in \
+    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/site-functions/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/site-contrib/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/local/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
+    if [[ -f "$_zplug" ]]; then
+        source "$_zplug"
+        break
+    fi
+done
+unset _zplug
 
 # Auto-run fastfetch (auto-detected compact distro logo) on interactive terminal startup
 if [[ -o interactive ]] && command -v fastfetch >/dev/null 2>&1; then

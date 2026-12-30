@@ -281,12 +281,13 @@ PanelWindow {
 
     Process {
         id: whSearchProc
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: whSearchCollector
+            waitForEnd: true
+            onStreamFinished: {
                 picker.loadingOnline = false;
                 try {
-                    const obj = JSON.parse(data.trim());
+                    const obj = JSON.parse(String(whSearchCollector.text || "").trim());
                     picker.onlineError = obj.error || "";
                     picker.onlineItems = obj.items || [];
                     if (onlineGrid) onlineGrid.contentY = 0;
@@ -303,11 +304,12 @@ PanelWindow {
 
     Process {
         id: whDlProc
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: whDlCollector
+            waitForEnd: true
+            onStreamFinished: {
                 picker.downloading = false;
-                const savedPath = data.trim();
+                const savedPath = String(whDlCollector.text || "").trim();
                 if (savedPath.length > 0) {
                     ShellState.applyWallpaper(savedPath, picker.targetOutput);
                     ShellState.refreshWallpapers();
@@ -1015,7 +1017,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     anchors.margins: cardWrap.isCurrent ? 3 : 2
                                     radius: 19
-                                    source: "file://" + cardWrap.modelData
+                                    source: "file://" + encodeURI(cardWrap.modelData)
                                     sourceWidth: 360
                                     sourceHeight: 216
                                     cacheImage: false
@@ -1134,7 +1136,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     anchors.margins: 2
                                     radius: 16
-                                    source: "file://" + lCell.modelData
+                                    source: "file://" + encodeURI(lCell.modelData)
                                     sourceWidth: 300
                                     sourceHeight: 185
                                     cacheImage: false
@@ -1758,7 +1760,7 @@ PanelWindow {
                                 MouseArea {
                                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Quickshell.execDetached(["wl-copy", picker.liveStatusHint]);
+                                        Quickshell.execDetached(["wl-copy", "--", picker.liveStatusHint]);
                                         picker.liveStatusHint = "";
                                     }
                                 }

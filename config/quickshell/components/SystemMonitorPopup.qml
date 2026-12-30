@@ -99,11 +99,12 @@ Item {
 
     Process {
         id: monProc
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: monCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const obj = JSON.parse(data.trim());
+                    const obj = JSON.parse(String(monCollector.text || "").trim());
                     sysWin.snap = obj;
                     const hist = sysWin.cpuHistory.slice(1);
                     hist.push(SystemStatsService.cpuPercent);

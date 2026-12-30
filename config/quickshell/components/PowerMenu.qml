@@ -59,7 +59,7 @@ PanelWindow {
             if (k === "H") {
                 powerWin.selectedIndex = (powerWin.selectedIndex - 1 + powerWin.actions.length) % powerWin.actions.length;
                 event.accepted = true;
-            } else if (k === "L" && (event.modifiers & Qt.ControlModifier)) {
+            } else if (event.key === Qt.Key_L && (event.modifiers & Qt.ControlModifier)) {
                 powerWin.selectedIndex = (powerWin.selectedIndex + 1) % powerWin.actions.length;
                 event.accepted = true;
             } else {

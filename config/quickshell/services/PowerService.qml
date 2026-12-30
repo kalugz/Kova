@@ -59,12 +59,13 @@ QtObject {
 
     function refresh() {
         if (ShellState.deviceType === "desktop") {
+            if (probeProc.running) probeProc.running = false;
             hasBattery = false;
             hasBrightness = false;
             hasPowerProfiles = false;
             return;
         }
-        probeProc.running = false;
+        if (probeProc.running) return;
         probeProc.running = true;
     }
 
@@ -90,20 +91,22 @@ QtObject {
     }
 
     function stepBrightness(deltaPct) {
-        if (!hasBrightness && ShellState.deviceType === "desktop") return;
+        if (!hasBrightness || ShellState.deviceType === "desktop") return;
         const next = Math.max(0.05, Math.min(1.0, brightness + (deltaPct / 100.0)));
         setBrightness(next);
     }
 
     function setPowerProfile(profile) {
-        powerProfile = profile;
-        Quickshell.execDetached(["powerprofilesctl", "set", profile]);
+        const clean = String(profile || "").trim();
+        if (["power-saver", "balanced", "performance"].indexOf(clean) < 0) return;
+        powerProfile = clean;
+        Quickshell.execDetached(["powerprofilesctl", "set", clean]);
     }
 
     property Timer pollTimer: Timer {
-        interval: 20000
+        interval: 25000
         repeat: true
-        running: ShellState.deviceType !== "desktop" && (root.detectedBattery || ShellState.deviceType === "laptop")
+        running: !ShellState.lockScreenOpen && ShellState.deviceType !== "desktop" && (root.detectedBattery || ShellState.deviceType === "laptop")
         onTriggered: root.refresh()
     }
 
@@ -145,11 +148,25 @@ QtObject {
             "has_bat = len(bats) > 0\n" +
             "pct, chg, st = 100, False, ''\n" +
             "if has_bat:\n" +
-            "    b = bats[0]\n" +
-            "    try: pct = max(0, min(100, int(rtxt(b + '/capacity'))))\n" +
-            "    except: pass\n" +
-            "    st = rtxt(b + '/status')\n" +
-            "    chg = st.lower() in ('charging', 'full')\n" +
+            "    tot_now = tot_full = 0.0\n" +
+            "    caps = []\n" +
+            "    sts = []\n" +
+            "    for b in bats:\n" +
+            "        st_b = rtxt(b + '/status')\n" +
+            "        if st_b: sts.append(st_b)\n" +
+            "        try: caps.append(max(0, min(100, int(rtxt(b + '/capacity')))))\n" +
+            "        except: pass\n" +
+            "        for kn, kf in (('energy_now','energy_full'), ('charge_now','charge_full')):\n" +
+            "            try:\n" +
+            "                en = float(rtxt(b + '/' + kn)); ef = float(rtxt(b + '/' + kf))\n" +
+            "                if ef > 0: tot_now += en; tot_full += ef; break\n" +
+            "            except: pass\n" +
+            "    if tot_full > 0:\n" +
+            "        pct = max(0, min(100, int(round((tot_now / tot_full) * 100.0))))\n" +
+            "    elif caps:\n" +
+            "        pct = int(round(sum(caps) / len(caps)))\n" +
+            "    st = next((s for s in sts if s.lower() == 'charging'), sts[0] if sts else '')\n" +
+            "    chg = any(s.lower() in ('charging', 'full') for s in sts)\n" +
             "has_br, br = False, 1.0\n" +
             "bls = sorted(glob.glob('/sys/class/backlight/*'))\n" +
             "if bls and shutil.which('brightnessctl'):\n" +
@@ -172,11 +189,13 @@ QtObject {
             "    except: pass\n" +
             "print(json.dumps({'hasBat':has_bat,'pct':pct,'chg':chg,'st':st,'hasBr':has_br,'br':br,'hasPp':has_pp,'pp':pp}))"
         ]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: powerProbeCollector
+            waitForEnd: true
+            onStreamFinished: {
+                if (ShellState.deviceType === "desktop") return;
                 try {
-                    const d = JSON.parse(data.trim());
+                    const d = JSON.parse(String(powerProbeCollector.text || "").trim());
                     root.detectedBattery = !!d.hasBat;
                     root.hasBattery = !!d.hasBat;
                     root.batteryPercent = d.pct ?? 100;
@@ -191,7 +210,7 @@ QtObject {
                         if (!root.lowNotified) {
                             root.lowNotified = true;
                             Quickshell.execDetached([
-                                "notify-send", "-u", "critical", "-a", "Vitrum",
+                                "notify-send", "-u", "critical", "-a", "Kova", "--",
                                 "Low Battery (" + root.batteryPercent + "%)",
                                 "Plug in your charger soon."
                             ]);

@@ -17,7 +17,7 @@ Item {
     property bool glowEnabled: false
     property real glowStrength: 0.85
 
-    readonly property bool glowActive: glowEnabled && text.length > 0 && !ShellState.gameMode && ShellState.glassMode !== "solid"
+    readonly property bool glowActive: root.visible && glowEnabled && text.length > 0 && !ShellState.gameMode && ShellState.glassMode !== "solid"
 
     property real enterOffsetY: 0
     property real enterOpacity: 1.0
@@ -36,6 +36,7 @@ Item {
 
     // Split line into character-length-weighted word intervals [start, end] in 0..1
     readonly property var wordsModel: {
+        if (!root.visible) return [];
         const cleaned = (text || "").trim();
         if (cleaned.length === 0) return [];
         const raw = cleaned.split(/\s+/);

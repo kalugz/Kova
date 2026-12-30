@@ -188,79 +188,84 @@ PanelWindow {
     }
 
     // =========================================================================
-    // UNIFIED VERTICAL RAIL SURFACE (fixed baseBarW strip — invariant when drawer opens!)
+    // UNIFIED VERTICAL RAIL SURFACE (lazy-loaded Canvas only for Crown frame!)
     // =========================================================================
-    Canvas {
-        id: vbarFrameCanvas
-        visible: vbar.isCrown && vbar.frameR > 0
+    Loader {
+        id: vbarFrameLoader
+        active: vbar.isCrown && vbar.frameR > 0
         x: vbar.isRight ? (vbar.width - width) : 0
         y: 0
         width: vbar.baseBarW
         height: vbar.height
 
-        readonly property color fillCol: Theme.panelBg
-        readonly property bool rightSide: vbar.isRight
-        readonly property int bw: vbar.barW
-        readonly property int fr: vbar.frameR
+        sourceComponent: Canvas {
+            id: vbarFrameCanvas
+            anchors.fill: parent
 
-        onFillColChanged: requestPaint()
-        onRightSideChanged: requestPaint()
-        onBwChanged: requestPaint()
-        onFrChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        Component.onCompleted: requestPaint()
+            readonly property color fillCol: Theme.panelBg
+            readonly property bool rightSide: vbar.isRight
+            readonly property int bw: vbar.barW
+            readonly property int fr: vbar.frameR
 
-        onPaint: {
-            const ctx = getContext("2d");
-            const w = width;
-            const h = height;
-            if (w <= 0 || h <= 0) return;
-            ctx.clearRect(0, 0, w, h);
+            onFillColChanged: requestPaint()
+            onRightSideChanged: requestPaint()
+            onBwChanged: requestPaint()
+            onFrChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
 
-            const r = Math.min(fr, Math.max(0, w - bw), Math.floor(h * 0.25));
-            ctx.fillStyle = fillCol;
+            onPaint: {
+                const ctx = getContext("2d");
+                const w = width;
+                const h = height;
+                if (w <= 0 || h <= 0) return;
+                ctx.clearRect(0, 0, w, h);
 
-            if (!rightSide) {
-                // Main left vertical rail
-                ctx.fillRect(0, 0, bw, h);
-                if (r > 1) {
-                    // Top concave screen-frame corner curving off the right edge of the rail
-                    ctx.beginPath();
-                    ctx.moveTo(bw, 0);
-                    ctx.lineTo(bw + r, 0);
-                    ctx.arc(bw + r, r, r, -Math.PI * 0.5, Math.PI, true);
-                    ctx.closePath();
-                    ctx.fill();
+                const r = Math.min(fr, Math.max(0, w - bw), Math.floor(h * 0.25));
+                ctx.fillStyle = fillCol;
 
-                    // Bottom concave screen-frame corner
-                    ctx.beginPath();
-                    ctx.moveTo(bw, h);
-                    ctx.lineTo(bw + r, h);
-                    ctx.arc(bw + r, h - r, r, Math.PI * 0.5, Math.PI, false);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-            } else {
-                // Main right vertical rail
-                const rx = w - bw;
-                ctx.fillRect(rx, 0, bw, h);
-                if (r > 1) {
-                    // Top concave screen-frame corner curving off the left edge of the rail
-                    ctx.beginPath();
-                    ctx.moveTo(rx, 0);
-                    ctx.lineTo(rx - r, 0);
-                    ctx.arc(rx - r, r, r, -Math.PI * 0.5, 0, false);
-                    ctx.closePath();
-                    ctx.fill();
+                if (!rightSide) {
+                    // Main left vertical rail
+                    ctx.fillRect(0, 0, bw, h);
+                    if (r > 1) {
+                        // Top concave screen-frame corner curving off the right edge of the rail
+                        ctx.beginPath();
+                        ctx.moveTo(bw, 0);
+                        ctx.lineTo(bw + r, 0);
+                        ctx.arc(bw + r, r, r, -Math.PI * 0.5, Math.PI, true);
+                        ctx.closePath();
+                        ctx.fill();
 
-                    // Bottom concave screen-frame corner
-                    ctx.beginPath();
-                    ctx.moveTo(rx, h);
-                    ctx.lineTo(rx - r, h);
-                    ctx.arc(rx - r, h - r, r, Math.PI * 0.5, 0, true);
-                    ctx.closePath();
-                    ctx.fill();
+                        // Bottom concave screen-frame corner
+                        ctx.beginPath();
+                        ctx.moveTo(bw, h);
+                        ctx.lineTo(bw + r, h);
+                        ctx.arc(bw + r, h - r, r, Math.PI * 0.5, Math.PI, false);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                } else {
+                    // Main right vertical rail
+                    const rx = w - bw;
+                    ctx.fillRect(rx, 0, bw, h);
+                    if (r > 1) {
+                        // Top concave screen-frame corner curving off the left edge of the rail
+                        ctx.beginPath();
+                        ctx.moveTo(rx, 0);
+                        ctx.lineTo(rx - r, 0);
+                        ctx.arc(rx - r, r, r, -Math.PI * 0.5, 0, false);
+                        ctx.closePath();
+                        ctx.fill();
+
+                        // Bottom concave screen-frame corner
+                        ctx.beginPath();
+                        ctx.moveTo(rx, h);
+                        ctx.lineTo(rx - r, h);
+                        ctx.arc(rx - r, h - r, r, Math.PI * 0.5, 0, true);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
                 }
             }
         }
@@ -630,6 +635,8 @@ PanelWindow {
                             anchors.fill: parent
                             radius: Theme.rXs
                             source: MediaService.artUrl
+                            sourceWidth: 56
+                            sourceHeight: 56
                         }
 
                         Text {

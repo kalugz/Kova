@@ -106,11 +106,12 @@ Item {
 
     Process {
         id: diskProc
-        command: ["bash", "-lc", "df -BG --output=pcent,used,size / | tail -n 1"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                const parts = data.trim().split(/\s+/);
+        command: ["sh", "-c", "df -BG --output=pcent,used,size / | tail -n 1"]
+        stdout: StdioCollector {
+            id: diskCollector
+            waitForEnd: true
+            onStreamFinished: {
+                const parts = String(diskCollector.text || "").trim().split(/\s+/);
                 if (parts.length >= 3) {
                     panel.diskPercent = parseInt(parts[0].replace("%", ""), 10) || 0;
                     panel.diskLabel = parts[1] + "/" + parts[2];

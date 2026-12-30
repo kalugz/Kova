@@ -3,13 +3,61 @@ import concurrent.futures
 import json
 import os
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 
 WALL_DIR = os.path.expanduser("~/Pictures/Wallpapers")
-THUMB_CACHE = os.path.expanduser("~/.cache/vitrum-wallhaven")
+THUMB_CACHE = os.path.expanduser("~/.cache/kova-wallhaven")
 THUMB_CACHE_MAX = 60
-HEADERS = {"User-Agent": "VitrumShell/1.0 (Hyprland)"}
+MAX_THUMB_BYTES = 8 * 1024 * 1024
+MAX_WALL_BYTES = 60 * 1024 * 1024
+ALLOWED_HOSTS = {"wallhaven.cc", "w.wallhaven.cc", "th.wallhaven.cc"}
+HEADERS = {"User-Agent": "KovaShell/4.9 (Hyprland)"}
+
+
+def _is_allowed_url(url: str) -> bool:
+    try:
+        p = urllib.parse.urlparse(str(url or "").strip())
+        return p.scheme == "https" and (p.hostname or "").lower() in ALLOWED_HOSTS
+    except Exception:
+        return False
+
+
+def _fetch_bounded(url: str, timeout: float, max_bytes: int) -> bytes:
+    if not _is_allowed_url(url):
+        raise ValueError(f"Disallowed URL: {url}")
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        final_url = resp.geturl()
+        if not _is_allowed_url(final_url):
+            raise ValueError(f"Disallowed redirect target: {final_url}")
+        chunks = []
+        total = 0
+        while True:
+            buf = resp.read(65536)
+            if not buf:
+                break
+            total += len(buf)
+            if total > max_bytes:
+                raise ValueError("Download exceeds size limit")
+            chunks.append(buf)
+        return b"".join(chunks)
+
+
+def _atomic_write_bytes(dest: str, data: bytes) -> None:
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".wh-", dir=os.path.dirname(dest))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, dest)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def prune_thumb_cache():
@@ -43,12 +91,9 @@ def fetch_thumb(wid, thumb_url):
             pass
     else:
         try:
-            req = urllib.request.Request(thumb_url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                raw = resp.read()
+            raw = _fetch_bounded(thumb_url, timeout=8, max_bytes=MAX_THUMB_BYTES)
             if raw:
-                with open(dest, "wb") as f:
-                    f.write(raw)
+                _atomic_write_bytes(dest, raw)
         except Exception:
             return ""
     return f"file://{dest}" if os.path.exists(dest) else ""
@@ -102,6 +147,9 @@ def cmd_search(query="", page=1):
 
 
 def cmd_download(url, wid):
+    if not _is_allowed_url(url):
+        print("Error: disallowed URL", file=sys.stderr)
+        sys.exit(1)
     os.makedirs(WALL_DIR, exist_ok=True)
     ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
     if ext not in (".jpg", ".jpeg", ".png", ".webp"):
@@ -109,12 +157,11 @@ def cmd_download(url, wid):
     safe_id = "".join(c for c in wid if c.isalnum() or c in ("-", "_")) or "wall"
     dest = os.path.join(WALL_DIR, f"wallhaven-{safe_id}{ext}")
 
-    if not os.path.exists(dest):
-        req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = resp.read()
-        with open(dest, "wb") as f:
-            f.write(data)
+    if not os.path.exists(dest) or os.path.getsize(dest) == 0:
+        data = _fetch_bounded(url, timeout=25, max_bytes=MAX_WALL_BYTES)
+        if not data:
+            sys.exit(1)
+        _atomic_write_bytes(dest, data)
     print(dest)
 
 

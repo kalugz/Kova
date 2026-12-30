@@ -84,7 +84,10 @@ QtObject {
     }
 
     function openReleasePage() {
-        Quickshell.execDetached(["xdg-open", kovaReleaseUrl || "https://github.com/kalugz/Kova/releases/latest"]);
+        const safeUrl = /^https:\/\/github\.com\/kalugz\/Kova\//i.test(String(kovaReleaseUrl || ""))
+            ? kovaReleaseUrl
+            : "https://github.com/kalugz/Kova/releases/latest";
+        Quickshell.execDetached(["xdg-open", safeUrl]);
     }
 
     // Read local VERSION file (symlinked at config/quickshell/VERSION -> ../../VERSION)
@@ -153,12 +156,13 @@ QtObject {
 
     property Process checkProc: Process {
         command: [Quickshell.env("HOME") + "/.local/bin/qs-updates", "check"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: updatesCollector
+            waitForEnd: true
+            onStreamFinished: {
                 root.checking = false;
                 try {
-                    const d = JSON.parse(data.trim());
+                    const d = JSON.parse(String(updatesCollector.text || "").trim());
                     root.updateCount = d.count || 0;
                     root.manager = d.manager || "";
                     root.previewList = d.preview || [];
@@ -206,7 +210,10 @@ QtObject {
                     root.kovaLatestVersion = tag;
                     root.kovaReleaseName = String(rel.name || ("Kova v" + tag)).trim();
                     root.kovaReleaseNotes = root.formatReleaseNotes(rel.body || "");
-                    root.kovaReleaseUrl = String(rel.html_url || "https://github.com/kalugz/Kova/releases/latest");
+                    const rawUrl = String(rel.html_url || "").trim();
+                    root.kovaReleaseUrl = /^https:\/\/github\.com\/kalugz\/Kova\//i.test(rawUrl)
+                        ? rawUrl
+                        : "https://github.com/kalugz/Kova/releases/latest";
                     root.kovaPublishedAt = String(rel.published_at || "").slice(0, 10);
                     root.kovaUpdateAvailable = root.isVersionNewer(tag, root.kovaCurrentVersion);
                     root.kovaCheckStatus = root.kovaUpdateAvailable ? "available" : "up-to-date";

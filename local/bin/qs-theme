@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tomllib
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import atomic_write_text, patch_state
+
 HOME = os.path.expanduser("~")
 CONFIG_TOML = os.path.join(HOME, ".config/matugen/config.toml")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
@@ -541,6 +544,7 @@ def _backup_once(path: str) -> None:
 
 
 def _update_marked_line(file_path: str, line: str, marker: str, enable: bool, prepend: bool = False) -> None:
+    """Manage a marker-bracketed config directive using standalone comment lines (safe for Ghostty/Foot/INI)."""
     existing = []
     if os.path.exists(file_path):
         try:
@@ -548,19 +552,35 @@ def _update_marked_line(file_path: str, line: str, marker: str, enable: bool, pr
                 existing = f.read().splitlines()
         except Exception:
             existing = []
-    filtered = [l for l in existing if marker not in l]
-    if enable:
+    begin_tag = f"# {marker}-begin"
+    end_tag = f"# {marker}-end"
+    filtered = []
+    in_block = False
+    for raw_l in existing:
+        s = raw_l.strip()
+        if s == begin_tag:
+            in_block = True
+            continue
+        if s == end_tag:
+            in_block = False
+            continue
+        if in_block:
+            continue
+        # Also clean up legacy inline `# kova-managed` lines
+        if marker in raw_l:
+            continue
+        filtered.append(raw_l)
+    if enable and line:
+        block = [begin_tag, line, end_tag]
         if prepend:
-            filtered.insert(0, line)
+            filtered = block + filtered
         else:
-            filtered.append(line)
+            filtered.extend(block)
     elif not os.path.exists(file_path):
         return
     if os.path.exists(file_path):
         _backup_once(file_path)
-    os.makedirs(os.path.dirname(file_path), exist_ok=True)
-    with open(file_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(filtered) + ("\n" if filtered else ""))
+    atomic_write_text(file_path, "\n".join(filtered) + ("\n" if filtered else ""))
 
 
 def _find_spicetify() -> str | None:
@@ -678,7 +698,7 @@ def _hex_with_alpha(hex_col: str, alpha_hex: str) -> str:
 
 
 def _strip_jsonc(text: str) -> str:
-    """Remove // and /* */ comments outside JSON strings plus trailing commas."""
+    """Remove // and /* */ comments and trailing commas strictly outside JSON string literals."""
     out = []
     i = 0
     n = len(text)
@@ -712,9 +732,42 @@ def _strip_jsonc(text: str) -> str:
         else:
             out.append(ch)
             i += 1
-    cleaned = "".join(out)
-    cleaned = re.sub(r",(\s*[}\]])", r"\1", cleaned)
-    return cleaned
+    no_comments = "".join(out)
+    # Second string-aware pass to drop trailing commas before } or ] without touching string contents
+    final = []
+    m = len(no_comments)
+    i = 0
+    in_str = False
+    esc = False
+    while i < m:
+        ch = no_comments[i]
+        if in_str:
+            final.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            final.append(ch)
+            i += 1
+        elif ch == ",":
+            j = i + 1
+            while j < m and no_comments[j] in " \t\r\n":
+                j += 1
+            if j < m and no_comments[j] in "}]":
+                i += 1
+                continue
+            final.append(ch)
+            i += 1
+        else:
+            final.append(ch)
+            i += 1
+    return "".join(final)
 
 
 def _build_discord_css(c: dict[str, str]) -> str:
@@ -1021,10 +1074,8 @@ def _sync_ghostty_theme(c: dict[str, str], enabled: bool) -> None:
                 f"selection-background = {c['primaryContainer']}",
                 f"selection-foreground = {c['fgPrimaryContainer']}",
             ] + [f"palette = {i}={col}" for i, col in enumerate(pal)]
-            os.makedirs(os.path.dirname(theme_path), exist_ok=True)
-            with open(theme_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines) + "\n")
-            _update_marked_line(cfg_path, "theme = kova # kova-managed", "kova-managed", True)
+            atomic_write_text(theme_path, "\n".join(lines) + "\n")
+            _update_marked_line(cfg_path, "theme = kova", "kova-managed", True)
         else:
             if os.path.exists(theme_path):
                 os.remove(theme_path)
@@ -1075,30 +1126,55 @@ magenta = "{pal[13]}"
 cyan    = "{pal[14]}"
 white   = "{pal[15]}"
 """
-            os.makedirs(adir, exist_ok=True)
-            with open(col_path, "w", encoding="utf-8") as f:
-                f.write(body)
-            # Safely hook [general] import in alacritty.toml (with .bak backup)
-            lines = open(cfg_path, "r", encoding="utf-8").read().splitlines() if os.path.isfile(cfg_path) else []
-            cleaned = [l for l in lines if "kova-managed" not in l and "kova-colors.toml" not in l]
+            atomic_write_text(col_path, body)
+            # Safely hook [general] import in alacritty.toml without duplicating an existing `import = [...]` key
             if os.path.isfile(cfg_path):
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    lines = f.read().splitlines()
                 _backup_once(cfg_path)
-            gen_idx = next((i for i, l in enumerate(cleaned) if l.strip() == "[general]"), -1)
-            imp_line = f'import = ["{col_path}"] # kova-managed'
-            if gen_idx >= 0:
-                cleaned.insert(gen_idx + 1, imp_line)
             else:
-                cleaned = ["[general] # kova-managed", imp_line, ""] + cleaned
-            with open(cfg_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(cleaned).rstrip() + "\n")
+                lines = []
+            cleaned = [l for l in lines if "kova-managed" not in l and "kova-colors.toml" not in l]
+            gen_idx = next((i for i, l in enumerate(cleaned) if l.strip() == "[general]"), -1)
+            merged_existing = False
+            if gen_idx >= 0:
+                end_sec = len(cleaned)
+                for j in range(gen_idx + 1, len(cleaned)):
+                    if cleaned[j].strip().startswith("["):
+                        end_sec = j
+                        break
+                for j in range(gen_idx + 1, end_sec):
+                    m_imp = re.match(r"^(\s*import\s*=\s*\[)(.*)(\]\s*)$", cleaned[j])
+                    if m_imp:
+                        inner = m_imp.group(2).strip()
+                        sep = ", " if inner else ""
+                        cleaned[j] = f'{m_imp.group(1)}{inner}{sep}{json.dumps(col_path)}{m_imp.group(3)}'
+                        merged_existing = True
+                        break
+                if not merged_existing:
+                    cleaned.insert(gen_idx + 1, f'import = [{json.dumps(col_path)}] # kova-managed')
+            else:
+                cleaned = ["[general] # kova-managed", f'import = [{json.dumps(col_path)}] # kova-managed', ""] + cleaned
+            atomic_write_text(cfg_path, "\n".join(cleaned).rstrip() + "\n")
         else:
             if os.path.exists(col_path):
                 os.remove(col_path)
             if os.path.isfile(cfg_path):
-                lines = open(cfg_path, "r", encoding="utf-8").read().splitlines()
-                cleaned = [l for l in lines if "kova-managed" not in l and "kova-colors.toml" not in l]
-                with open(cfg_path, "w", encoding="utf-8") as f:
-                    f.write("\n".join(cleaned).rstrip() + ("\n" if cleaned else ""))
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+                cleaned = []
+                for l in lines:
+                    if "kova-managed" in l:
+                        continue
+                    if col_path in l or "kova-colors.toml" in l:
+                        stripped = re.sub(r',?\s*"[^"]*kova-colors\.toml"\s*,?', "", l)
+                        stripped = re.sub(r"\[\s*,\s*", "[", stripped)
+                        stripped = re.sub(r",\s*\]", "]", stripped)
+                        if stripped.strip() != l.strip():
+                            cleaned.append(stripped)
+                        continue
+                    cleaned.append(l)
+                atomic_write_text(cfg_path, "\n".join(cleaned).rstrip() + ("\n" if cleaned else ""))
     except Exception:
         pass
 
@@ -1166,10 +1242,8 @@ def _sync_foot_theme(c: dict[str, str], enabled: bool) -> None:
                 f"selection-foreground={c['fgPrimaryContainer'].lstrip('#')}",
             ] + [f"regular{i}={pal[i]}" for i in range(8)]
               + [f"bright{i}={pal[i + 8]}" for i in range(8)]) + "\n"
-            os.makedirs(fdir, exist_ok=True)
-            with open(col_path, "w", encoding="utf-8") as f:
-                f.write(body)
-            _update_marked_line(cfg_path, f"include={col_path} # kova-managed", "kova-managed", True, prepend=True)
+            atomic_write_text(col_path, body)
+            _update_marked_line(cfg_path, f"include={col_path}", "kova-managed", True, prepend=True)
         else:
             if os.path.exists(col_path):
                 os.remove(col_path)
@@ -1567,16 +1641,10 @@ def write_matugen_config(out_path: str) -> int:
 def update_state(preset: str, mode: str | None = None) -> None:
     if not os.path.exists(STATE_FILE):
         return
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception:
-        data = {}
-    data["colorPreset"] = preset
+    patch = {"colorPreset": preset}
     if mode:
-        data["mode"] = mode
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+        patch["mode"] = mode
+    patch_state(patch, state_file=STATE_FILE)
 
 
 def render_template(content: str, colors: dict[str, str], mode: str) -> str:
@@ -1640,14 +1708,15 @@ def apply_preset(preset_id: str) -> int:
     sync_app_hooks(apps)
 
     # Sync GTK / portal color scheme only when GTK theming is enabled
-    if apps.get("gtk", True):
+    if apps.get("gtk", True) and shutil.which("gsettings"):
+        gtk_theme_name = "adw-gtk3" if mode == "light" else "adw-gtk3-dark"
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"prefer-{mode}"], check=False)
-        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", f"adw-gtk3-{mode}"], check=False)
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", gtk_theme_name], check=False)
 
     # Trigger live reloads across enabled apps
     for hook in post_hooks:
-        subprocess.run(["bash", "-lc", hook], check=False)
-    if apps.get("nvim", True):
+        subprocess.run(["sh", "-c", hook], check=False)
+    if apps.get("nvim", True) and shutil.which("pkill"):
         subprocess.run(["pkill", "-SIGUSR1", "nvim"], check=False)
 
     return 0

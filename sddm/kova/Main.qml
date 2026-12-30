@@ -87,6 +87,7 @@ Rectangle {
     property bool userMenuOpen: false
     property bool manualUserMode: false
     property string errorText: ""
+    property string infoText: ""
     property int shakeTick: 0
     property date nowDate: new Date()
 
@@ -103,10 +104,23 @@ Rectangle {
     TextConstants { id: textConstants }
 
     Timer {
-        interval: 1000
+        interval: 15000
         running: true
         repeat: true
         onTriggered: root.nowDate = new Date()
+    }
+
+    Timer {
+        id: authGuardTimer
+        interval: 25000
+        repeat: false
+        onTriggered: {
+            if (root.authenticating) {
+                root.authenticating = false;
+                root.errorText = "Authentication timed out";
+                passField.forceActiveFocus();
+            }
+        }
     }
 
     function formatDate(d) {
@@ -125,14 +139,10 @@ Rectangle {
             shakeTick += 1;
             return;
         }
-        if (passField.text.length === 0) {
-            errorText = "Enter password";
-            shakeTick += 1;
-            passField.forceActiveFocus();
-            return;
-        }
         errorText = "";
+        infoText = "";
         authenticating = true;
+        authGuardTimer.restart();
         sessionMenuOpen = false;
         userMenuOpen = false;
         sddm.login(uname, passField.text, sessionIndex);
@@ -196,19 +206,24 @@ Rectangle {
     Connections {
         target: sddm
         function onLoginSucceeded() {
+            authGuardTimer.stop();
             root.authenticating = false;
             root.errorText = "";
+            root.infoText = "";
             root.unlocking = true;
         }
         function onLoginFailed() {
+            authGuardTimer.stop();
             root.authenticating = false;
             passField.text = "";
+            root.infoText = "";
             root.errorText = textConstants.loginFailed || "Authentication failed";
             root.shakeTick += 1;
             passField.forceActiveFocus();
         }
         function onInformationMessage(message) {
-            root.errorText = String(message || "");
+            const msg = String(message || "").trim();
+            if (msg.length > 0) root.infoText = msg;
         }
     }
 
@@ -251,8 +266,8 @@ Rectangle {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
-            sourceSize.width: 1920
-            sourceSize.height: 1080
+            sourceSize.width: Math.max(1280, Math.round(root.width))
+            sourceSize.height: Math.max(720, Math.round(root.height))
             visible: root.depthReady || !root.useBlur
             layer.enabled: !root.depthReady && root.useBlur
             layer.smooth: true
@@ -421,8 +436,8 @@ Rectangle {
             asynchronous: true
             cache: false
             smooth: true
-            sourceSize.width: 1920
-            sourceSize.height: 1080
+            sourceSize.width: Math.max(1280, Math.round(root.width))
+            sourceSize.height: Math.max(720, Math.round(root.height))
         }
     }
 
@@ -1145,15 +1160,15 @@ Rectangle {
                     }
                 }
 
-                // Error feedback message
+                // Error or PAM informational feedback message
                 Text {
-                    visible: root.errorText.length > 0
+                    visible: root.errorText.length > 0 || root.infoText.length > 0
                     Layout.alignment: Qt.AlignHCenter
-                    text: root.errorText
+                    text: root.errorText.length > 0 ? root.errorText : root.infoText
                     font.family: root.fontUi
                     font.pixelSize: 12
                     font.weight: Font.Medium
-                    color: root.cError
+                    color: root.errorText.length > 0 ? root.cError : root.cOnSurface
                 }
             }
         }

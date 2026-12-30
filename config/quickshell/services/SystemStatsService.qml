@@ -18,20 +18,25 @@ Singleton {
     // Ultra-lightweight pure POSIX shell + /proc streaming loop (~1.5 MB RSS, 0 forks in hot loop)
     // Prioritizes CPU die/package sensors (coretemp/k10temp/zenpower -> x86_pkg_temp -> EC/acpitz)
     // and recovers gracefully from missing temp1_input, transient sysfs errors, or suspend/resume.
+    readonly property bool needsPolling: !ShellState.lockScreenOpen
+        && !ShellState.gameMode
+        && !ShellState.zenMode
+        && (ShellState.showBarStats || ShellState.wStats || ShellState.sysMonVisible || ShellState.dashboardOpen || ShellState.controlCenterVisible)
+
     Timer {
         id: restartTimer
         interval: 5000
         repeat: false
         onTriggered: {
-            if (!statsStream.running) statsStream.running = true;
+            if (root.needsPolling && !statsStream.running) statsStream.running = true;
         }
     }
 
     Process {
         id: statsStream
-        running: true
+        running: root.needsPolling
         onRunningChanged: {
-            if (!running) restartTimer.restart();
+            if (!running && root.needsPolling) restartTimer.restart();
         }
         command: [
             "bash", "-c",

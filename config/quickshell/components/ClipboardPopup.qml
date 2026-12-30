@@ -480,9 +480,10 @@ PanelWindow {
                                     visible: rowItem.modelData.isImage && rowItem.modelData.imagePath.length > 0
                                     anchors.fill: parent
                                     radius: Theme.rXs
-                                    source: rowItem.modelData.imagePath.length > 0 ? ("file://" + rowItem.modelData.imagePath) : ""
+                                    source: rowItem.modelData.imagePath.length > 0 ? ("file://" + encodeURI(rowItem.modelData.imagePath)) : ""
                                     sourceWidth: 128
                                     sourceHeight: 88
+                                    cacheImage: false
                                 }
 
                                 Rectangle {
@@ -647,9 +648,12 @@ PanelWindow {
                                     Image {
                                         anchors.fill: parent
                                         anchors.margins: 8
-                                        source: (clipWin.selectedItem && clipWin.selectedItem.imagePath) ? ("file://" + clipWin.selectedItem.imagePath) : ""
+                                        source: (clipWin.selectedItem && clipWin.selectedItem.imagePath) ? ("file://" + encodeURI(clipWin.selectedItem.imagePath)) : ""
+                                        sourceSize.width: 640
+                                        sourceSize.height: 480
                                         fillMode: Image.PreserveAspectFit
                                         asynchronous: true
+                                        cache: false
                                     }
                                 }
 
@@ -807,7 +811,10 @@ PanelWindow {
                                     id: urlActM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         const u = clipWin.previewFullText.trim();
-                                        Quickshell.execDetached(["xdg-open", u.startsWith("http") ? u : ("https://" + u)]);
+                                        const target = /^https?:\/\//i.test(u) ? u : ("https://" + u);
+                                        if (/^https?:\/\/[^\s]+$/i.test(target)) {
+                                            Quickshell.execDetached(["xdg-open", target]);
+                                        }
                                         ShellState.closeAll();
                                     }
                                 }

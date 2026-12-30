@@ -66,7 +66,7 @@ Singleton {
     function adjustMinutes(delta) {
         const next = Math.max(60, Math.min(90 * 60, remainingSeconds + delta * 60));
         remainingSeconds = next;
-        if (next > totalSeconds) totalSeconds = next;
+        if (!running || next > totalSeconds) totalSeconds = next;
     }
 
     function skipPhase() {
@@ -83,7 +83,7 @@ Singleton {
             remainingSeconds = totalSeconds;
             if (notifyUser) {
                 Quickshell.execDetached([
-                    "notify-send", "-a", "Vitrum Focus",
+                    "notify-send", "-a", "Kova Focus", "--",
                     I18n.t("focusDoneTitle"),
                     nextP === "long" ? I18n.t("focusLongBreakBody") : I18n.t("focusShortBreakBody")
                 ]);
@@ -94,7 +94,7 @@ Singleton {
             remainingSeconds = totalSeconds;
             if (notifyUser) {
                 Quickshell.execDetached([
-                    "notify-send", "-a", "Vitrum Focus",
+                    "notify-send", "-a", "Kova Focus", "--",
                     I18n.t("breakDoneTitle"),
                     I18n.t("breakDoneBody")
                 ]);
@@ -107,10 +107,13 @@ Singleton {
         todoFile.writeAdapter();
     }
 
+    property int _taskSeq: 0
+
     function addTask(text) {
         const trimmed = (text || "").trim();
         if (trimmed.length === 0) return;
-        const next = [{ id: Date.now(), text: trimmed, done: false }].concat(tasks);
+        _taskSeq = (_taskSeq + 1) % 1000;
+        const next = [{ id: Date.now() * 1000 + _taskSeq, text: trimmed, done: false }].concat(tasks);
         saveTasks(next);
     }
 

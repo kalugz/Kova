@@ -280,17 +280,28 @@ def _load_json_safe(path, default):
 
 
 def _write_json_atomic(path, obj, make_bak=True):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if make_bak and os.path.isfile(path):
+    import tempfile
+    abs_path = os.path.abspath(os.path.expanduser(path))
+    parent = os.path.dirname(abs_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    if make_bak and os.path.isfile(abs_path):
         try:
-            shutil.copy2(path, path + ".bak")
+            shutil.copy2(abs_path, abs_path + ".bak")
         except OSError:
             pass
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=".kova-", dir=parent or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, abs_path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def cmd_export_profile(out_path=None, as_json=False):
@@ -306,7 +317,7 @@ def cmd_export_profile(out_path=None, as_json=False):
     rules = _load_json_safe(os.path.join(qs_dir, "user_rules.json"), {})
 
     ver_file = os.path.join(qs_dir, "VERSION")
-    kova_ver = "4.8.0"
+    kova_ver = "4.9.0"
     if os.path.isfile(ver_file):
         try:
             with open(ver_file, encoding="utf-8", errors="ignore") as f:
@@ -424,6 +435,17 @@ def cmd_restart():
     print("Kova (Quickshell) restarted.")
 
 
+def _exec_sibling(tool_name, extra_args):
+    sibling_dir = os.path.dirname(os.path.realpath(__file__))
+    cand = os.path.join(sibling_dir, tool_name)
+    if not os.path.isfile(cand):
+        cand = os.path.join(BIN_DIR, tool_name)
+    if not os.path.isfile(cand):
+        print(f"Error: helper '{tool_name}' not found.", file=sys.stderr)
+        sys.exit(1)
+    os.execv(cand, [tool_name, *extra_args])
+
+
 def usage():
     print(__doc__.strip())
 
@@ -499,20 +521,20 @@ def main():
     elif cmd in ("widgets", "edit-widgets"):
         qs_ipc("toggleDesktopEdit")
     elif cmd == "monitor":
-        os.execv(os.path.join(BIN_DIR, "qs-display"), ["qs-display", *args[1:]])
+        _exec_sibling("qs-display", args[1:])
     elif cmd == "eq":
-        os.execv(os.path.join(BIN_DIR, "qs-eq"), ["qs-eq", *args[1:]])
+        _exec_sibling("qs-eq", args[1:])
     elif cmd == "shader":
-        os.execv(os.path.join(BIN_DIR, "qs-shader"), ["qs-shader", *args[1:]])
+        _exec_sibling("qs-shader", args[1:])
     elif cmd in ("disks", "disk", "storage"):
         if len(args) == 1:
             qs_ipc("toggleDisks")
         else:
-            os.execv(os.path.join(BIN_DIR, "qs-disks"), ["qs-disks", *args[1:]])
+            _exec_sibling("qs-disks", args[1:])
     elif cmd in ("scratchpad", "scratch"):
-        os.execv(os.path.join(BIN_DIR, "qs-scratchpad"), ["qs-scratchpad", *args[1:]])
+        _exec_sibling("qs-scratchpad", args[1:])
     elif cmd == "sddm":
-        os.execv(os.path.join(BIN_DIR, "kova-sddm"), ["kova-sddm", *args[1:]])
+        _exec_sibling("kova-sddm", args[1:])
     elif cmd == "restart":
         cmd_restart()
     else:

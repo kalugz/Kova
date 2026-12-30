@@ -14,7 +14,7 @@ notify_msg() {
     local body="$2"
     local urgency="${3:-normal}"
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -u "$urgency" -a "Kova Capture" "$title" "$body" || true
+        notify-send -u "$urgency" -a "Kova Capture" -- "$title" "$body" || true
     fi
 }
 
@@ -114,9 +114,13 @@ case "$MODE" in
         ;;
     delete-file)
         TARGET="${2:-}"
-        if [[ -f "$TARGET" && "$TARGET" == "$SHOT_DIR/"* ]]; then
-            rm -f "$TARGET"
-            notify_msg "Screenshot Deleted" "$(basename "$TARGET")"
+        if [[ -n "$TARGET" && ! -L "$TARGET" && -f "$TARGET" ]]; then
+            REAL_SHOT="$(realpath -m -- "$SHOT_DIR" 2>/dev/null || true)"
+            REAL_TGT="$(realpath -e -- "$TARGET" 2>/dev/null || true)"
+            if [[ -n "$REAL_SHOT" && -n "$REAL_TGT" && "$REAL_TGT" == "$REAL_SHOT/"* ]]; then
+                rm -f -- "$REAL_TGT"
+                notify_msg "Screenshot Deleted" "$(basename "$REAL_TGT")"
+            fi
         fi
         exit 0
         ;;
@@ -144,6 +148,10 @@ if [[ "$MODE" != "pick" ]] && ! command -v grim >/dev/null 2>&1; then
 fi
 if [[ "$MODE" == "pick" ]] && ! command -v hyprpicker >/dev/null 2>&1; then
     notify_msg "Missing hyprpicker" "Install hyprpicker for color picking" "critical"
+    exit 1
+fi
+if [[ "$MODE" == "region" || "$MODE" == "ocr" || "$MODE" == "qr" || "$MODE" == "pin" ]] && ! command -v slurp >/dev/null 2>&1; then
+    notify_msg "Missing slurp" "Install slurp for region selection" "critical"
     exit 1
 fi
 if [[ "$MODE" == "ocr" ]] && ! command -v tesseract >/dev/null 2>&1; then
@@ -179,7 +187,10 @@ finish_shot() {
     fi
 }
 
-TMP_PNG="$(mktemp /tmp/kova-shot-XXXXXX.png)"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-$HOME/.cache}/kova"
+mkdir -p "$RUNTIME_DIR/pins"
+chmod 700 "$RUNTIME_DIR" "$RUNTIME_DIR/pins" 2>/dev/null || true
+TMP_PNG="$(mktemp "$RUNTIME_DIR/kova-shot-XXXXXX.png")"
 trap 'rm -f "$TMP_PNG"' EXIT
 
 case "$MODE" in
@@ -225,8 +236,9 @@ case "$MODE" in
     pin)
         GEOM="$(slurp 2>/dev/null || true)"
         [[ -z "$GEOM" ]] && exit 0
-        rm -f /tmp/kova-pin-*.png 2>/dev/null || true
-        PIN_PNG="/tmp/kova-pin-$(date +%s%3N).png"
+        rm -f "$RUNTIME_DIR/pins"/kova-pin-*.png /tmp/kova-pin-*.png 2>/dev/null || true
+        PIN_PNG="$(mktemp "$RUNTIME_DIR/pins/kova-pin-XXXXXX.png")"
+        chmod 600 "$PIN_PNG" 2>/dev/null || true
         grim -g "$GEOM" "$PIN_PNG"
         # Extract WxH from "X,Y WxH"
         PIN_W=0
@@ -242,16 +254,15 @@ case "$MODE" in
         if [[ "$HEX" =~ ^#[0-9A-F]{6}$ ]]; then
             command -v wl-copy >/dev/null 2>&1 && printf '%s' "$HEX" | wl-copy || true
             if [[ -f "$STATE_FILE" ]]; then
-                python3 - "$STATE_FILE" "$HEX" <<'PY'
-import json, sys
-path, hx = sys.argv[1:3]
-with open(path, "r", encoding="utf-8") as f:
-    data = json.load(f)
+                python3 - "$STATE_FILE" "$HEX" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
+import sys
+path, hx, bindir = sys.argv[1:4]
+sys.path.insert(0, bindir)
+from kova_common import read_json_safe, patch_state
+data = read_json_safe(path, {})
 cur = [c for c in (data.get("recentColorsCsv") or "").split(",") if c]
 nxt = [hx] + [c for c in cur if c != hx]
-data["recentColorsCsv"] = ",".join(nxt[:6])
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
+patch_state({"recentColorsCsv": ",".join(nxt[:6])}, state_file=path)
 PY
             fi
             notify_msg "Color Picked" "Copied $HEX to clipboard"

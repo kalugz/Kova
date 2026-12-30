@@ -154,11 +154,11 @@ PanelWindow {
     }
 
     function copyText(txt, keepOpen) {
-        Quickshell.execDetached(["wl-copy", txt]);
+        Quickshell.execDetached(["wl-copy", "--", txt]);
         if (keepOpen) {
             showToast(I18n.t("loupeCopied") + " " + txt);
         } else {
-            Quickshell.execDetached(["notify-send", "-a", "Kova Loupe", "Copied to Clipboard", txt]);
+            Quickshell.execDetached(["notify-send", "-a", "Kova Loupe", "--", "Copied to Clipboard", txt]);
             ShellState.closeOpticalLoupe();
         }
     }

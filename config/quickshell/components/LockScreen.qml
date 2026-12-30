@@ -35,12 +35,17 @@ Scope {
     }
 
     function submitPassword() {
-        if (authenticating || passText.length === 0) return;
+        if (authenticating) return;
         errorText = "";
         pendingPassword = passText;
         passText = "";
         authenticating = true;
         if (!pam.start()) {
+            // Fallback to standard PAM login stack if /etc/pam.d/hyprlock is missing
+            if (pam.config !== "login") {
+                pam.config = "login";
+                if (pam.start()) return;
+            }
             authenticating = false;
             pendingPassword = "";
             errorText = "PAM authentication unavailable";
@@ -75,6 +80,9 @@ Scope {
         user: lockRoot.userName
 
         onPamMessage: {
+            if (pam.message && String(pam.message).trim().length > 0 && (pam.messageIsError || !pam.responseRequired)) {
+                lockRoot.errorText = String(pam.message).trim();
+            }
             if (pam.responseRequired) {
                 pam.respond(lockRoot.pendingPassword);
                 lockRoot.pendingPassword = "";
@@ -91,7 +99,9 @@ Scope {
                 unlockFinishTimer.restart();
             } else {
                 lockRoot.passText = "";
-                lockRoot.errorText = I18n.t("lockWrongPass");
+                if (lockRoot.errorText.length === 0) {
+                    lockRoot.errorText = I18n.t("lockWrongPass");
+                }
                 lockRoot.shakeTick += 1;
             }
         }
@@ -99,14 +109,19 @@ Scope {
         onError: err => {
             lockRoot.authenticating = false;
             lockRoot.pendingPassword = "";
-            lockRoot.errorText = "PAM: " + PamError.toString(err);
+            if (pam.config !== "login") {
+                pam.config = "login";
+                lockRoot.errorText = "Retrying with system PAM...";
+            } else {
+                lockRoot.errorText = "PAM: " + PamError.toString(err);
+            }
             lockRoot.shakeTick += 1;
         }
     }
 
     SystemClock {
         id: lockClock
-        precision: ShellState.lockScreenOpen ? SystemClock.Seconds : SystemClock.Minutes
+        precision: SystemClock.Minutes
     }
 
     WlSessionLock {

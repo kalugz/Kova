@@ -8,6 +8,7 @@ Singleton {
 
     property bool isRecording: false
     property int elapsedSeconds: 0
+    property real startTimeMs: 0
     property int probeGraceTicks: 0
 
     readonly property string formattedTime: {
@@ -42,6 +43,7 @@ Singleton {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-record", "stop"]);
         isRecording = false;
         elapsedSeconds = 0;
+        startTimeMs = 0;
         probeGraceTicks = 2;
     }
 
@@ -71,22 +73,22 @@ Singleton {
 
     Process {
         id: pollProc
-        command: ["bash", "-lc", "(pgrep -x wf-recorder >/dev/null || pgrep -x wl-screenrec >/dev/null) && echo 1 || echo 0"]
-        stdout: SplitParser {
-            onRead: line => {
-                const active = line.trim() === "1";
-                if (active) {
-                    root.probeGraceTicks = 0;
-                    if (!root.isRecording) {
-                        root.isRecording = true;
-                        root.elapsedSeconds = 0;
-                    } else {
-                        root.elapsedSeconds += 1;
-                    }
-                } else if (root.isRecording) {
-                    root.isRecording = false;
+        command: ["pgrep", "-x", "wf-recorder|wl-screenrec"]
+        onExited: (code, status) => {
+            const active = (code === 0);
+            if (active) {
+                root.probeGraceTicks = 0;
+                if (!root.isRecording) {
+                    root.isRecording = true;
+                    root.startTimeMs = Date.now();
                     root.elapsedSeconds = 0;
+                } else if (root.startTimeMs > 0) {
+                    root.elapsedSeconds = Math.max(0, Math.floor((Date.now() - root.startTimeMs) / 1000));
                 }
+            } else if (root.isRecording) {
+                root.isRecording = false;
+                root.startTimeMs = 0;
+                root.elapsedSeconds = 0;
             }
         }
     }

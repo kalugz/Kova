@@ -384,7 +384,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    Quickshell.execDetached(["wl-copy", swChip.modelData]);
+                                    Quickshell.execDetached(["wl-copy", "--", swChip.modelData]);
                                     capWin.copiedHex = swChip.modelData;
                                     copyToastReset.restart();
                                 }

@@ -8,10 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import atomic_write_json, get_runtime_dir
+
 HOME = os.path.expanduser("~")
-THUMB_DIR = "/tmp/qs-cliphist-thumbs"
+THUMB_DIR = get_runtime_dir("cliphist-thumbs")
 PINNED_FILE = os.path.join(HOME, ".config/quickshell/pinned_clips.json")
 
 IMG_RE = re.compile(r"^\[\[ binary data .* (png|jpe?g|webp|bmp|gif) .* \]\]$", re.IGNORECASE)
@@ -19,21 +23,28 @@ URL_RE = re.compile(r"^(https?://\S+|www\.\S+)$", re.IGNORECASE)
 HEX_RE = re.compile(r"(?:^|\s)(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8}|[0-9a-fA-F]{3}))(?:\b|$)")
 
 
+def _is_binary_image(raw: bytes) -> bool:
+    return (
+        raw[:8].startswith(b"\x89PNG")
+        or raw[:3] == b"\xff\xd8\xff"
+        or raw[:4] in (b"RIFF", b"GIF8")
+        or raw[:2] == b"BM"
+    )
+
+
 def _load_pinned() -> list[dict]:
     if not os.path.isfile(PINNED_FILE):
         return []
     try:
-        data = json.load(open(PINNED_FILE, "r", encoding="utf-8"))
+        with open(PINNED_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
         return data if isinstance(data, list) else []
     except Exception:
         return []
 
 
 def _save_pinned(items: list[dict]) -> None:
-    os.makedirs(os.path.dirname(PINNED_FILE), exist_ok=True)
-    with open(PINNED_FILE, "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    atomic_write_json(PINNED_FILE, items, indent=2)
 
 
 def _extract_hex(txt: str) -> str:
@@ -104,7 +115,14 @@ def cmd_list() -> None:
         })
 
     # 2. Live cliphist history
-    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
+    if not shutil.which("cliphist"):
+        print(json.dumps(items, ensure_ascii=False))
+        return
+    try:
+        res = subprocess.run(["cliphist", "list"], capture_output=True, text=True, timeout=4)
+    except Exception:
+        print(json.dumps(items, ensure_ascii=False))
+        return
     if res.returncode == 0:
         for line in res.stdout.splitlines()[:60]:
             if "\t" not in line:
@@ -116,12 +134,26 @@ def cmd_list() -> None:
             img_path = ""
             if is_img:
                 ext = m.group(1).lower()
-                img_path = os.path.join(THUMB_DIR, f"{cid}.{ext}")
+                safe_cid = re.sub(r"[^A-Za-z0-9_-]", "", cid) or "img"
+                img_path = os.path.join(THUMB_DIR, f"{safe_cid}.{ext}")
                 if not os.path.exists(img_path):
-                    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
-                    if dec.returncode == 0 and dec.stdout:
-                        with open(img_path, "wb") as f:
-                            f.write(dec.stdout)
+                    try:
+                        dec = subprocess.run(["cliphist", "decode", cid], capture_output=True, timeout=4)
+                    except Exception:
+                        dec = None
+                    if dec and dec.returncode == 0 and dec.stdout:
+                        fd, tmp = tempfile.mkstemp(prefix=".clip-", dir=THUMB_DIR)
+                        try:
+                            with os.fdopen(fd, "wb") as f:
+                                f.write(dec.stdout)
+                            os.chmod(tmp, 0o600)
+                            os.replace(tmp, img_path)
+                        except OSError:
+                            try:
+                                os.unlink(tmp)
+                            except OSError:
+                                pass
+                            img_path = ""
                     else:
                         img_path = ""
                 kind, hx = "image", ""
@@ -168,13 +200,20 @@ def cmd_preview(cid: str) -> None:
         print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": True}))
         return
 
-    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if not shutil.which("cliphist"):
+        print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": False}))
+        return
+    try:
+        dec = subprocess.run(["cliphist", "decode", cid], capture_output=True, timeout=5)
+    except Exception:
+        print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": False}))
+        return
     if dec.returncode != 0:
         print(json.dumps({"id": cid, "text": "", "lines": 0, "chars": 0, "kind": "text", "pinned": False}))
         return
     raw = dec.stdout or b""
     # Check for binary image headers
-    if raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8", b"BM"):
+    if _is_binary_image(raw):
         img_path = ""
         if os.path.isdir(THUMB_DIR):
             for fn in os.listdir(THUMB_DIR):
@@ -212,12 +251,19 @@ def cmd_pin(cid: str) -> None:
     if cid.startswith("pin:"):
         print(json.dumps({"ok": True, "id": cid}))
         return
-    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if not shutil.which("cliphist"):
+        print(json.dumps({"ok": False, "error": "cliphist not found"}))
+        return
+    try:
+        dec = subprocess.run(["cliphist", "decode", cid], capture_output=True, timeout=5)
+    except Exception:
+        print(json.dumps({"ok": False, "error": "Decode timed out"}))
+        return
     if dec.returncode != 0 or not dec.stdout:
         print(json.dumps({"ok": False, "error": "Could not decode clipboard item"}))
         return
     raw = dec.stdout
-    if raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8"):
+    if _is_binary_image(raw):
         print(json.dumps({"ok": False, "error": "Binary images cannot be pinned as text snippets"}))
         return
     txt = raw.decode("utf-8", errors="replace")
@@ -247,10 +293,15 @@ def cmd_copy(cid: str) -> None:
                 return
         return
 
-    dec = subprocess.run(["cliphist", "decode", cid], capture_output=True)
+    if not shutil.which("cliphist"):
+        return
+    try:
+        dec = subprocess.run(["cliphist", "decode", cid], capture_output=True, timeout=5)
+    except Exception:
+        return
     if dec.returncode == 0 and dec.stdout is not None:
         raw = dec.stdout
-        is_bin_img = raw[:8].startswith(b"\x89PNG") or raw[:3] == b"\xff\xd8\xff" or raw[:4] in (b"RIFF", b"GIF8")
+        is_bin_img = _is_binary_image(raw)
         _wl_copy_detached(raw, mime=None if is_bin_img else "text/plain;charset=utf-8")
 
 
@@ -258,12 +309,16 @@ def cmd_delete(cid: str) -> None:
     if cid.startswith("pin:"):
         cmd_unpin(cid)
         return
-    res = subprocess.run(["cliphist", "list"], capture_output=True, text=True)
-    if res.returncode == 0:
-        for line in res.stdout.splitlines():
-            if line.startswith(cid + "\t"):
-                subprocess.run(["cliphist", "delete"], input=(line + "\n").encode())
-                break
+    if shutil.which("cliphist"):
+        try:
+            res = subprocess.run(["cliphist", "list"], capture_output=True, text=True, timeout=4)
+            if res.returncode == 0:
+                for line in res.stdout.splitlines():
+                    if line.startswith(cid + "\t"):
+                        subprocess.run(["cliphist", "delete"], input=(line + "\n").encode(), timeout=4)
+                        break
+        except Exception:
+            pass
     if os.path.isdir(THUMB_DIR):
         for fn in os.listdir(THUMB_DIR):
             if fn.startswith(cid + "."):
@@ -275,7 +330,11 @@ def cmd_delete(cid: str) -> None:
 
 def cmd_wipe() -> None:
     # Wipes transient cliphist history ONLY — persistent pinned snippets stay intact!
-    subprocess.run(["cliphist", "wipe"], capture_output=True)
+    if shutil.which("cliphist"):
+        try:
+            subprocess.run(["cliphist", "wipe"], capture_output=True, timeout=5)
+        except Exception:
+            pass
     shutil.rmtree(THUMB_DIR, ignore_errors=True)
 
 

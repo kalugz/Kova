@@ -159,7 +159,7 @@ Singleton {
                 const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
                 Quickshell.execDetached([script, "retarget", fb.name].concat(gains.map(v => v.toFixed(1))));
                 Quickshell.execDetached([
-                    "notify-send", "-a", "Vitrum Audio",
+                    "notify-send", "-a", "Kova Audio", "--",
                     "EQ Output Switched",
                     nodeLabel(fb, fb.name) + (ShellState.eqAutoProfile ? (" • " + ShellState.eqPreset) : "")
                 ]);

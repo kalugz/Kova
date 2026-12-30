@@ -371,7 +371,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         onWheel: wheel => {
-                            Hyprland.dispatch(wheel.angleDelta.y > 0 ? "workspace e-1" : "workspace e+1");
+                            Hyprland.dispatch(wheel.angleDelta.y > 0 ? "hl.dsp.focus({ workspace = 'e-1' })" : "hl.dsp.focus({ workspace = 'e+1' })");
                         }
                     }
 
@@ -424,7 +424,7 @@ PanelWindow {
                                     onExited: barWindow.cancelWorkspacePeek()
                                     onClicked: {
                                         barWindow.peekWsId = -1;
-                                        Hyprland.dispatch("workspace " + islWsPill.wsId);
+                                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + islWsPill.wsId + " })");
                                     }
                                 }
                             }
@@ -526,6 +526,7 @@ PanelWindow {
                             clip: true
 
                             RoundedImage {
+                                id: islArt
                                 anchors.fill: parent
                                 radius: 9
                                 source: MediaService.artUrl
@@ -533,7 +534,7 @@ PanelWindow {
                                 sourceHeight: 40
                             }
                             Text {
-                                visible: MediaService.artUrl.length === 0
+                                visible: islArt.status !== Image.Ready
                                 anchors.centerIn: parent
                                 text: "󰝚"
                                 font.family: Theme.fontIcon
@@ -577,7 +578,7 @@ PanelWindow {
                                 Rectangle {
                                     required property int modelData
                                     readonly property real lvl: (MediaService.bars && MediaService.bars.length > modelData)
-                                        ? Math.max(0.15, Math.min(1.0, MediaService.bars[modelData]))
+                                        ? Math.max(0.15, Math.min(1.0, MediaService.bars[modelData] / 100.0))
                                         : 0.25
                                     width: 2
                                     height: Math.max(4, Math.round(lvl * 13))
@@ -927,9 +928,9 @@ PanelWindow {
                             barWindow.peekCardHovered = false;
                             barWindow.peekWsId = -1;
                             if (addr && addr.length > 0) {
-                                Hyprland.dispatch("focuswindow address:" + addr);
+                                Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })");
                             } else {
-                                Hyprland.dispatch("workspace " + wid);
+                                Hyprland.dispatch("hl.dsp.focus({ workspace = " + wid + " })");
                             }
                         }
                     }
@@ -1234,6 +1235,8 @@ PanelWindow {
                         anchors.fill: parent
                         radius: Theme.rXs
                         source: MediaService.artUrl
+                        sourceWidth: 48
+                        sourceHeight: 48
                     }
 
                     Text {
@@ -1546,7 +1549,11 @@ PanelWindow {
             Rectangle {
                 id: rightHoverBead
                 readonly property bool shown: rightPill.hoveredModule !== null && rightPill.hoveredModule.visible
-                x: shown ? (rightRow.x + rightPill.hoveredModule.x) : x
+                property real lastX: 0
+                onShownChanged: {
+                    if (shown && rightPill.hoveredModule) lastX = rightRow.x + rightPill.hoveredModule.x;
+                }
+                x: shown ? (rightRow.x + rightPill.hoveredModule.x) : lastX
                 y: Math.round((parent.height - barWindow.subH) * 0.5)
                 width: shown ? rightPill.hoveredModule.width : 32
                 height: barWindow.subH

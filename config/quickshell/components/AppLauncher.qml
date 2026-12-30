@@ -157,7 +157,7 @@ PanelWindow {
             if (lenMap[f] && lenMap[t]) return fmt(v * lenMap[f] / lenMap[t], t);
             const wtMap = { mg: 0.001, g: 1.0, kg: 1000.0, oz: 28.349523, lb: 453.59237, lbs: 453.59237 };
             if (wtMap[f] && wtMap[t]) return fmt(v * wtMap[f] / wtMap[t], t);
-            const datMap = { kb: 0.001, mb: 1.0, gb: 1000.0, tb: 1000000.0, kib: 1.0 / 1024.0, mib: 1.048576, gib: 1073.741824 };
+            const datMap = { kb: 0.001, mb: 1.0, gb: 1000.0, tb: 1000000.0, kib: 0.001024, mib: 1.048576, gib: 1073.741824 };
             if (datMap[f] && datMap[t]) return fmt(v * datMap[f] / datMap[t], t.toUpperCase());
         }
 
@@ -518,7 +518,7 @@ PanelWindow {
             fdProc.command = [
                 "fd", "--max-results", "25", "--max-depth", "5",
                 "--exclude", ".git", "--exclude", "node_modules", "--exclude", ".cache",
-                fq, Quickshell.env("HOME")
+                "--", fq, Quickshell.env("HOME")
             ];
             fdProc.running = true;
         }
@@ -659,8 +659,8 @@ PanelWindow {
             runActionId(item.id);
         } else if (isWinMode) {
             ShellState.closeAll();
-            if (item.addr) Hyprland.dispatch("focuswindow address:" + item.addr);
-            else if (item.wsId > 0) Hyprland.dispatch("workspace " + item.wsId);
+            if (item.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + item.addr + "' })");
+            else if (item.wsId > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = " + item.wsId + " })");
             if (item.wayland) item.wayland.activate();
         } else if (isClipMode) {
             ShellState.copyClipboardItem(item.clipId);
@@ -683,14 +683,14 @@ PanelWindow {
         const list = filteredWindows;
         if (list.length > 0 && selectedIndex >= 0 && selectedIndex < list.length) {
             const it = list[selectedIndex];
-            if (it && it.addr) Hyprland.dispatch("closewindow address:" + it.addr);
+            if (it && it.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + it.addr + "' })");
             else if (it && it.wayland) it.wayland.close();
         }
     }
 
     function launchSelected(shiftHeld) {
         if (isCalcMode) {
-            if (calcResult.length > 0) { Quickshell.execDetached(["wl-copy", calcResult]); ShellState.closeAll(); }
+            if (calcResult.length > 0) { Quickshell.execDetached(["wl-copy", "--", calcResult]); ShellState.closeAll(); }
             return;
         }
         if (isCmdMode) {

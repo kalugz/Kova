@@ -47,7 +47,7 @@ PanelWindow {
             "RAM: " + ramTotal,
             "Uptime: " + uptimeStr
         ].join("\n");
-        Quickshell.execDetached(["wl-copy", text]);
+        Quickshell.execDetached(["wl-copy", "--", text]);
         copied = true;
         copyReset.restart();
     }
@@ -92,11 +92,12 @@ PanelWindow {
             "host = f\"{os.getenv('USER','user')}@{sh('uname -n')}\"\n" +
             "print(json.dumps({'os':os_name,'id':os_id,'like':os_like,'logo':os_logo,'host':host,'hypr':hv + ' (Lua)','kernel':kern,'cpu':cpu,'gpu':gpu,'ram':ram,'uptime':up}))\n"
         ]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: infoCollector
+            waitForEnd: true
+            onStreamFinished: {
                 try {
-                    const d = JSON.parse(data.trim());
+                    const d = JSON.parse(String(infoCollector.text || "").trim());
                     aboutWin.osName     = d.os     || ShellState.distroName;
                     aboutWin.distroIcon = ShellState.resolveDistroIcon(d.id || ShellState.distroId, d.like || ShellState.distroIdLike);
                     const logoKey = d.logo || ShellState.distroLogoName;

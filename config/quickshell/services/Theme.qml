@@ -115,9 +115,17 @@ QtObject {
         return hslToRgba(hsl[0] + 0.16, Math.min(0.75, hsl[1] * 0.82), isDark ? 0.76 : 0.44, 1.0);
     }
     readonly property color fgTertiary: hasCustomAccent ? contrastInk(tertiary) : Qt.color(adapter.fgTertiary)
+    readonly property color tertiaryContainer: {
+        const hsl = rgbToHsl(tertiary.r, tertiary.g, tertiary.b);
+        return hslToRgba(hsl[0], Math.min(0.45, hsl[1] * 0.72), isDark ? 0.28 : 0.88, 1.0);
+    }
+    readonly property color fgTertiaryContainer: contrastInk(tertiaryContainer)
 
     // M3 Surface Hierarchy (lowest -> highest tonal elevation — zero border soup!)
     readonly property color surface: adapter.surface
+    readonly property color surfaceContainerLowest: isDark
+        ? Qt.darker(surface, 1.18)
+        : Qt.lighter(surface, 1.04)
     readonly property color surfaceContainer: adapter.surfaceContainer
     readonly property color surfaceContainerHigh: adapter.surfaceContainerHigh
     readonly property color surfaceContainerLow: Qt.rgba(
@@ -186,11 +194,18 @@ QtObject {
     readonly property string fontMono: (ShellState.fontMonoFamily && ShellState.fontMonoFamily.length > 0) ? ShellState.fontMonoFamily : "JetBrainsMono Nerd Font"
     readonly property string fontIcon: "JetBrainsMono Nerd Font"
 
+    property Timer colorsReloadDebounce: Timer {
+        interval: 60
+        repeat: false
+        onTriggered: fileView.reload()
+    }
+
     property FileView colorsFile: FileView {
         id: fileView
         path: Qt.resolvedUrl("../colors.json")
+        blockLoading: true
         watchChanges: true
-        onFileChanged: reload()
+        onFileChanged: colorsReloadDebounce.restart()
 
         adapter: JsonAdapter {
             id: adapter

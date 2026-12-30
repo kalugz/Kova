@@ -281,8 +281,11 @@ PanelWindow {
                                 source: (!ShellState.notifCompact && !ShellState.notifPrivacy && toastItem.modelData.image)
                                     ? toastItem.modelData.image
                                     : ""
+                                sourceSize.width: 480
+                                sourceSize.height: 264
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                                cache: false
                             }
                         }
 

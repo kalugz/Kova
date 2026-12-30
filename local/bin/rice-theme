@@ -253,7 +253,8 @@ fi
 if [[ "$SHOULD_MATUGEN" == "1" ]]; then
     QS_THEME="$HOME/.local/bin/qs-theme"
     if command -v matugen >/dev/null 2>&1; then
-        TMP_MATUGEN="/tmp/kova-matugen-${UID:-1000}.toml"
+        TMP_MATUGEN="$(mktemp --tmpdir="${XDG_RUNTIME_DIR:-/tmp}" kova-matugen-XXXXXX.toml)"
+        trap 'rm -f "$TMP_MATUGEN"' EXIT
         if [[ -x "$QS_THEME" ]] && "$QS_THEME" write-matugen-config "$TMP_MATUGEN" 2>/dev/null; then
             matugen -c "$TMP_MATUGEN" image "$WALLPAPER" \
                 --mode "$MODE" \
@@ -272,39 +273,50 @@ if [[ "$SHOULD_MATUGEN" == "1" ]]; then
 
     # 3. Sync app hooks (GTK/Firefox) and Dark/Light mode only for enabled targets
     [[ -x "$QS_THEME" ]] && "$QS_THEME" sync-apps || true
-    GTK_THEMED="$(python3 -c "import json; d=json.load(open('$STATE_FILE')); raw=d.get('themeAppsJson','{}'); m=json.loads(raw) if isinstance(raw,str) and raw.strip() else {}; print('1' if m.get('gtk', True) else '0')" 2>/dev/null || echo 1)"
-    NVIM_THEMED="$(python3 -c "import json; d=json.load(open('$STATE_FILE')); raw=d.get('themeAppsJson','{}'); m=json.loads(raw) if isinstance(raw,str) and raw.strip() else {}; print('1' if m.get('nvim', True) else '0')" 2>/dev/null || echo 1)"
+    read -r GTK_THEMED NVIM_THEMED < <(python3 - "$STATE_FILE" <<'PY' 2>/dev/null || echo "1 1"
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    raw = d.get("themeAppsJson", "{}")
+    m = json.loads(raw) if isinstance(raw, str) and raw.strip() else (raw if isinstance(raw, dict) else {})
+    print("1" if m.get("gtk", True) else "0", "1" if m.get("nvim", True) else "0")
+except Exception:
+    print("1 1")
+PY
+)
 
     if [[ "$GTK_THEMED" == "1" ]] && command -v gsettings >/dev/null 2>&1; then
+        GTK_THEME_NAME="adw-gtk3-dark"
+        [[ "$MODE" == "light" ]] && GTK_THEME_NAME="adw-gtk3"
         gsettings set org.gnome.desktop.interface color-scheme "prefer-${MODE}" || true
-        gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-${MODE}" || true
+        gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME_NAME" || true
     fi
     [[ "$NVIM_THEMED" == "1" ]] && (pkill -SIGUSR1 nvim 2>/dev/null || true)
 fi
 
-# 4. Persist current state to state.json (keeps Studio Home, Overview, Lockscreen & SDDM synced even for --colors-only live scenes!)
+# 4. Persist current state to state.json atomically (keeps Studio Home, Overview, Lockscreen & SDDM synced even for --colors-only live scenes!)
 if [[ -f "$STATE_FILE" ]]; then
-    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" <<'PY'
+    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
 import json, sys
-path, wall, mode, scheme, forced, out = sys.argv[1:7]
-with open(path, "r") as f:
-    data = json.load(f)
+path, wall, mode, scheme, forced, out, bindir = sys.argv[1:8]
+sys.path.insert(0, bindir)
+from kova_common import read_json_safe, patch_state
+data = read_json_safe(path, {})
 raw_mw = data.get("monitorWallpapersJson", "{}")
 try:
     mw = json.loads(raw_mw) if isinstance(raw_mw, str) else (raw_mw or {})
 except Exception:
     mw = {}
+patch = {"mode": mode, "scheme": scheme}
 if out:
     mw[out] = wall
 else:
-    data["wallpaper"] = wall
+    patch["wallpaper"] = wall
     mw = {}
-data["monitorWallpapersJson"] = json.dumps(mw)
-data["mode"] = mode
-data["scheme"] = scheme
+patch["monitorWallpapersJson"] = json.dumps(mw)
 if forced == "1":
-    data["colorPreset"] = "matugen"
-with open(path, "w") as f:
-    json.dump(data, f, indent=2)
+    patch["colorPreset"] = "matugen"
+patch_state(patch, state_file=path)
 PY
 fi

@@ -28,9 +28,14 @@ QtObject {
 
     readonly property var players: Mpris.players.values
 
+    property bool userSelectedPlayer: false
+
     readonly property var activePlayer: {
         const list = players;
         if (!list || list.length === 0) return null;
+        if (userSelectedPlayer && preferredIndex >= 0 && preferredIndex < list.length && list[preferredIndex]) {
+            return list[preferredIndex];
+        }
         // Prefer an actively playing player
         for (let i = 0; i < list.length; i++) {
             if (list[i] && list[i].playbackState === MprisPlaybackState.Playing) {
@@ -43,7 +48,8 @@ QtObject {
 
     readonly property bool hasPlayer: activePlayer !== null
     readonly property bool isPlaying: activePlayer !== null && activePlayer.playbackState === MprisPlaybackState.Playing
-    readonly property string title: activePlayer ? (activePlayer.trackTitle || I18n.t("unknownTrack")) : ""
+    readonly property string rawTitle: activePlayer ? String(activePlayer.trackTitle || "").trim() : ""
+    readonly property string title: activePlayer ? (rawTitle.length > 0 ? rawTitle : I18n.t("unknownTrack")) : ""
     readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
     readonly property string album: activePlayer ? (activePlayer.trackAlbum || "") : ""
     readonly property string rawArtUrl: activePlayer ? (activePlayer.trackArtUrl || "") : ""
@@ -97,17 +103,20 @@ QtObject {
         if (!u || artFetchProc.running) return;
         artFetchProc.targetUrl = u;
         artFetchProc.command = [
-            "bash", "-lc",
-            "mkdir -p /tmp/kova-art; " +
+            "sh", "-c",
+            "dir=\"${XDG_RUNTIME_DIR:-$HOME/.cache/kova}/kova-art\"; " +
+            "mkdir -p \"$dir\" && chmod 700 \"$dir\"; " +
             "h=$(printf '%s' \"$1\" | sha1sum | awk '{print $1}'); " +
-            "f=\"/tmp/kova-art/$h.jpg\"; " +
-            "tmp=\"/tmp/kova-art/$h.$$.tmp\"; " +
+            "f=\"$dir/$h.jpg\"; " +
             "if [ ! -s \"$f\" ]; then " +
-            "  curl -fsSL --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.0' -o \"$tmp\" \"$1\" && " +
-            "  [ -s \"$tmp\" ] && mv -f \"$tmp\" \"$f\" || rm -f \"$tmp\"; " +
+            "  tmp=$(mktemp \"$dir/.art-XXXXXX\") || exit 1; " +
+            "  if curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-filesize 10485760 --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.9' -o \"$tmp\" \"$1\" && [ -s \"$tmp\" ]; then " +
+            "    mv -f \"$tmp\" \"$f\"; " +
+            "  else rm -f \"$tmp\"; fi; " +
+            "  ls -1t \"$dir\"/*.jpg 2>/dev/null | tail -n +61 | while IFS= read -r old; do rm -f \"$old\"; done; " +
             "fi; " +
             "[ -s \"$f\" ] && printf 'file://%s' \"$f\"",
-            "--", u
+            "_", u
         ];
         artFetchProc.running = true;
     }
@@ -121,8 +130,8 @@ QtObject {
     readonly property bool canGoPrevious: activePlayer ? (activePlayer.canGoPrevious ?? true) : false
     readonly property bool canSeek: activePlayer ? (activePlayer.canSeek ?? false) : false
 
-    readonly property string trackKey: hasPlayer && title.length > 0
-        ? (artist + "|" + title)
+    readonly property string trackKey: hasPlayer && rawTitle.length > 0
+        ? (artist + "|" + rawTitle)
         : ""
 
     readonly property int currentLyricIndex: {
@@ -206,7 +215,9 @@ QtObject {
 
     function cyclePlayer() {
         if (players && players.length > 1) {
-            preferredIndex = (preferredIndex + 1) % players.length;
+            const curIdx = activePlayer ? players.indexOf(activePlayer) : preferredIndex;
+            preferredIndex = ((curIdx >= 0 ? curIdx : 0) + 1) % players.length;
+            userSelectedPlayer = true;
         }
     }
 
@@ -253,7 +264,7 @@ QtObject {
     property Timer smoothTicker: Timer {
         interval: Math.max(16, Math.round(1000 / Math.max(10, root.effectiveLyricsHz)))
         repeat: true
-        running: !ShellState.gameMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen || (ShellState.showDesktopWidgets && ShellState.wLyrics))
+        running: !ShellState.gameMode && !ShellState.lockScreenOpen && !ShellState.zenMode && root.hasPlayer && root.isPlaying && root.lyricsSynced && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen || (ShellState.showDesktopWidgets && ShellState.wLyrics))
         onTriggered: {
             if (root.syncAnchorMs > 0) {
                 const nextPos = root.syncAnchorPos + (Date.now() - root.syncAnchorMs) / 1000.0;
@@ -288,13 +299,14 @@ QtObject {
     property Process lyricsProc: Process {
         id: lyricsProc
         property string targetKey: ""
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
+        stdout: StdioCollector {
+            id: lyricsCollector
+            waitForEnd: true
+            onStreamFinished: {
                 if (lyricsProc.targetKey !== root.trackKey) return;
                 root.lyricsLoading = false;
                 try {
-                    const obj = JSON.parse(data.trim());
+                    const obj = JSON.parse(String(lyricsCollector.text || "").trim());
                     root.lyricsFound = !!obj.found;
                     root.lyricsSynced = !!obj.synced;
                     root.lyricsLines = Array.isArray(obj.lines) ? obj.lines : [];
@@ -327,11 +339,12 @@ QtObject {
     property Process artFetchProc: Process {
         id: artFetchProc
         property string targetUrl: ""
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                const path = data.trim();
-                if (path.startsWith("file://")) {
+        stdout: StdioCollector {
+            id: artFetchCollector
+            waitForEnd: true
+            onStreamFinished: {
+                const path = String(artFetchCollector.text || "").trim();
+                if (path.startsWith("file://") && artFetchProc.targetUrl === root.pendingArtUrl) {
                     root.fetchedArtKey = artFetchProc.targetUrl;
                     root.cachedArtUrl = path;
                 }
@@ -347,7 +360,7 @@ QtObject {
     // Cava only runs while audio is playing AND not paused by Game Mode (0% CPU when idle or gaming)
     property Process cavaProc: Process {
         id: cavaProc
-        running: root.isPlaying && !ShellState.gameMode
+        running: root.isPlaying && !ShellState.gameMode && !ShellState.lockScreenOpen && !ShellState.zenMode
         command: ["cava", "-p", Quickshell.env("HOME") + "/.config/quickshell/cava.conf"]
 
         stdout: SplitParser {

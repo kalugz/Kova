@@ -30,6 +30,7 @@ TARGETS=(
     "$CONFIG_DIR/gtk-4.0"
     "$CONFIG_DIR/starship.toml"
     "$HOME/.zshrc"
+    "$BIN_DIR/kova_common.py"
     "$BIN_DIR/rice-theme"
     "$BIN_DIR/qs-capture"
     "$BIN_DIR/qs-depth"

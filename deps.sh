@@ -91,7 +91,9 @@ run() {
 detect_priv_esc() {
     if [[ "$EUID" -eq 0 ]]; then
         echo ""
-    elif command -v doas >/dev/null 2>&1; then
+    elif [[ -n "${KOVA_PRIV_CMD:-}" ]] && command -v "$KOVA_PRIV_CMD" >/dev/null 2>&1; then
+        echo "$KOVA_PRIV_CMD"
+    elif command -v doas >/dev/null 2>&1 && [[ -r /etc/doas.conf ]]; then
         echo "doas"
     elif command -v sudo >/dev/null 2>&1; then
         echo "sudo"
@@ -101,6 +103,15 @@ detect_priv_esc() {
     else
         err "Neither 'doas' nor 'sudo' found. Install packages manually or run with privileges."
         exit 1
+    fi
+}
+
+dnf_install_safe() {
+    local priv="$1"; shift
+    if dnf --version 2>/dev/null | head -n 1 | grep -qi "dnf5"; then
+        run ${priv:+$priv} dnf install -y --skip-unavailable "$@"
+    else
+        run ${priv:+$priv} dnf install -y --skip-broken "$@"
     fi
 }
 
@@ -650,8 +661,6 @@ install_gpu_drivers() {
                         ;;
                     gentoo)
                         local nv_lic="x11-drivers/nvidia-drivers NVIDIA-r2"
-                        gentoo_write_portage_config "package.license" "kova-gpu" "$nv_lic" "$priv"
-
                         local eflags=()
                         mapfile -t eflags < <(gentoo_emerge_flags)
                         local nv_pkgs=(gui-libs/egl-wayland media-libs/vulkan-loader)
@@ -659,6 +668,7 @@ install_gpu_drivers() {
 
                         if $nv_loaded; then
                             ok "NVIDIA kernel driver already active; ensuring Wayland/Vulkan helpers..."
+                            gentoo_write_portage_config "package.license" "kova-gpu" "$nv_lic" "$priv"
                             run ${priv:+$priv} emerge "${eflags[@]}" "${nv_pkgs[@]}" || \
                                 warn "Could not emerge some NVIDIA Wayland helper packages."
                         else
@@ -671,6 +681,7 @@ install_gpu_drivers() {
                                 [[ "${ans,,}" == "y" || "${ans,,}" == "yes" ]] && do_nv=true
                             fi
                             if $do_nv; then
+                                gentoo_write_portage_config "package.license" "kova-gpu" "$nv_lic" "$priv"
                                 run ${priv:+$priv} emerge "${eflags[@]}" x11-drivers/nvidia-drivers "${nv_pkgs[@]}" || \
                                     warn "NVIDIA emerge reported errors; ensure kernel sources & VIDEO_CARDS=\"nvidia\" are configured."
                                 info "NVIDIA tip: set VIDEO_CARDS=\"nvidia\" in /etc/portage/make.conf and add 'nvidia_drm.modeset=1' to your kernel cmdline."
@@ -711,7 +722,7 @@ install_gpu_drivers() {
                 case "$family" in
                     arch)
                         info "Ensuring AMD Mesa/Vulkan/VA-API packages..."
-                        run ${priv:+$priv} pacman -S --needed --noconfirm mesa vulkan-radeon libva-mesa-driver || true
+                        run ${priv:+$priv} pacman -S --needed --noconfirm mesa vulkan-radeon || true
                         ;;
                     gentoo)
                         info "Ensuring AMD Mesa/Vulkan/VA-API packages via Portage..."
@@ -726,7 +737,7 @@ install_gpu_drivers() {
                         run ${priv:+$priv} emerge "${eflags[@]}" media-libs/mesa media-libs/vulkan-loader || true
                         ;;
                     fedora)
-                        run ${priv:+$priv} dnf install -y --skip-unavailable mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers || true
+                        dnf_install_safe "$priv" mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers || true
                         ;;
                     debian)
                         run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers mesa-va-drivers || true
@@ -764,10 +775,10 @@ install_gpu_drivers() {
                         run ${priv:+$priv} emerge "${eflags[@]}" "${intel_pkgs[@]}" || true
                         ;;
                     fedora)
-                        run ${priv:+$priv} dnf install -y --skip-unavailable mesa-dri-drivers mesa-vulkan-drivers intel-media-driver || true
+                        dnf_install_safe "$priv" mesa-dri-drivers mesa-vulkan-drivers intel-media-driver || true
                         ;;
                     debian)
-                        run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers intel-media-driver || true
+                        run ${priv:+$priv} apt-get install -y mesa-vulkan-drivers intel-media-va-driver || true
                         ;;
                     opensuse)
                         run ${priv:+$priv} zypper --non-interactive --ignore-unknown install --no-recommends Mesa-dri libvulkan_intel intel-media-driver || true
@@ -887,6 +898,7 @@ install_deps() {
             # media/cava, capture/recording, clipboard, Wi-Fi/BT, terminal/shell & fonts.
             local official_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
+                xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
                 quickshell matugen awww
                 lua python python-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-pulse wireplumber playerctl cava
@@ -921,6 +933,9 @@ install_deps() {
                 return 0
             fi
 
+            # Sync package databases before querying pacman -Si so fresh installs don't misclassify official packages as AUR
+            run ${priv:+$priv} pacman -Sy --noconfirm || true
+
             # Split packages cleanly into official pacman repos vs AUR fallback
             for pkg in "${official_pkgs[@]}" "${optional_pkgs[@]}"; do
                 if pacman -Si "$pkg" >/dev/null 2>&1; then
@@ -952,12 +967,16 @@ install_deps() {
             ;;
 
         debian)
+            local deb_browser="firefox"
+            if ! apt-cache show firefox >/dev/null 2>&1 && apt-cache show firefox-esr >/dev/null 2>&1; then
+                deb_browser="firefox-esr"
+            fi
             local deb_pkgs=(
                 git curl jq lua5.4 python3 python3-pil xdg-utils libnotify-bin
                 pipewire pipewire-pulse wireplumber playerctl cava
                 grim slurp wf-recorder wl-clipboard
                 network-manager bluez
-                kitty firefox nemo neovim btop
+                kitty "$deb_browser" nemo neovim btop
                 zsh zsh-autosuggestions zsh-syntax-highlighting
                 fzf fd-find ripgrep qt6ct fonts-inter fontconfig
             )
@@ -1012,7 +1031,8 @@ install_deps() {
 
             local fed_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
-                quickshell matugen awww swww
+                xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+                quickshell matugen awww
                 lua python3 python3-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-utils pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp satty wf-recorder cliphist wl-clipboard
@@ -1027,8 +1047,11 @@ install_deps() {
             fi
 
             info "Installing available packages via dnf..."
-            run ${priv:+$priv} dnf install -y --skip-unavailable "${fed_pkgs[@]}" || \
+            dnf_install_safe "$priv" "${fed_pkgs[@]}" || \
                 warn "Some optional Fedora packages were unavailable; check verify output below."
+            if ! command -v awww >/dev/null 2>&1 && ! command -v swww >/dev/null 2>&1; then
+                dnf_install_safe "$priv" swww || true
+            fi
             install_nerd_font_fallback
             install_cursor_fallback
             install_spotify_fallback
@@ -1112,7 +1135,8 @@ install_deps() {
                 x11-terms/kitty gnome-extra/nemo app-editors/neovim sys-process/btop
                 app-shells/zsh app-shells/starship app-shells/zsh-autosuggestions app-shells/zsh-syntax-highlighting
                 app-misc/fastfetch sys-apps/eza app-shells/zoxide app-shells/fzf sys-apps/fd sys-apps/ripgrep
-                dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtimageformats x11-themes/adw-gtk3
+                dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtwayland dev-qt/qtimageformats x11-themes/adw-gtk3
+                gui-libs/xdg-desktop-portal-hyprland
                 media-fonts/inter media-fonts/jetbrains-mono media-libs/fontconfig
             )
             # Polkit GUI agent: prefer hyprpolkitagent if an overlay provides it, else lightweight Qt6 lxqt-policykit

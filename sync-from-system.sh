@@ -13,8 +13,14 @@ for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4
 done
 
 for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
+    src_real="$(readlink -f "$HOME/.config/$dir" 2>/dev/null || true)"
+    dst_real="$(readlink -f "$REPO_DIR/config/$dir" 2>/dev/null || true)"
+    if [[ -n "$src_real" && "$src_real" == "$dst_real" ]]; then
+        echo "  [skip] $dir is already symlinked into repo — no copy needed."
+        continue
+    fi
     rm -rf "$REPO_DIR/config/$dir"
-    cp -a "$HOME/.config/$dir" "$REPO_DIR/config/$dir"
+    cp -aL "$HOME/.config/$dir" "$REPO_DIR/config/$dir"
 done
 
 # Clean up machine-specific backups, personal monitors/notes/todos/profiles/user rules, and generated caches
@@ -46,27 +52,27 @@ with open(p, "w", encoding="utf-8") as f:
 PY
 fi
 
-cp -a "$HOME/.config/starship.toml" "$REPO_DIR/config/starship.toml"
-cp -a "$HOME/.zshrc" "$REPO_DIR/zshrc"
-cp -a \
-    "$HOME/.local/bin/rice-theme" \
-    "$HOME/.local/bin/qs-cliphist" \
-    "$HOME/.local/bin/qs-record" \
-    "$HOME/.local/bin/qs-netbt" \
-    "$HOME/.local/bin/qs-eq" \
-    "$HOME/.local/bin/qs-hypr-sync" \
-    "$HOME/.local/bin/qs-wallhaven" \
-    "$HOME/.local/bin/qs-lyrics" \
-    "$HOME/.local/bin/qs-theme" \
-    "$HOME/.local/bin/qs-capture" \
-    "$HOME/.local/bin/qs-updates" \
-    "$HOME/.local/bin/qs-sysmon" \
-    "$HOME/.local/bin/qs-display" \
-    "$HOME/.local/bin/kova-ctl" \
-    "$HOME/.local/bin/kova-update" \
-    "$HOME/.local/bin/vitrum-ctl" \
-    "$HOME/.local/bin/vitrum-update" \
-    "$REPO_DIR/local/bin/"
+safe_sync_file() {
+    local src="$1" dst="$2"
+    [[ -e "$src" ]] || return 0
+    local sr dr
+    sr="$(readlink -f "$src" 2>/dev/null || true)"
+    dr="$(readlink -f "$dst" 2>/dev/null || true)"
+    [[ -n "$sr" && "$sr" == "$dr" ]] && return 0
+    cp -aL "$src" "$dst"
+}
+
+safe_sync_file "$HOME/.config/starship.toml" "$REPO_DIR/config/starship.toml"
+safe_sync_file "$HOME/.zshrc" "$REPO_DIR/zshrc"
+for _bin in \
+    kova_common.py rice-theme qs-cliphist qs-record qs-netbt qs-eq qs-fastfetch \
+    qs-hypr-sync qs-wallhaven qs-lyrics qs-theme qs-capture qs-depth qs-livewall \
+    qs-shader qs-scratchpad qs-cursor-tint qs-disks qs-updates qs-sysmon qs-display \
+    kova-ctl kova-sddm kova-update; do
+    safe_sync_file "$HOME/.local/bin/$_bin" "$REPO_DIR/local/bin/$_bin"
+done
+mkdir -p "$REPO_DIR/local/share/applications"
+safe_sync_file "$HOME/.local/share/applications/kova-disks.desktop" "$REPO_DIR/local/share/applications/kova-disks.desktop"
 
 echo "==> Synced live Kova configs into $REPO_DIR"
 [[ -d "$REPO_DIR/.git" ]] && git -C "$REPO_DIR" status -s || true

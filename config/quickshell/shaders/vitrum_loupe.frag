@@ -37,7 +37,7 @@ vec3 sampleSharp(vec2 screenPx) {
 }
 
 vec3 sampleSmooth(vec2 screenPx) {
-    vec2 uv = clamp((screenPx + vec2(0.5)) / max(uScreenSize, vec2(1.0)), vec2(0.0005), vec2(0.9995));
+    vec2 uv = clamp(screenPx / max(uScreenSize, vec2(1.0)), vec2(0.0005), vec2(0.9995));
     return texture(uScreen, uv).rgb;
 }
 

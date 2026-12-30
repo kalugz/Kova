@@ -15,8 +15,10 @@ import os
 import pwd
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 
 SYSTEM_THEME_DIR = "/usr/share/sddm/themes/kova"
 SYSTEM_CONF_DIR = "/etc/sddm.conf.d"
@@ -38,16 +40,105 @@ DISTRO_ICONS = {
 }
 
 
-def resolve_real_home():
-    """When invoked via doas/sudo, read the invoking desktop user's Kova configs instead of /root."""
+def resolve_invoking_user():
+    """Return (home_dir, uid, gid) for the desktop user invoking doas/sudo."""
     for env_key in ("DOAS_USER", "SUDO_USER"):
         u = os.environ.get(env_key, "").strip()
         if u and u != "root":
             try:
-                return pwd.getpwnam(u).pw_dir
+                pw = pwd.getpwnam(u)
+                return pw.pw_dir, pw.pw_uid, pw.pw_gid
             except KeyError:
                 pass
-    return os.path.expanduser("~")
+    uid = os.getuid()
+    gid = os.getgid()
+    try:
+        pw = pwd.getpwuid(uid)
+        return pw.pw_dir, uid, gid
+    except KeyError:
+        return os.path.expanduser("~"), uid, gid
+
+
+def resolve_real_home():
+    """When invoked via doas/sudo, read the invoking desktop user's Kova configs instead of /root."""
+    return resolve_invoking_user()[0]
+
+
+def expand_for_home(path_str, user_home):
+    s = str(path_str or "").strip()
+    if s == "~":
+        return user_home
+    if s.startswith("~/"):
+        return os.path.join(user_home, s[2:])
+    return s
+
+
+def _is_valid_image_file(path, expected_uid=None):
+    """Safely open a non-symlink regular image file and verify ownership & magic bytes."""
+    if not path:
+        return False
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags)
+    except OSError:
+        return False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return False
+        if st.st_size <= 0 or st.st_size > 64 * 1024 * 1024:
+            return False
+        if os.geteuid() == 0 and expected_uid is not None and expected_uid != 0:
+            real_p = os.path.realpath(path)
+            is_system_wall = real_p.startswith(("/usr/share/", "/usr/local/share/"))
+            if st.st_uid != expected_uid and not is_system_wall:
+                return False
+        head = os.read(fd, 16)
+        is_png = head.startswith(b"\x89PNG\r\n\x1a\n")
+        is_jpg = head.startswith(b"\xff\xd8\xff")
+        is_webp = len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+        is_bmp = head.startswith(b"BM")
+        return is_png or is_jpg or is_webp or is_bmp
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def _safe_copy_regular(src, dst, expected_uid=None):
+    """Copy a validated regular non-symlink image file atomically into dst."""
+    if not _is_valid_image_file(src, expected_uid=expected_uid):
+        return False
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        in_fd = os.open(src, flags)
+    except OSError:
+        return False
+    tmp_path = None
+    try:
+        out_fd, tmp_path = tempfile.mkstemp(prefix=".kova-img-", dir=os.path.dirname(dst))
+        try:
+            with os.fdopen(in_fd, "rb") as fin, os.fdopen(out_fd, "wb") as fout:
+                in_fd = -1
+                out_fd = -1
+                shutil.copyfileobj(fin, fout, 1024 * 1024)
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, dst)
+            tmp_path = None
+            return True
+        finally:
+            if out_fd >= 0:
+                os.close(out_fd)
+    except OSError:
+        return False
+    finally:
+        if in_fd >= 0:
+            os.close(in_fd)
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
 
 def resolve_repo_dir(user_home):
@@ -112,7 +203,7 @@ def resolve_wallpaper(user_home, state):
     cands = []
     w = str(state.get("currentWallpaper", "") or state.get("wallpaper", "")).strip()
     if w:
-        cands.append(os.path.expanduser(w))
+        cands.append(expand_for_home(w, user_home))
     raw_mw = state.get("monitorWallpapersJson", "")
     if isinstance(raw_mw, str) and raw_mw.strip():
         try:
@@ -120,7 +211,7 @@ def resolve_wallpaper(user_home, state):
             if isinstance(mw, dict):
                 for val in mw.values():
                     if isinstance(val, str) and val.strip():
-                        cands.append(os.path.expanduser(val.strip()))
+                        cands.append(expand_for_home(val.strip(), user_home))
         except Exception:
             pass
     # Also check Kova's last wallpaper cache if present
@@ -130,9 +221,10 @@ def resolve_wallpaper(user_home, state):
     ):
         if os.path.isfile(p):
             try:
-                wp = open(p, encoding="utf-8", errors="ignore").read().strip()
+                with open(p, encoding="utf-8", errors="ignore") as f:
+                    wp = f.read().strip()
                 if wp:
-                    cands.append(os.path.expanduser(wp))
+                    cands.append(expand_for_home(wp, user_home))
             except OSError:
                 pass
 
@@ -242,7 +334,7 @@ def build_theme_conf(user_home, wall_filename, avatar_filename, depth_filename="
     return "\n".join(lines), state
 
 
-def stage_theme(user_home, repo_dir, dest_dir):
+def stage_theme(user_home, repo_dir, dest_dir, inv_uid=None, inv_gid=None):
     src_dir = os.path.join(repo_dir, "sddm", "kova")
     if not os.path.isfile(os.path.join(src_dir, "Main.qml")):
         print(f"Error: Kova SDDM theme source not found at {src_dir}", file=sys.stderr)
@@ -271,11 +363,13 @@ def stage_theme(user_home, repo_dir, dest_dir):
         ext = os.path.splitext(wall_src)[1].lower()
         if ext not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
             ext = ".jpg"
-        wall_filename = "wallpaper" + ext
-        shutil.copy2(wall_src, os.path.join(dest_dir, wall_filename))
+        cand_wall = "wallpaper" + ext
+        if _safe_copy_regular(wall_src, os.path.join(dest_dir, cand_wall), expected_uid=inv_uid):
+            wall_filename = cand_wall
 
         # Sync foreground depth cutout PNG into SDDM theme when Depth Lockscreen is enabled
-        if bool(state.get("lockDepthEnabled", False)):
+        # Always drop privileges to the invoking user so qs-depth NEVER runs as root!
+        if wall_filename and bool(state.get("lockDepthEnabled", False)):
             depth_bin = os.path.join(repo_dir, "local/bin/qs-depth")
             if not os.path.isfile(depth_bin):
                 depth_bin = os.path.join(user_home, ".local/bin/qs-depth")
@@ -286,29 +380,47 @@ def stage_theme(user_home, repo_dir, dest_dir):
                     sens = 0.55
                 eng = str(state.get("lockDepthEngine", "auto") or "auto")
                 try:
+                    run_kwargs = {
+                        "capture_output": True,
+                        "text": True,
+                        "timeout": 30,
+                        "env": {**os.environ, "HOME": user_home},
+                    }
+                    if os.geteuid() == 0 and inv_uid is not None and inv_uid != 0:
+                        run_kwargs["user"] = inv_uid
+                        if inv_gid is not None:
+                            run_kwargs["group"] = inv_gid
+                        run_kwargs["extra_groups"] = []
                     r = subprocess.run(
                         [sys.executable, depth_bin, "generate", wall_src, "--sensitivity", f"{sens:.2f}", "--engine", eng],
-                        capture_output=True, text=True, timeout=30,
-                        env={**os.environ, "HOME": user_home},
+                        **run_kwargs,
                     )
                     if r.returncode == 0 and r.stdout.strip():
                         dobj = json.loads(r.stdout.strip())
                         mp = str(dobj.get("maskPath", "") or "")
-                        if dobj.get("ok") and mp and os.path.isfile(mp):
+                        if dobj.get("ok") and mp and _safe_copy_regular(mp, os.path.join(dest_dir, "depth.png"), expected_uid=inv_uid):
                             depth_filename = "depth.png"
-                            shutil.copy2(mp, os.path.join(dest_dir, depth_filename))
                 except Exception:
                     pass
 
     avatar_src = os.path.join(user_home, ".face")
     avatar_filename = ""
-    if os.path.isfile(avatar_src):
+    if _safe_copy_regular(avatar_src, os.path.join(dest_dir, "avatar.png"), expected_uid=inv_uid):
         avatar_filename = "avatar.png"
-        shutil.copy2(avatar_src, os.path.join(dest_dir, avatar_filename))
 
     conf_text, state = build_theme_conf(user_home, wall_filename, avatar_filename, depth_filename)
-    with open(os.path.join(dest_dir, "theme.conf"), "w", encoding="utf-8") as f:
-        f.write(conf_text)
+    fd, tmp_conf = tempfile.mkstemp(prefix=".theme-conf-", dir=dest_dir)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(conf_text)
+        os.chmod(tmp_conf, 0o644)
+        os.replace(tmp_conf, os.path.join(dest_dir, "theme.conf"))
+    except OSError:
+        try:
+            os.unlink(tmp_conf)
+        except OSError:
+            pass
+        raise
 
     return state
 
@@ -395,14 +507,20 @@ def _chmod_theme_tree(root_dir):
     for dp, dns, fns in os.walk(root_dir):
         os.chmod(dp, 0o755)
         for fn in fns:
-            os.chmod(os.path.join(dp, fn), 0o644)
+            fp = os.path.join(dp, fn)
+            if not os.path.islink(fp):
+                os.chmod(fp, 0o644)
 
 
 def _write_sddm_dropin(state):
     os.makedirs(SYSTEM_CONF_DIR, exist_ok=True)
-    if os.path.isfile(SYSTEM_CONF_FILE):
+    bak_path = SYSTEM_CONF_FILE + ".bak"
+    if os.path.isfile(SYSTEM_CONF_FILE) and not os.path.exists(bak_path):
         try:
-            shutil.copy2(SYSTEM_CONF_FILE, SYSTEM_CONF_FILE + ".bak")
+            with open(SYSTEM_CONF_FILE, encoding="utf-8", errors="ignore") as f:
+                first_line = f.readline()
+            if "# Managed by Kova SDDM Theme" not in first_line:
+                shutil.copy2(SYSTEM_CONF_FILE, bak_path)
         except OSError:
             pass
     cur_theme = clean_val(state.get("cursorTheme", "Vimix-cursors"), "Vimix-cursors")
@@ -419,21 +537,28 @@ def _write_sddm_dropin(state):
         f"CursorSize={cur_size}",
         "",
     ])
-    tmp = SYSTEM_CONF_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(content)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, SYSTEM_CONF_FILE)
+    fd, tmp = tempfile.mkstemp(prefix=".20-kova-", dir=SYSTEM_CONF_DIR)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, SYSTEM_CONF_FILE)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
-def cmd_install_or_sync(user_home, repo_dir, write_conf=True):
+def cmd_install_or_sync(user_home, repo_dir, write_conf=True, inv_uid=None, inv_gid=None):
     if os.geteuid() != 0:
         priv = "doas" if shutil.which("doas") else "sudo"
         action = "install" if write_conf else "sync"
         print(f"Root privileges required. Run:\n  {priv} {os.path.realpath(__file__)} {action}", file=sys.stderr)
         sys.exit(1)
 
-    state = stage_theme(user_home, repo_dir, SYSTEM_THEME_DIR)
+    state = stage_theme(user_home, repo_dir, SYSTEM_THEME_DIR, inv_uid=inv_uid, inv_gid=inv_gid)
     _chmod_theme_tree(SYSTEM_THEME_DIR)
     if write_conf or os.path.isfile(SYSTEM_CONF_FILE):
         _write_sddm_dropin(state)
@@ -453,8 +578,19 @@ def cmd_uninstall():
 
     bak = SYSTEM_CONF_FILE + ".bak"
     if os.path.isfile(bak):
-        os.replace(bak, SYSTEM_CONF_FILE)
-        print(f"[OK] Restored {SYSTEM_CONF_FILE} from backup.")
+        try:
+            with open(bak, encoding="utf-8", errors="ignore") as f:
+                first_line = f.readline()
+        except OSError:
+            first_line = ""
+        if "# Managed by Kova SDDM Theme" in first_line:
+            os.remove(bak)
+            if os.path.isfile(SYSTEM_CONF_FILE):
+                os.remove(SYSTEM_CONF_FILE)
+            print(f"[OK] Removed {SYSTEM_CONF_FILE} (ignored self-referential backup).")
+        else:
+            os.replace(bak, SYSTEM_CONF_FILE)
+            print(f"[OK] Restored {SYSTEM_CONF_FILE} from backup.")
     elif os.path.isfile(SYSTEM_CONF_FILE):
         os.remove(SYSTEM_CONF_FILE)
         print(f"[OK] Removed {SYSTEM_CONF_FILE}")
@@ -467,7 +603,7 @@ def cmd_uninstall():
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else "status"
-    user_home = resolve_real_home()
+    user_home, inv_uid, inv_gid = resolve_invoking_user()
     repo_dir = resolve_repo_dir(user_home)
 
     if cmd in ("-h", "--help", "help"):
@@ -475,15 +611,18 @@ def main():
     elif cmd == "status":
         cmd_status(user_home, repo_dir, as_json=("--json" in args))
     elif cmd == "stage":
+        if os.geteuid() == 0:
+            print("Error: 'stage' must not be run as root.", file=sys.stderr)
+            sys.exit(1)
         dest = os.path.expanduser(args[1]) if len(args) >= 2 else os.path.join(user_home, ".cache/kova/sddm-preview")
-        stage_theme(user_home, repo_dir, dest)
+        stage_theme(user_home, repo_dir, dest, inv_uid=inv_uid, inv_gid=inv_gid)
         print(dest)
     elif cmd == "preview":
         cmd_preview(user_home, repo_dir)
     elif cmd == "install":
-        cmd_install_or_sync(user_home, repo_dir, write_conf=True)
+        cmd_install_or_sync(user_home, repo_dir, write_conf=True, inv_uid=inv_uid, inv_gid=inv_gid)
     elif cmd == "sync":
-        cmd_install_or_sync(user_home, repo_dir, write_conf=False)
+        cmd_install_or_sync(user_home, repo_dir, write_conf=False, inv_uid=inv_uid, inv_gid=inv_gid)
     elif cmd == "uninstall":
         cmd_uninstall()
     else:

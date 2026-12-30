@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Multi-distro system package update checker & terminal upgrader for Vitrum
+# Multi-distro system package update checker & terminal upgrader for Kova
 set -euo pipefail
 
 CMD="${1:-check}"
 
 if [[ "$CMD" == "check" ]]; then
     python3 - <<'PY'
-import json, shutil, subprocess
+import json, os, shutil, subprocess
+
+ENV_C = {**os.environ, "LC_ALL": "C"}
 
 def run(cmd):
     try:
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25)
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=25, env=ENV_C)
         return r.returncode, r.stdout.strip()
     except Exception:
         return -1, ""
@@ -60,11 +62,13 @@ print(json.dumps({
 }))
 PY
 elif [[ "$CMD" == "upgrade" ]]; then
-    PRIV="sudo"
+    PRIV=""
     if [[ "$EUID" -eq 0 ]]; then
         PRIV=""
-    elif command -v doas >/dev/null 2>&1; then
+    elif command -v doas >/dev/null 2>&1 && [[ -r /etc/doas.conf ]]; then
         PRIV="doas"
+    elif command -v sudo >/dev/null 2>&1; then
+        PRIV="sudo"
     fi
 
     if command -v paru >/dev/null 2>&1; then
@@ -86,5 +90,20 @@ elif [[ "$CMD" == "upgrade" ]]; then
     else
         UP_CMD="echo 'No supported package manager detected.'"
     fi
-    exec kitty -e bash -lc "echo '==> Kova System Update ($UP_CMD)'; echo ''; $UP_CMD; echo ''; read -rp 'Done! Press Enter to close...'"
+    TERM_CMD=""
+    for t in kitty foot ghostty alacritty wezterm; do
+        if command -v "$t" >/dev/null 2>&1; then
+            TERM_CMD="$t"
+            break
+        fi
+    done
+    if [[ -n "$TERM_CMD" ]]; then
+        exec "$TERM_CMD" -e bash -lc "echo '==> Kova System Update ($UP_CMD)'; echo ''; $UP_CMD; echo ''; read -rp 'Done! Press Enter to close...'"
+    else
+        echo "No supported terminal found to run: $UP_CMD" >&2
+        exit 1
+    fi
+else
+    echo "Usage: qs-updates [check|upgrade]" >&2
+    exit 1
 fi

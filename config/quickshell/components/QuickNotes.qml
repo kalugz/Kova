@@ -381,7 +381,7 @@ PanelWindow {
                             id: cpNoteM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (noteEdit.text.length > 0) {
-                                    Quickshell.execDetached(["wl-copy", "--type", "text/plain;charset=utf-8", noteEdit.text]);
+                                    Quickshell.execDetached(["wl-copy", "--type", "text/plain;charset=utf-8", "--", noteEdit.text]);
                                     notesWin.copied = true;
                                     feedbackReset.restart();
                                 }

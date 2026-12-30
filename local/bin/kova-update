@@ -13,8 +13,8 @@ if [[ -n "${KOVA_REPO_DIR:-}" ]]; then
 elif [[ -n "${VITRUM_REPO_DIR:-}" ]]; then
     REPO_DIR="$VITRUM_REPO_DIR"
 elif [[ -f "$STATE_FILE" ]]; then
-    # shellcheck disable=SC1090
-    source "$STATE_FILE"
+    # Parse REPO_DIR safely as data (never `source` user-writable state files)
+    REPO_DIR="$(awk -F= '/^REPO_DIR=/{sub(/^REPO_DIR=/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "$STATE_FILE" 2>/dev/null || true)"
 fi
 if [[ -z "$REPO_DIR" || ! -d "$REPO_DIR/.git" ]]; then
     if [[ -d "$HOME/Kova/.git" ]]; then
@@ -153,24 +153,42 @@ mkdir -p "$BACKUP_DIR" "$HOME/.config" "$HOME/.local/bin"
 for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0; do
     [[ -e "$HOME/.config/$dir" ]] && cp -aL "$HOME/.config/$dir" "$BACKUP_DIR/$dir" 2>/dev/null || true
 done
-ls -1dt "$BACKUP_ROOT"/* 2>/dev/null | tail -n +6 | xargs -r rm -rf --
+# Prune old backups safely (keep 5 newest, handles spaces in paths)
+if [[ -d "$BACKUP_ROOT" ]]; then
+    mapfile -t _all_baks < <(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+    if (( ${#_all_baks[@]} > 5 )); then
+        for _old_bak in "${_all_baks[@]:5}"; do
+            [[ -n "$_old_bak" && "$_old_bak" == "$BACKUP_ROOT/"* ]] && rm -rf -- "$_old_bak"
+        done
+    fi
+fi
 
 restore_preserved_state() {
     if [[ -f "$TMP_PRESERVE/state.json" ]]; then
-        python3 - "$HOME/.config/quickshell/state.json" "$TMP_PRESERVE/state.json" <<'PY'
-import json, sys
+        python3 - "$HOME/.config/quickshell/state.json" "$TMP_PRESERVE/state.json" <<'PY' || true
+import json, os, sys, tempfile
 repo_path, user_path = sys.argv[1:3]
 try:
     with open(repo_path, "r", encoding="utf-8") as f:
         merged = json.load(f)
+    if not isinstance(merged, dict):
+        merged = {}
 except Exception:
     merged = {}
 with open(user_path, "r", encoding="utf-8") as f:
     user_data = json.load(f)
-merged.update(user_data)
-with open(repo_path, "w", encoding="utf-8") as f:
-    json.dump(merged, f, indent=4, sort_keys=True)
-    f.write("\n")
+if isinstance(user_data, dict):
+    merged.update(user_data)
+os.makedirs(os.path.dirname(os.path.abspath(repo_path)), exist_ok=True)
+fd, tmp = tempfile.mkstemp(prefix=".state-", dir=os.path.dirname(os.path.abspath(repo_path)))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(merged, f, indent=4, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, repo_path)
+except Exception:
+    try: os.unlink(tmp)
+    except OSError: pass
 PY
     fi
     [[ -f "$TMP_PRESERVE/todos.json" ]]         && cp -a "$TMP_PRESERVE/todos.json"         "$HOME/.config/quickshell/todos.json"
@@ -206,14 +224,17 @@ if [[ "$BEHIND" -gt 0 ]]; then
 fi
 
 # 5. Apply updated configs & helper scripts cleanly (respecting symlink vs copy installs)
-chmod +x "$REPO_DIR/local/bin/"* 2>/dev/null || true
+for _bin in "$REPO_DIR/local/bin/"*; do
+    [[ -f "$_bin" && ! "$_bin" == *.py ]] && chmod +x "$_bin" 2>/dev/null || true
+done
 
 if [[ "$IS_SYMLINK_INSTALL" == "1" ]]; then
-    # Symlinks already point into $REPO_DIR/config/* — keep them intact and link any new binaries
+    # Symlinks already point into $REPO_DIR/config/* — keep them intact and link any new binaries (skip dirs like __pycache__)
     if [[ -d "$REPO_DIR/local/bin" ]]; then
         for src in "$REPO_DIR/local/bin/"*; do
-            [[ -e "$src" || -L "$src" ]] || continue
+            [[ -f "$src" || -L "$src" ]] || continue
             name="$(basename "$src")"
+            [[ "$name" == "__pycache__" || "$name" == *.pyc ]] && continue
             dst="$HOME/.local/bin/$name"
             if [[ -L "$dst" && "$(readlink -f "$dst" || true)" == "$(readlink -f "$src" || true)" ]]; then
                 continue
@@ -241,8 +262,9 @@ else
 
     if [[ -d "$REPO_DIR/local/bin" ]]; then
         for src in "$REPO_DIR/local/bin/"*; do
-            [[ -e "$src" || -L "$src" ]] || continue
+            [[ -f "$src" || -L "$src" ]] || continue
             name="$(basename "$src")"
+            [[ "$name" == "__pycache__" || "$name" == *.pyc ]] && continue
             dst="$HOME/.local/bin/$name"
             if [[ "$(readlink -f "$src" 2>/dev/null || true)" != "$(readlink -f "$dst" 2>/dev/null || true)" ]]; then
                 cp -a "$src" "$dst"

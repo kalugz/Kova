@@ -294,13 +294,15 @@ def ansi_to_html(raw: str) -> str:
                 parts.append(wrap(seg))
                 col += len(seg)
             params_str, cmd = m.group(1), m.group(2)
+            first_param = params_str.split(";", 1)[0].lstrip("?") if params_str else "1"
+            p_val = int(first_param) if first_param.isdigit() else 1
             if cmd == "G":
-                target = max(1, int(params_str or "1")) - 1
+                target = max(1, p_val) - 1
                 pad = max(1, target - col) if col > 0 else max(0, target - col)
                 parts.append(" " * pad)
                 col += pad
             elif cmd == "C":
-                pad = max(1, int(params_str or "1"))
+                pad = max(1, p_val)
                 parts.append(" " * pad)
                 col += pad
             elif cmd == "m":
@@ -325,10 +327,16 @@ def ansi_to_html(raw: str) -> str:
                     elif code in ANSI_BG:
                         bg = ANSI_BG[code]
                     elif code == 38 and idx + 4 < len(nums) and nums[idx + 1] == 2:
-                        fg = f"#{nums[idx+2]:02x}{nums[idx+3]:02x}{nums[idx+4]:02x}"
+                        r_c = max(0, min(255, nums[idx + 2]))
+                        g_c = max(0, min(255, nums[idx + 3]))
+                        b_c = max(0, min(255, nums[idx + 4]))
+                        fg = f"#{r_c:02x}{g_c:02x}{b_c:02x}"
                         idx += 4
                     elif code == 48 and idx + 4 < len(nums) and nums[idx + 1] == 2:
-                        bg = f"#{nums[idx+2]:02x}{nums[idx+3]:02x}{nums[idx+4]:02x}"
+                        r_c = max(0, min(255, nums[idx + 2]))
+                        g_c = max(0, min(255, nums[idx + 3]))
+                        b_c = max(0, min(255, nums[idx + 4]))
+                        bg = f"#{r_c:02x}{g_c:02x}{b_c:02x}"
                         idx += 4
                     idx += 1
             pos = m.end()

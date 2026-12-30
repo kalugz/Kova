@@ -4,8 +4,16 @@
 set -euo pipefail
 
 OUT_DIR="$HOME/Videos/Recordings"
-LOG_FILE="/tmp/kova-rec.log"
-mkdir -p "$OUT_DIR"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-$HOME/.cache}/kova"
+mkdir -p "$OUT_DIR" "$RUNTIME_DIR"
+chmod 700 "$RUNTIME_DIR" 2>/dev/null || true
+LOG_FILE="$RUNTIME_DIR/kova-rec.log"
+ACTIVE_FILE_TRACK="$RUNTIME_DIR/kova-rec.current"
+
+safe_notify() {
+    command -v notify-send >/dev/null 2>&1 || return 0
+    notify-send "$@" || true
+}
 
 RECORDER=""
 if command -v wl-screenrec >/dev/null 2>&1; then
@@ -13,7 +21,7 @@ if command -v wl-screenrec >/dev/null 2>&1; then
 elif command -v wf-recorder >/dev/null 2>&1; then
     RECORDER="wf-recorder"
 else
-    notify-send -u critical -a "Recording" "Missing recorder" "Install wf-recorder or wl-screenrec"
+    safe_notify -u critical -a "Recording" -- "Missing recorder" "Install wf-recorder or wl-screenrec"
     exit 1
 fi
 
@@ -42,12 +50,19 @@ stop_recording() {
             is_recording || break
             sleep 0.15
         done
-        LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
+        LAST_FILE=""
+        if [[ -f "$ACTIVE_FILE_TRACK" ]]; then
+            LAST_FILE="$(cat "$ACTIVE_FILE_TRACK" 2>/dev/null || true)"
+            rm -f "$ACTIVE_FILE_TRACK"
+        fi
+        if [[ -z "$LAST_FILE" || ! -s "$LAST_FILE" ]]; then
+            LAST_FILE="$(ls -t "$OUT_DIR"/rec-*.mp4 2>/dev/null | head -n 1 || true)"
+        fi
         if [[ -n "$LAST_FILE" && -s "$LAST_FILE" ]]; then
-            printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
-            notify-send -a "Recording" "Recording saved" "$(basename "$LAST_FILE") (path copied to clipboard)"
+            command -v wl-copy >/dev/null 2>&1 && printf '%s' "$LAST_FILE" | wl-copy 2>/dev/null || true
+            safe_notify -a "Recording" -- "Recording saved" "$(basename "$LAST_FILE") (path copied to clipboard)"
         else
-            notify-send -a "Recording" "Recording stopped"
+            safe_notify -a "Recording" -- "Recording stopped"
         fi
         command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
     fi
@@ -106,16 +121,18 @@ launch_recorder() {
     if ! kill -0 "$rec_pid" 2>/dev/null; then
         local err_line=""
         err_line="$(tail -n 1 "$LOG_FILE" 2>/dev/null || true)"
-        notify-send -u critical -a "Recording" "Recording failed ($RECORDER)" "${err_line:-Could not start recorder}"
+        rm -f "$ACTIVE_FILE_TRACK"
+        safe_notify -u critical -a "Recording" -- "Recording failed ($RECORDER)" "${err_line:-Could not start recorder}"
         command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
         exit 1
     fi
 
+    printf '%s' "$out_file" > "$ACTIVE_FILE_TRACK"
     command -v qs >/dev/null 2>&1 && qs ipc call shell syncRecorder >/dev/null 2>&1 || true
     if $used_audio; then
-        notify-send -a "Recording" "Recording $target_label ($RECORDER)" "Click the red REC pill or Record button to stop."
+        safe_notify -a "Recording" -- "Recording $target_label ($RECORDER)" "Click the red REC pill or Record button to stop."
     else
-        notify-send -a "Recording" "Recording $target_label (video only)" "Audio unavailable in $RECORDER — click red REC pill to stop."
+        safe_notify -a "Recording" -- "Recording $target_label (video only)" "Audio unavailable in $RECORDER — click red REC pill to stop."
     fi
 }
 
@@ -123,23 +140,35 @@ case "${1:-toggle}" in
     stop)
         stop_recording
         ;;
-    start-screen)
+    toggle|start-screen)
         if is_recording; then
             stop_recording
             exit 0
         fi
-        MONITOR="$(hyprctl monitors -j | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else ms[0]['name'])")"
+        MONITOR="$(hyprctl monitors -j 2>/dev/null | python3 -c "import sys,json; ms=json.load(sys.stdin); f=[m['name'] for m in ms if m.get('focused')]; print(f[0] if f else (ms[0]['name'] if ms else ''))" 2>/dev/null || true)"
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
-        launch_recorder "screen ($MONITOR)" "$FILE" -o "$MONITOR"
+        if [[ -n "$MONITOR" ]]; then
+            launch_recorder "screen ($MONITOR)" "$FILE" -o "$MONITOR"
+        else
+            launch_recorder "screen" "$FILE"
+        fi
         ;;
     start-region)
         if is_recording; then
             stop_recording
             exit 0
         fi
+        if ! command -v slurp >/dev/null 2>&1; then
+            safe_notify -u critical -a "Recording" -- "Missing slurp" "Install slurp for region recording"
+            exit 1
+        fi
         GEOM="$(slurp 2>/dev/null || true)"
         [[ -z "$GEOM" ]] && exit 0
         FILE="$OUT_DIR/rec-$(date +%Y%m%d-%H%M%S).mp4"
         launch_recorder "region" "$FILE" -g "$GEOM"
+        ;;
+    *)
+        echo "Usage: qs-record [toggle|start-screen|start-region|stop]" >&2
+        exit 1
         ;;
 esac

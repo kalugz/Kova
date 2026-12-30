@@ -71,9 +71,22 @@ Singleton {
         } catch (e) {}
     }
 
+    property real lastSoundMs: 0
+
     function schedulePersist() {
         if (!ShellState.notifPersistHistory) return;
         saveDebounce.restart();
+    }
+
+    Connections {
+        target: ShellState
+        function onNotifPersistHistoryChanged() {
+            if (!ShellState.notifPersistHistory) {
+                try { histFile.setText("[]"); } catch (e) {}
+            } else {
+                root.schedulePersist();
+            }
+        }
     }
 
     function persistHistoryNow() {
@@ -96,7 +109,7 @@ Singleton {
     // Grouped notification stacks by application (most recent app first)
     readonly property var groupedHistory: {
         const list = history || [];
-        const byKey = {};
+        const byKey = Object.create(null);
         const groups = [];
         for (let i = 0; i < list.length; i++) {
             const it = list[i];
@@ -234,8 +247,17 @@ Singleton {
             notif: notif
         };
 
-        // Always store in notification history + schedule persistence
-        history = [entry].concat(history).slice(0, maxHistory);
+        // Always store in notification history + untrack evicted entries to avoid C++ memory leaks
+        const combined = [entry].concat(history);
+        if (combined.length > maxHistory) {
+            const evicted = combined.slice(maxHistory);
+            for (let ei = 0; ei < evicted.length; ei++) {
+                if (evicted[ei] && evicted[ei].notif) {
+                    try { evicted[ei].notif.tracked = false; } catch (e) {}
+                }
+            }
+        }
+        history = combined.slice(0, maxHistory);
         schedulePersist();
 
         if (!(ShellState.controlCenterOpen && ShellState.controlCenterTab === 1)) {
@@ -248,9 +270,11 @@ Singleton {
         if ((!dnd && !isMutedApp) || isCritical) {
             activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
             popups = [entry].concat(popups).slice(0, maxPopups);
-            if (ShellState.notifSound && !dnd) {
+            const nowMs = Date.now();
+            if (ShellState.notifSound && !dnd && (nowMs - root.lastSoundMs) > 300) {
+                root.lastSoundMs = nowMs;
                 Quickshell.execDetached([
-                    "bash", "-lc",
+                    "sh", "-c",
                     "command -v canberra-gtk-play >/dev/null 2>&1 && canberra-gtk-play -i message-new-instant || " +
                     "(command -v paplay >/dev/null 2>&1 && [ -f /usr/share/sounds/freedesktop/stereo/message.oga ] && paplay /usr/share/sounds/freedesktop/stereo/message.oga)"
                 ]);

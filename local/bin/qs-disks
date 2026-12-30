@@ -15,10 +15,15 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 
-SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var", "/etc", "[SWAP]"}
+SYSTEM_MOUNTS = {
+    "/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var", "/etc",
+    "/nix", "/opt", "/srv", "/root", "/tmp", "[SWAP]",
+}
+SYSTEM_PREFIXES = ("/boot/", "/usr/", "/var/", "/etc/", "/nix/")
 
 
 def is_gentoo() -> bool:
@@ -41,6 +46,10 @@ def fmt_bytes(n: int | float | None) -> str:
     return f"{val:.1f} TB"
 
 
+def _unescape_mount(path: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), path)
+
+
 def read_proc_mounts() -> dict[str, list[tuple[str, str]]]:
     """Return map of real device path -> list of (mountpoint, fstype), shortest mountpoint first."""
     out: dict[str, list[tuple[str, str]]] = {}
@@ -52,7 +61,7 @@ def read_proc_mounts() -> dict[str, list[tuple[str, str]]]:
                 parts = line.split()
                 if len(parts) < 3:
                     continue
-                dev, mp, fst = parts[0], parts[1].replace("\\040", " "), parts[2]
+                dev, mp, fst = parts[0], _unescape_mount(parts[1]), parts[2]
                 if not dev.startswith("/dev/"):
                     continue
                 real_dev = os.path.realpath(dev)
@@ -89,7 +98,8 @@ def read_drive_temps() -> dict[str, int]:
     temps: dict[str, int] = {}
     for hw in glob.glob("/sys/class/hwmon/hwmon*"):
         try:
-            name = open(os.path.join(hw, "name"), "r", encoding="utf-8").read().strip().lower()
+            with open(os.path.join(hw, "name"), "r", encoding="utf-8") as nf:
+                name = nf.read().strip().lower()
         except OSError:
             continue
         if name not in ("nvme", "drivetemp"):
@@ -98,7 +108,8 @@ def read_drive_temps() -> dict[str, int]:
         if not os.path.isfile(tfile):
             continue
         try:
-            mc = int(open(tfile, "r", encoding="utf-8").read().strip())
+            with open(tfile, "r", encoding="utf-8") as tf:
+                mc = int(tf.read().strip())
             temp_c = int(round(mc / 1000.0))
         except Exception:
             continue
@@ -179,10 +190,9 @@ def build_partition(node: dict, parent_disk: dict, mounts: dict, labels: dict, p
             pass
 
     all_mps = [m[0] for m in m_list] if m_list else ([mp] if mp else [])
-    is_sys = (
-        mp in SYSTEM_MOUNTS
-        or any(m in SYSTEM_MOUNTS for m in all_mps)
-        or (mp.startswith("/boot") if mp else False)
+    is_sys = any(
+        m in SYSTEM_MOUNTS or m.startswith(SYSTEM_PREFIXES)
+        for m in all_mps
     )
     is_swap = mp == "[SWAP]" or fstype == "swap"
 
@@ -286,16 +296,17 @@ def scan_disks() -> dict:
             "canEject": False,
         }
 
+        def _collect_leaf_parts(nodes: list[dict]) -> None:
+            for node in nodes:
+                sub = node.get("children") or []
+                if sub:
+                    _collect_leaf_parts(sub)
+                else:
+                    disk_obj["partitions"].append(build_partition(node, disk_obj, mounts, labels, partlabels, swaps))
+
         children = bd.get("children") or []
         if children:
-            for ch in children:
-                # Flatten dm-crypt / LVM children if present
-                sub = ch.get("children") or []
-                if sub:
-                    for s in sub:
-                        disk_obj["partitions"].append(build_partition(s, disk_obj, mounts, labels, partlabels, swaps))
-                else:
-                    disk_obj["partitions"].append(build_partition(ch, disk_obj, mounts, labels, partlabels, swaps))
+            _collect_leaf_parts(children)
         else:
             # Whole-disk filesystem (common on USB sticks)
             disk_obj["partitions"].append(build_partition(bd, disk_obj, mounts, labels, partlabels, swaps))
@@ -345,7 +356,35 @@ def _udisks_missing() -> dict:
 
 
 def _valid_dev(dev: str) -> bool:
-    return bool(re.match(r"^/dev/[a-zA-Z0-9._-]+$", str(dev or "")))
+    s = str(dev or "")
+    if not re.match(r"^/dev/(?:mapper/)?[a-zA-Z0-9._-]+$", s):
+        return False
+    if ".." in s.split("/"):
+        return False
+    try:
+        st = os.stat(os.path.realpath(s))
+        return stat.S_ISBLK(st.st_mode)
+    except OSError:
+        return False
+
+
+def _last_err_line(stdout: str, stderr: str, fallback: str) -> str:
+    lines = (stderr or stdout or "").strip().splitlines()
+    return lines[-1] if lines else fallback
+
+
+def _run_udisks(args: list[str], timeout: float = 25.0) -> tuple[int, str, str]:
+    try:
+        r = subprocess.run(
+            ["udisksctl"] + args,
+            capture_output=True, text=True, timeout=timeout,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        return r.returncode, r.stdout or "", r.stderr or ""
+    except subprocess.TimeoutExpired:
+        return 124, "", "Operation timed out"
+    except Exception as exc:
+        return 1, "", str(exc)
 
 
 def cmd_mount(dev: str) -> dict:
@@ -353,14 +392,13 @@ def cmd_mount(dev: str) -> dict:
         return {"ok": False, "error": "Invalid device path"}
     if not shutil.which("udisksctl"):
         return _udisks_missing()
-    r = subprocess.run(
-        ["udisksctl", "mount", "-b", dev, "--no-user-interaction"],
-        capture_output=True, text=True, timeout=15,
-    )
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or "Mount failed").strip().splitlines()[-1]
-        return {"ok": False, "error": msg}
-    return {"ok": True, "message": r.stdout.strip()}
+    rc, out, err = _run_udisks(["mount", "-b", dev, "--no-user-interaction"], timeout=15)
+    if rc != 0 and "NotAuthorizedCanObtain" in (err + out):
+        # Internal/fixed drives require interactive Polkit auth
+        rc, out, err = _run_udisks(["mount", "-b", dev], timeout=45)
+    if rc != 0:
+        return {"ok": False, "error": _last_err_line(out, err, "Mount failed")}
+    return {"ok": True, "message": out.strip()}
 
 
 def cmd_unmount(dev: str) -> dict:
@@ -368,18 +406,16 @@ def cmd_unmount(dev: str) -> dict:
         return {"ok": False, "error": "Invalid device path"}
     # Protect system mountpoints
     mounts = read_proc_mounts().get(os.path.realpath(dev), [])
-    if any(mp in SYSTEM_MOUNTS or mp.startswith("/boot") for mp, _ in mounts):
+    if any(mp in SYSTEM_MOUNTS or mp.startswith(SYSTEM_PREFIXES) for mp, _ in mounts):
         return {"ok": False, "error": "Refusing to unmount active system partition"}
     if not shutil.which("udisksctl"):
         return _udisks_missing()
-    r = subprocess.run(
-        ["udisksctl", "unmount", "-b", dev, "--no-user-interaction"],
-        capture_output=True, text=True, timeout=15,
-    )
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or "Unmount failed").strip().splitlines()[-1]
-        return {"ok": False, "error": msg}
-    return {"ok": True, "message": r.stdout.strip() or f"Unmounted {dev}"}
+    rc, out, err = _run_udisks(["unmount", "-b", dev, "--no-user-interaction"], timeout=15)
+    if rc != 0 and "NotAuthorizedCanObtain" in (err + out):
+        rc, out, err = _run_udisks(["unmount", "-b", dev], timeout=45)
+    if rc != 0:
+        return {"ok": False, "error": _last_err_line(out, err, "Unmount failed")}
+    return {"ok": True, "message": out.strip() or f"Unmounted {dev}"}
 
 
 def cmd_eject(disk_dev: str) -> dict:
@@ -398,13 +434,9 @@ def cmd_eject(disk_dev: str) -> dict:
             u = cmd_unmount(p["path"])
             if not u.get("ok"):
                 return u
-    r = subprocess.run(
-        ["udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
-        capture_output=True, text=True, timeout=15,
-    )
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or "Power-off failed").strip().splitlines()[-1]
-        return {"ok": False, "error": msg}
+    rc, out, err = _run_udisks(["power-off", "-b", disk_dev, "--no-user-interaction"], timeout=15)
+    if rc != 0:
+        return {"ok": False, "error": _last_err_line(out, err, "Power-off failed")}
     return {"ok": True, "message": f"Safely ejected {target['model']}"}
 
 

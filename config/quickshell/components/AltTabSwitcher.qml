@@ -198,6 +198,7 @@ PanelWindow {
                                         id: scThumb
                                         anchors.fill: parent
                                         captureSource: tile.modelData.wayland
+                                        constraintSize: Qt.size(220, 150)
                                         live: true
                                         visible: hasContent
                                     }
@@ -208,8 +209,11 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         width: 44; height: 44
                                         source: tile.iconSrc
+                                        sourceSize.width: 64
+                                        sourceSize.height: 64
                                         fillMode: Image.PreserveAspectFit
                                         asynchronous: true
+                                        cache: false
                                     }
 
                                     // Workspace badge
@@ -243,8 +247,11 @@ PanelWindow {
                                         Layout.preferredWidth: 16
                                         Layout.preferredHeight: 16
                                         source: tile.iconSrc
+                                        sourceSize.width: 24
+                                        sourceSize.height: 24
                                         fillMode: Image.PreserveAspectFit
                                         asynchronous: true
+                                        cache: false
                                     }
 
                                     Text {
