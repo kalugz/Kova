@@ -88,8 +88,10 @@ PanelWindow {
                     clip: true
 
                     transform: Translate {
-                        x: toastItem.entered ? 0 : 28
+                        x: toastItem.entered ? 0 : (toastWin.isLeftPos ? -28 : (toastWin.isCenterPos ? 0 : 28))
+                        y: toastItem.entered ? 0 : (toastWin.isCenterPos ? -18 : 0)
                         Behavior on x { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
+                        Behavior on y { NumberAnimation { duration: ShellState.animMs(190); easing.type: Easing.OutExpo } }
                     }
                     opacity: toastItem.entered ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130); easing.type: Easing.OutCubic } }
@@ -124,13 +126,13 @@ PanelWindow {
                                 implicitHeight: 36
                                 Layout.alignment: Qt.AlignTop
 
-                                readonly property bool hasRichBanner: !ShellState.notifCompact && !ShellState.notifPrivacy
-                                    && toastItem.modelData.image && toastItem.modelData.image.length > 0
+                                readonly property string safeBannerUrl: NotificationService.safeImageUrl(toastItem.modelData.image, !!toastItem.modelData.notif)
+                                readonly property bool hasRichBanner: !ShellState.notifCompact && !ShellState.notifPrivacy && safeBannerUrl.length > 0
                                 readonly property string iconSrc: {
                                     if (toastItem.modelData.appIcon && toastItem.modelData.appIcon.length > 0)
                                         return Quickshell.iconPath(toastItem.modelData.appIcon, true);
-                                    if (!hasRichBanner && toastItem.modelData.image && toastItem.modelData.image.length > 0)
-                                        return toastItem.modelData.image;
+                                    if (!hasRichBanner && safeBannerUrl.length > 0)
+                                        return safeBannerUrl;
                                     return "";
                                 }
 
@@ -264,11 +266,12 @@ PanelWindow {
                             }
                         }
 
-                        // Rich inline attached image preview banner (Discord/Telegram photos, screenshots)
+                        // Rich inline attached image preview banner (strict status === Image.Ready guard -> zero missing-texture!)
                         Rectangle {
-                            visible: !ShellState.notifCompact && !ShellState.notifPrivacy
-                                && toastItem.modelData.image && toastItem.modelData.image.length > 0
-                                && bannerImg.status === Image.Ready
+                            readonly property string bannerUrl: (!ShellState.notifCompact && !ShellState.notifPrivacy)
+                                ? NotificationService.safeImageUrl(toastItem.modelData.image, !!toastItem.modelData.notif)
+                                : ""
+                            visible: bannerUrl.length > 0 && bannerImg.status === Image.Ready
                             Layout.fillWidth: true
                             implicitHeight: 132
                             radius: Theme.rMd
@@ -278,9 +281,8 @@ PanelWindow {
                             Image {
                                 id: bannerImg
                                 anchors.fill: parent
-                                source: (!ShellState.notifCompact && !ShellState.notifPrivacy && toastItem.modelData.image)
-                                    ? toastItem.modelData.image
-                                    : ""
+                                source: parent.bannerUrl
+                                visible: status === Image.Ready
                                 sourceSize.width: 480
                                 sourceSize.height: 264
                                 fillMode: Image.PreserveAspectCrop

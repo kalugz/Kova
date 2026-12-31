@@ -78,6 +78,157 @@ ColumnLayout {
         }
     }
 
+    // Card 0: One-Click Full Shell Theme Bundles (6 Curated Looks + Instant Revert)
+    SettingsCard {
+        title: I18n.t("bundleCardTitle")
+        subtitle: I18n.t("bundleCardSub")
+        icon: "󰏘"
+        accentColor: Theme.tertiary
+
+        headerExtra: Rectangle {
+            visible: ShellState.hasPreBundleSnapshot
+            implicitWidth: bndRevRow.implicitWidth + 16
+            implicitHeight: 26
+            radius: 13
+            color: bndRevM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
+            Behavior on color { ColorAnimation { duration: 110 } }
+
+            RowLayout {
+                id: bndRevRow
+                anchors.centerIn: parent
+                spacing: 5
+                Text { text: "󰕌"; font.family: Theme.fontIcon; font.pixelSize: 12; color: bndRevM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
+                Text { text: I18n.t("bundleRevert"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: bndRevM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface }
+            }
+
+            MouseArea {
+                id: bndRevM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.revertThemeBundle()
+            }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            rowSpacing: Theme.gapSm + 2
+            columnSpacing: Theme.gapSm + 2
+
+            Repeater {
+                model: [
+                    { id: "expressive", label: I18n.t("bundleExpressive"), sub: I18n.t("bundleExpressiveSub"), bar: "crown",    alpha: 0.74, solid: false, accent: "#b8c4ff" },
+                    { id: "terminal",   label: I18n.t("bundleTerminal"),   sub: I18n.t("bundleTerminalSub"),   bar: "attached", alpha: 1.00, solid: true,  accent: "#7aa2f7" },
+                    { id: "frost",      label: I18n.t("bundleFrost"),      sub: I18n.t("bundleFrostSub"),      bar: "floating", alpha: 0.54, solid: false, accent: "#88c0d0" },
+                    { id: "neon",       label: I18n.t("bundleNeon"),       sub: I18n.t("bundleNeonSub"),       bar: "island",   alpha: 0.64, solid: false, accent: "#bd93f9" },
+                    { id: "minimal",    label: I18n.t("bundleMinimal"),    sub: I18n.t("bundleMinimalSub"),    bar: "pills",    alpha: 0.88, solid: false, accent: "#cba6f7" },
+                    { id: "espresso",   label: I18n.t("bundleEspresso"),   sub: I18n.t("bundleEspressoSub"),   bar: "crown",    alpha: 0.82, solid: false, accent: "#d79921" }
+                ]
+
+                Rectangle {
+                    id: bndCard
+                    required property var modelData
+                    readonly property bool isCur: ShellState.activeThemeBundle === modelData.id
+
+                    Layout.fillWidth: true
+                    implicitHeight: 132
+                    radius: 16
+                    clip: true
+                    color: isCur ? Theme.primaryContainer : (bndM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                    border.width: isCur ? 2 : 1
+                    border.color: isCur ? Theme.primary : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.10)
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 5
+
+                        StudioDesktopThumb {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            barStyleOverride: bndCard.modelData.bar
+                            barPosOverride: "top"
+                            surfaceOpacityOverride: bndCard.modelData.alpha
+                            solidOverride: bndCard.modelData.solid
+                            showDock: true
+                            thumbRadius: 11
+
+                            // Accent color dot badge (shows bundle palette preview)
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 6
+                                width: 12
+                                height: 12
+                                radius: 6
+                                color: ShellState.bundleKeepWallColors ? Theme.primary : bndCard.modelData.accent
+                                border.width: 1.5
+                                border.color: Qt.rgba(0, 0, 0, 0.35)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            spacing: 6
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Text {
+                                    text: bndCard.modelData.label
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 11
+                                    font.weight: bndCard.isCur ? Font.Bold : Font.DemiBold
+                                    color: bndCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: bndCard.modelData.sub
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 8
+                                    color: bndCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
+                                    opacity: bndCard.isCur ? 0.85 : 0.72
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Rectangle {
+                                visible: bndCard.isCur
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                radius: 9
+                                color: Theme.primary
+                                Text { anchors.centerIn: parent; text: "󰄬"; font.family: Theme.fontIcon; font.pixelSize: 11; color: Theme.contrastInk(Theme.primary) }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: bndM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.applyThemeBundle(bndCard.modelData.id)
+                    }
+                }
+            }
+        }
+
+        VitrumToggle {
+            compact: true
+            icon: "󰸉"
+            title: I18n.t("bundleKeepWall")
+            checked: ShellState.bundleKeepWallColors
+            onToggled: ShellState.setSetting("bundleKeepWallColors", !ShellState.bundleKeepWallColors)
+        }
+    }
+
     // Card 1: Visual Wallpaper Surface Material Presets + Full Kawase Tuning
     SettingsCard {
         title: I18n.t("setCardSurface")

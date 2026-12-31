@@ -243,15 +243,21 @@ def get_gpu():
                 timeout=1.5,
             ).strip()
             if out:
-                parts = [int(x.strip()) for x in out.splitlines()[0].split(",")]
-                if len(parts) >= 4:
+                def _nv_int(tok):
+                    try:
+                        return int(round(float(tok.strip())))
+                    except (ValueError, TypeError):
+                        return 0
+                raw_parts = out.splitlines()[0].split(",")
+                if len(raw_parts) >= 4:
+                    parts = [_nv_int(x) for x in raw_parts[:4]]
                     return {
                         "available": True,
                         "pct": max(0, min(100, parts[0])),
                         "temp": max(0, min(130, parts[1])),
                         "vramUsedMb": parts[2],
                         "vramTotalMb": parts[3],
-                        "vramPct": round(parts[2] * 100.0 / max(1, parts[3])),
+                        "vramPct": round(parts[2] * 100.0 / max(1, parts[3])) if parts[3] > 0 else 0,
                     }
         except Exception:
             pass

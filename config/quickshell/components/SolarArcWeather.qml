@@ -37,6 +37,8 @@ Item {
     readonly property string heroRain: isLiveNow ? WeatherService.rainPct : (activeSlot ? activeSlot.rainStr : WeatherService.rainPct)
     readonly property string heroWind: isLiveNow ? WeatherService.windKmh : (activeSlot ? activeSlot.windStr : WeatherService.windKmh)
     readonly property string heroHum: isLiveNow ? WeatherService.humidity : (activeSlot ? activeSlot.humidityStr : WeatherService.humidity)
+    readonly property string heroUv: isLiveNow ? WeatherService.uvIndex : (activeSlot && activeSlot.uvStr ? activeSlot.uvStr : WeatherService.uvIndex)
+    readonly property real heroUvVal: isLiveNow ? WeatherService.uvIndexVal : (activeSlot && activeSlot.uvVal !== undefined ? activeSlot.uvVal : WeatherService.uvIndexVal)
     readonly property bool heroIsDay: isLiveNow ? WeatherService.isDayNow : (activeSlot ? activeSlot.isDay : true)
     readonly property int heroCode: isLiveNow ? WeatherService.weatherCode : (activeSlot ? activeSlot.code : 0)
     readonly property string activeSunrise: activeDay ? activeDay.sunrise : WeatherService.sunriseStr
@@ -691,6 +693,123 @@ Item {
                                 Layout.fillWidth: true
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // ── CELESTIAL & ATMOSPHERE STRIP (Moon Phase %, UV Index, Atmospheric Pressure) ──
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 7
+
+            // Moon Phase + Illumination %
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1.4
+                implicitHeight: 34
+                radius: Theme.rMd
+                color: Theme.tonalLow
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 6
+                    Text {
+                        text: WeatherService.moonInfo.icon
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 15
+                        color: Theme.primary
+                    }
+                    Text {
+                        text: I18n.t(WeatherService.moonInfo.phaseKey)
+                        font.family: Theme.fontUi
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        color: Theme.fgSurface
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: WeatherService.moonInfo.illumPct + "%"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: Theme.primary
+                    }
+                }
+            }
+
+            // UV Index (color-coded by intensity)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 0.85
+                implicitHeight: 34
+                radius: Theme.rMd
+                color: Theme.tonalLow
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 5
+                    Text {
+                        text: "󰖙"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: wxRoot.heroUvVal >= 6 ? Theme.errorColor : (wxRoot.heroUvVal >= 3 ? Theme.tertiary : Theme.secondary)
+                    }
+                    Text {
+                        text: I18n.t("weatherUv")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 10
+                        color: Theme.fgSurfaceVariant
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: wxRoot.heroUv
+                        font.family: Theme.fontMono
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: wxRoot.heroUvVal >= 6 ? Theme.errorColor : (wxRoot.heroUvVal >= 3 ? Theme.tertiary : Theme.fgSurface)
+                    }
+                }
+            }
+
+            // Atmospheric Pressure (hPa)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1.05
+                implicitHeight: 34
+                radius: Theme.rMd
+                color: Theme.tonalLow
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 5
+                    Text {
+                        text: "󰞌"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 13
+                        color: Theme.secondary
+                    }
+                    Text {
+                        text: I18n.t("weatherPressure")
+                        font.family: Theme.fontUi
+                        font.pixelSize: 10
+                        color: Theme.fgSurfaceVariant
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: WeatherService.pressureHpa === "--" ? "--" : (WeatherService.pressureHpa + " hPa")
+                        font.family: Theme.fontMono
+                        font.pixelSize: 10
+                        font.bold: true
+                        color: Theme.fgSurface
                     }
                 }
             }

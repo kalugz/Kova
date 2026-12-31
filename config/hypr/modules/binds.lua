@@ -3,7 +3,7 @@
 local mainMod = "SUPER"
 
 local terminal = "kitty"
-local browser  = "firefox"
+local browser  = "bash -lc 'for b in \"${BROWSER:-}\" firefox firefox-bin firefox-esr zen-browser chromium brave; do [ -n \"$b\" ] && command -v \"$b\" >/dev/null 2>&1 && exec \"$b\"; done; exec xdg-open https://'"
 local files    = "nemo"
 local editor   = "kitty -e nvim"
 
@@ -28,6 +28,7 @@ hl.bind(mainMod .. " + Tab",               hl.dsp.exec_cmd("qs ipc call shell to
 hl.bind("ALT + Tab",                       hl.dsp.exec_cmd("qs ipc call shell altTabNext"),    { repeating = true })
 hl.bind("ALT + SHIFT + Tab",               hl.dsp.exec_cmd("qs ipc call shell altTabPrev"),    { repeating = true })
 hl.bind("ALT + Alt_L",                     hl.dsp.exec_cmd("qs ipc call shell altTabConfirm"), { release = true, transparent = true })
+hl.bind("ALT + Alt_R",                     hl.dsp.exec_cmd("qs ipc call shell altTabConfirm"), { release = true, transparent = true })
 hl.bind(mainMod .. " + period",            hl.dsp.exec_cmd("qs ipc call shell toggleEmojiPicker"))
 hl.bind(mainMod .. " + O",                 hl.dsp.exec_cmd("qs ipc call shell openFocusPopup"))
 hl.bind(mainMod .. " + G",                 hl.dsp.exec_cmd("qs ipc call shell toggleNotes"))
@@ -55,13 +56,14 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 -- Utilities (Capture & Color Studio HUD, instant region shot, screen recording, color picker)
 hl.bind("Print",                   hl.dsp.exec_cmd("qs ipc call shell toggleCaptureHub"))
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("qs ipc call shell toggleCaptureHub"))
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | satty --filename - --copy-command wl-copy"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/qs-capture region annotate"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/qs-record start-screen"))
 hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd("~/.local/bin/qs-record start-region"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("~/.local/bin/qs-capture pick"))
 
--- Game Mode toggle (synced with Kova: pauses blur, animations & cava, restores exact user settings on exit)
-hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
+-- Game Mode toggle & In-Game HUD Game Bar (lazy-loaded 0 MB idle!)
+hl.bind(mainMod .. " + F1",        hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
+hl.bind(mainMod .. " + SHIFT + G", hl.dsp.exec_cmd("qs ipc call shell toggleGameBar"))
 
 -- Toggle Frosted Blur (Kawase) <-> Solid Matte synced with Kova
 hl.bind(mainMod .. " + F2", hl.dsp.exec_cmd("qs ipc call shell toggleLiquidGlass"))

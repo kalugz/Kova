@@ -17,11 +17,37 @@ Singleton {
     property int weatherCode: -1
     property string tempC: "--"
     property string feelsLikeC: "--"
-    readonly property string description: loaded ? I18n.weatherDesc(weatherCode) : I18n.t("loadingWeather")
+    readonly property string description: loaded
+        ? I18n.weatherDesc(weatherCode)
+        : (loading || retryAttempt < 4 ? I18n.t("loadingWeather") : I18n.t("updOffline"))
     property string humidity: "--"
     property string windKmh: "--"
     property string rainPct: "0"
+    property string pressureHpa: "--"
+    property string uvIndex: "--"
+    property real uvIndexVal: 0.0
+    property int moonTick: 0
     property string icon: "󰖐"
+
+    // Pure astronomical Moon Phase calculation (synodic month 29.53058867d — 0 network calls, 0% CPU)
+    readonly property var moonInfo: {
+        const _t = moonTick;
+        const synodic = 29.53058867;
+        const knownNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+        const daysSince = (Date.now() - knownNewMoonMs) / 86400000.0;
+        let phase = (daysSince % synodic) / synodic;
+        if (phase < 0) phase += 1.0;
+        const illumPct = Math.round(((1.0 - Math.cos(phase * Math.PI * 2.0)) * 0.5) * 100);
+        const idx = Math.floor((phase * 8.0) + 0.5) % 8;
+        const icons = ["󰽤", "󰽧", "󰽡", "󰽨", "󰽢", "󰽦", "󰽣", "󰽥"];
+        const keys = ["moonNew", "moonWaxCres", "moonFirstQ", "moonWaxGib", "moonFull", "moonWanGib", "moonLastQ", "moonWanCres"];
+        return {
+            phase: phase,
+            illumPct: illumPct,
+            icon: icons[idx] || "󰽢",
+            phaseKey: keys[idx] || "moonFull"
+        };
+    }
     property bool isDayNow: true
     property string sunriseStr: "06:30"
     property string sunsetStr: "19:30"
@@ -127,9 +153,13 @@ Singleton {
                 root.rainPct = cur.precipitation_probability !== undefined && cur.precipitation_probability !== null
                     ? String(Math.round(cur.precipitation_probability))
                     : "0";
+                root.pressureHpa = (cur.surface_pressure !== undefined && cur.surface_pressure !== null && isFinite(Number(cur.surface_pressure)))
+                    ? String(Math.round(Number(cur.surface_pressure)))
+                    : "--";
                 root.weatherCode = cur.weather_code;
                 root.isDayNow = (cur.is_day === 1);
                 root.icon = root.iconForWmo(cur.weather_code, root.isDayNow);
+                root.moonTick += 1;
                 root.loaded = true;
             }
 
@@ -165,6 +195,7 @@ Singleton {
                             const humVal = hourly.relative_humidity_2m ? Number(hourly.relative_humidity_2m[idx]) : NaN;
                             const rainVal = Number(hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0);
                             const windVal = hourly.wind_speed_10m ? Number(hourly.wind_speed_10m[idx]) : NaN;
+                            const uvVal = hourly.uv_index ? Number(hourly.uv_index[idx]) : NaN;
                             const wCode = hourly.weather_code ? Number(hourly.weather_code[idx]) : NaN;
                             const dayFlag = hourly.is_day ? (hourly.is_day[idx] === 1) : (hr >= 6 && hr < 20);
                             slots.push({
@@ -177,6 +208,8 @@ Singleton {
                                 humidityStr: isNaN(humVal) ? "--" : String(Math.round(humVal)),
                                 rainStr: isNaN(rainVal) ? "0" : String(Math.round(rainVal)),
                                 windStr: isNaN(windVal) ? "--" : String(Math.round(windVal)),
+                                uvVal: isNaN(uvVal) ? 0 : uvVal,
+                                uvStr: isNaN(uvVal) ? "--" : (uvVal >= 10 ? String(Math.round(uvVal)) : uvVal.toFixed(1)),
                                 code: isNaN(wCode) ? 0 : wCode,
                                 isDay: dayFlag,
                                 icon: root.iconForWmo(isNaN(wCode) ? 0 : wCode, dayFlag)
@@ -188,6 +221,20 @@ Singleton {
                     const tMax = daily.temperature_2m_max ? Math.round(Number(daily.temperature_2m_max[d])) : 0;
                     const tMin = daily.temperature_2m_min ? Math.round(Number(daily.temperature_2m_min[d])) : 0;
                     const rMax = daily.precipitation_probability_max ? Math.round(Number(daily.precipitation_probability_max[d])) : 0;
+                    const uvMaxVal = daily.uv_index_max ? Number(daily.uv_index_max[d]) : NaN;
+
+                    if (d === 0) {
+                        const curHrPad = (now.getHours() < 10 ? "0" : "") + now.getHours();
+                        const curHrIdx = hMap[dIso + "T" + curHrPad + ":00"];
+                        const liveUv = (curHrIdx !== undefined && hourly && hourly.uv_index) ? Number(hourly.uv_index[curHrIdx]) : uvMaxVal;
+                        if (isFinite(liveUv)) {
+                            root.uvIndexVal = liveUv;
+                            root.uvIndex = liveUv >= 10 ? String(Math.round(liveUv)) : liveUv.toFixed(1);
+                        } else {
+                            root.uvIndexVal = 0.0;
+                            root.uvIndex = "--";
+                        }
+                    }
 
                     daysOut.push({
                         index: d,
@@ -198,6 +245,7 @@ Singleton {
                         tempMax: isNaN(tMax) ? 0 : tMax,
                         tempMin: isNaN(tMin) ? 0 : tMin,
                         rainMaxPct: isNaN(rMax) ? 0 : rMax,
+                        uvMax: isNaN(uvMaxVal) ? 0 : uvMaxVal,
                         sunrise: sr,
                         sunset: ss,
                         slots: slots
@@ -209,18 +257,36 @@ Singleton {
     }
 
     function refresh() {
+        refreshDebounce.stop();
         if (weatherProc.running) weatherProc.running = false;
         loading = true;
         weatherProc.command = [
             "curl", "-fsSL", "--max-time", "8",
             "https://api.open-meteo.com/v1/forecast?latitude=" + root.latitude +
             "&longitude=" + root.longitude +
-            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation_probability,is_day" +
-            "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,is_day" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation_probability,surface_pressure,is_day" +
+            "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,uv_index,is_day" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max" +
             "&forecast_days=5&timezone=auto"
         ];
         weatherProc.running = true;
+    }
+
+    // Auto-refresh once immediately when network reconnects after an offline boot
+    Connections {
+        target: NetworkService
+        function onWifiSsidChanged() {
+            if (!root.loaded && !root.loading && NetworkService.wifiSsid.length > 0) {
+                root.retryAttempt = 0;
+                root.refresh();
+            }
+        }
+        function onEthernetChanged() {
+            if (!root.loaded && !root.loading && NetworkService.ethernet) {
+                root.retryAttempt = 0;
+                root.refresh();
+            }
+        }
     }
 
     Timer {

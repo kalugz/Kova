@@ -28,7 +28,7 @@ Item {
         ? 0
         : (isHorizAttach
             ? edgeBarH
-            : ((ShellState.barStyle === "pills" && ShellState.barCenterMode === "island")
+            : ((ShellState.barStyle === "pills" && ShellState.barCenterModules.indexOf("island") >= 0)
                 ? 10
                 : (barH + (ShellState.barStyle === "attached" ? 8 : 16))))
     readonly property int    vertGap:       isVertAttach ? edgeBarW : (edgeBarW + (isEdgeBar ? 8 : 18))
@@ -37,6 +37,7 @@ Item {
     property bool showLyrics: false
     property int calYear: new Date().getFullYear()
     property int calMonth: new Date().getMonth()
+    property var hoveredHoliday: null
 
     readonly property bool isViewingCurrentMonth: {
         const now = new Date();
@@ -44,10 +45,13 @@ Item {
     }
 
     readonly property var monthNames: I18n.months
+    readonly property var monthHolidaysMap: CalendarService.holidaysForMonth(calYear, calMonth, ShellState.lang)
+    readonly property var nextMonthHoliday: CalendarService.nextHolidayInMonth(calYear, calMonth, ShellState.lang)
 
     readonly property var calendarCells: {
         const y = calYear;
         const m = calMonth;
+        const hols = monthHolidaysMap || {};
         const today = new Date();
         const isThisMonth = (today.getFullYear() === y && today.getMonth() === m);
         const todayDate = today.getDate();
@@ -59,28 +63,31 @@ Item {
 
         const cells = [];
         for (let i = startOffset - 1; i >= 0; i--) {
-            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false });
+            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false, holiday: null });
         }
         for (let d = 1; d <= daysInMonth; d++) {
-            cells.push({ day: d, inMonth: true, isToday: isThisMonth && d === todayDate });
+            cells.push({ day: d, inMonth: true, isToday: isThisMonth && d === todayDate, holiday: hols[d] || null });
         }
         while (cells.length < 42) {
-            cells.push({ day: cells.length - startOffset - daysInMonth + 1, inMonth: false, isToday: false });
+            cells.push({ day: cells.length - startOffset - daysInMonth + 1, inMonth: false, isToday: false, holiday: null });
         }
         return cells;
     }
 
     function prevMonth() {
+        hoveredHoliday = null;
         if (calMonth === 0) { calMonth = 11; calYear -= 1; }
         else calMonth -= 1;
     }
 
     function nextMonth() {
+        hoveredHoliday = null;
         if (calMonth === 11) { calMonth = 0; calYear += 1; }
         else calMonth += 1;
     }
 
     function resetToday() {
+        hoveredHoliday = null;
         const now = new Date();
         calYear = now.getFullYear();
         calMonth = now.getMonth();
@@ -90,10 +97,10 @@ Item {
     readonly property real cardWidth: activeTab === 3 ? 548 : 476
     readonly property real cardHeight: (activeTab === 0
         ? (showLyrics && MediaService.hasPlayer ? 444 : 280)
-        : (activeTab === 1 ? 394 : (activeTab === 3 ? 454 : 436))) + (hasQuickStrip ? 38 : 0)
+        : (activeTab === 1 ? 426 : (activeTab === 3 ? 496 : 436))) + (hasQuickStrip ? 38 : 0)
     readonly property Item hitTarget: island
     readonly property int  requiredWidth:  Math.ceil(vertGap + 568)
-    readonly property int  requiredHeight: Math.ceil(horizGap + 520)
+    readonly property int  requiredHeight: Math.ceil(horizGap + 564)
 
     property bool isExpanded: false
     property int prevTab: 0
@@ -101,6 +108,7 @@ Item {
     Component.onCompleted: Qt.callLater(() => { isExpanded = ShellState.mediaPopupOpen; prevTab = activeTab; })
 
     onActiveTabChanged: {
+        hoveredHoliday = null;
         tabSlideDir = (activeTab >= prevTab) ? 1.0 : -1.0;
         prevTab = activeTab;
         tabFadeAnim.restart();
@@ -110,7 +118,10 @@ Item {
         target: ShellState
         function onMediaPopupOpenChanged() {
             popup.isExpanded = ShellState.mediaPopupOpen;
-            if (!ShellState.mediaPopupOpen) ShellState.mediaTab = -1;
+            if (!ShellState.mediaPopupOpen) {
+                popup.hoveredHoliday = null;
+                ShellState.mediaTab = -1;
+            }
         }
         function onMediaTabChanged() {
             if (ShellState.mediaTab >= 0) popup.activeTab = ShellState.mediaTab;
@@ -181,7 +192,7 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: ShellState.animMs(160) } }
 
                     Repeater {
-                        model: 16
+                        model: (popup.activeTab === 0 && MediaService.isPlaying && !ShellState.gameMode) ? 16 : 0
 
                         Item {
                             required property int index
@@ -739,7 +750,7 @@ Item {
                                         spacing: 6
                                         clip: true
                                         boundsBehavior: Flickable.StopAtBounds
-                                        model: MediaService.lyricsLines
+                                        model: (popup.activeTab === 0 && popup.showLyrics && MediaService.hasPlayer) ? MediaService.lyricsLines : []
                                         currentIndex: MediaService.lyricsSynced && MediaService.currentLyricIndex >= 0
                                             ? MediaService.currentLyricIndex
                                             : 0
@@ -940,31 +951,106 @@ Item {
                                                 Rectangle {
                                                     id: dayCell
                                                     required property var modelData
+                                                    readonly property var hol: modelData.holiday || null
+                                                    readonly property bool isPubHol: !!(hol && hol.publicHoliday)
                                                     Layout.fillWidth: true
                                                     implicitHeight: 26
                                                     radius: Theme.rSm
                                                     color: modelData.isToday
                                                         ? Theme.primary
-                                                        : (dayM.containsMouse && modelData.inMonth ? Theme.tonalHover : "transparent")
+                                                        : (dayM.containsMouse && modelData.inMonth
+                                                            ? Theme.tonalHover
+                                                            : (isPubHol
+                                                                ? Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.14)
+                                                                : "transparent"))
                                                     Behavior on color { ColorAnimation { duration: ShellState.animMs(100) } }
 
                                                     Text {
                                                         anchors.centerIn: parent
+                                                        anchors.verticalCenterOffset: dayCell.hol ? -1.5 : 0
                                                         text: dayCell.modelData.day
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 11
-                                                        font.bold: dayCell.modelData.isToday
+                                                        font.bold: dayCell.modelData.isToday || dayCell.isPubHol
                                                         color: dayCell.modelData.isToday
                                                             ? Theme.contrastInk(Theme.primary)
-                                                            : (dayCell.modelData.inMonth ? Theme.fgSurface : Theme.outline)
+                                                            : (dayCell.isPubHol
+                                                                ? Theme.tertiary
+                                                                : (dayCell.modelData.inMonth ? Theme.fgSurface : Theme.outline))
                                                         opacity: dayCell.modelData.inMonth ? 1.0 : 0.42
+                                                    }
+
+                                                    // Holiday indicator dot
+                                                    Rectangle {
+                                                        visible: dayCell.hol !== null
+                                                        anchors.horizontalCenter: parent.horizontalCenter
+                                                        anchors.bottom: parent.bottom
+                                                        anchors.bottomMargin: 2.5
+                                                        width: dayCell.isPubHol ? 4.5 : 3.5
+                                                        height: width
+                                                        radius: width / 2
+                                                        color: dayCell.modelData.isToday
+                                                            ? Theme.contrastInk(Theme.primary)
+                                                            : (dayCell.isPubHol ? Theme.tertiary : Theme.secondary)
                                                     }
 
                                                     MouseArea {
                                                         id: dayM
                                                         anchors.fill: parent
                                                         hoverEnabled: true
+                                                        onEntered: if (dayCell.hol) popup.hoveredHoliday = dayCell.hol
+                                                        onExited: if (popup.hoveredHoliday === dayCell.hol) popup.hoveredHoliday = null
                                                     }
+                                                }
+                                            }
+                                        }
+
+                                        // Local PL / EN Holiday Footer Pill (Hovered date or next upcoming holiday)
+                                        Rectangle {
+                                            readonly property var shownHol: popup.hoveredHoliday || popup.nextMonthHoliday
+                                            Layout.fillWidth: true
+                                            implicitHeight: 24
+                                            radius: Theme.rSm
+                                            color: shownHol
+                                                ? Qt.rgba((shownHol.publicHoliday ? Theme.tertiary : Theme.secondary).r,
+                                                          (shownHol.publicHoliday ? Theme.tertiary : Theme.secondary).g,
+                                                          (shownHol.publicHoliday ? Theme.tertiary : Theme.secondary).b, 0.14)
+                                                : Theme.tonalMid
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 9
+                                                anchors.rightMargin: 9
+                                                spacing: 6
+
+                                                Text {
+                                                    text: parent.parent.shownHol ? "󰃭" : "󰸗"
+                                                    font.family: Theme.fontIcon
+                                                    font.pixelSize: 11
+                                                    color: parent.parent.shownHol
+                                                        ? (parent.parent.shownHol.publicHoliday ? Theme.tertiary : Theme.secondary)
+                                                        : Theme.fgSurfaceVariant
+                                                }
+
+                                                Text {
+                                                    visible: parent.parent.shownHol !== null
+                                                    text: parent.parent.shownHol
+                                                        ? (parent.parent.shownHol.day + " " + (popup.monthNames[popup.calMonth] || "").slice(0, 3))
+                                                        : ""
+                                                    font.family: Theme.fontMono
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    color: parent.parent.shownHol && parent.parent.shownHol.publicHoliday ? Theme.tertiary : Theme.secondary
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: parent.parent.shownHol ? parent.parent.shownHol.name : I18n.t("calNoHolidays")
+                                                    font.family: Theme.fontUi
+                                                    font.pixelSize: 10
+                                                    font.weight: parent.parent.shownHol ? Font.DemiBold : Font.Normal
+                                                    color: parent.parent.shownHol ? Theme.fgSurface : Theme.fgSurfaceVariant
+                                                    elide: Text.ElideRight
                                                 }
                                             }
                                         }

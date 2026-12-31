@@ -137,10 +137,16 @@ def parse_modes(raw_modes, cur_w, cur_h):
 
 
 def restore_wallpapers_async():
+    live_bin = os.path.expanduser("~/.local/bin/qs-livewall")
+    cmds = []
     if os.path.isfile(RICE_THEME) and os.access(RICE_THEME, os.X_OK):
+        cmds.append(f'"{RICE_THEME}" --restore-monitors')
+    if os.path.isfile(live_bin) and os.access(live_bin, os.X_OK):
+        cmds.append(f'"{live_bin}" restore')
+    if cmds:
         try:
             subprocess.Popen(
-                [RICE_THEME, "--restore-monitors"],
+                ["bash", "-c", " ; ".join(cmds)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
@@ -181,7 +187,11 @@ def write_workspaces_lua(store, apply_live=True):
     _atomic_write(WORKSPACES_LUA, "\n".join(lines) + "\n", make_bak=True)
 
     if apply_live:
-        run(["hyprctl", "reload"], timeout=4)
+        if active_rules:
+            for _, _, rule_lua in active_rules:
+                run(["hyprctl", "eval", rule_lua], timeout=3)
+        else:
+            run(["hyprctl", "reload"], timeout=4)
         # Also move currently existing workspaces to their pinned monitors immediately
         wr = run(["hyprctl", "workspaces", "-j"], timeout=3)
         existing = set()
@@ -464,6 +474,17 @@ def cmd_profile_apply(target):
         print(json.dumps({"ok": False, "error": "Profile has no enabled monitors"}))
         return
 
+    # Intersect profile targets with physically connected outputs (prevents 0-monitor blackout on undocked laptops!)
+    live_mons = get_hypr_monitors()
+    live_names = {str(m.get("name", "")) for m in live_mons if m.get("name")}
+    if live_names:
+        reachable_active = [m for m in active_mons if str(m.get("name", "")) in live_names]
+        if not reachable_active:
+            print(json.dumps({"ok": False, "error": "None of this profile's active monitors are currently connected"}))
+            return
+        active_mons = reachable_active
+        disabled_mons = [m for m in disabled_mons if str(m.get("name", "")) in live_names]
+
     # Enable active monitors first and verify at least one succeeded (prevents 0-monitor lockout)
     enabled_ok = 0
     for m in active_mons:
@@ -585,12 +606,14 @@ def cmd_save():
         y = int(m.get("y", 0) or 0)
         sc = round(float(m.get("scale", 1.0) or 1.0), 2)
         vrr = 1 if m.get("vrr", False) else 0
+        tr = max(0, min(7, int(m.get("transform", 0) or 0)))
         lines.append("hl.monitor({")
         lines.append(f'    output = "{name}",')
         lines.append(f'    mode = "{w}x{h}@{hz:.2f}",')
         lines.append(f'    position = "{x}x{y}",')
         lines.append(f"    scale = {sc},")
         lines.append(f"    vrr = {vrr},")
+        lines.append(f"    transform = {tr},")
         lines.append("})")
 
     _atomic_write(MONITORS_LUA, "\n".join(lines) + "\n", make_bak=True)

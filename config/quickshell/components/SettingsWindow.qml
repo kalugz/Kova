@@ -90,6 +90,7 @@ PanelWindow {
     property string dispProfileDraft: ""
     property bool hasDdcutil: false
     property bool ddcProbing: false
+    property bool ddcProbedOnce: false
     property var ddcDisplays: []
     property string ddcReason: ""
     property string dispToastMsg: ""
@@ -266,8 +267,11 @@ PanelWindow {
         { tab: 13, sub: -1, icon: "󰌌", label: I18n.t("kbCardAdd"), subLbl: I18n.t("setTabKeybinds"), kw: "keybinds shortcuts hotkeys custom bind editor super shift ctrl alt" },
         { tab: 14, sub: -1, icon: "󰌾", label: I18n.t("lockCardLook"), subLbl: I18n.t("setTabLockscreen"), kw: "lockscreen lock clock stacked horizontal minimal size position date format battery avatar media weather blur dim greeting" },
         { tab: 14, sub: -1, icon: "󰋫", label: I18n.t("lockDepthTitle"), subLbl: I18n.t("setTabLockscreen"), kw: "depth glebia głębia lockscreen clock behind wallpaper mountain peak cutout horizon rembg sddm ios parallax" },
+        { tab: 14, sub: -1, icon: "󰖔", label: I18n.t("lockAmbientTitle"), subLbl: I18n.t("setTabLockscreen"), kw: "ambient lock two stage two-stage idle clean esc lockscreen fido2 pam" },
+        { tab: 3,  sub: -1, icon: "󰇘", label: I18n.t("deskEditTitle"), subLbl: I18n.t("studioOpenBtn"), kw: "studio canvas desktop lockscreen dock visual editor shapes flower scallop opacity lock undo redo" },
         { tab: 14, sub: -1, icon: "󰍂", label: I18n.t("sddmCardTitle"), subLbl: I18n.t("setTabLockscreen"), kw: "sddm login greeter display manager matugen theme sync preview boot screen depth" },
         { tab: 15, sub: -1, icon: "󰆍", label: I18n.t("setTabFastfetch"), subLbl: I18n.t("setGrpAppear"), kw: "fastfetch neofetch fetch terminal ascii preset minimal compact kova full specs custom image matugen preview" },
+        { tab: 0, sub: -1, icon: "󰏘", label: I18n.t("bundleCardTitle"), subLbl: I18n.t("setTabGlass"), kw: "bundle bundles one click 1-click theme expressive terminal frost neon minimal espresso revert pakiet motyw" },
         { tab: 0, sub: -1, icon: "󰂵", label: I18n.t("glassSilk") + " / " + I18n.t("glassSolid"), subLbl: I18n.t("setTabGlass"), kw: "frosted solid matte blur opacity surface" },
         { tab: 0, sub: -1, icon: "󰘖", label: I18n.t("setDensity") + " & " + I18n.t("setCorners"), subLbl: I18n.t("setTabGlass"), kw: "density compact comfortable corner sharp soft pill radius" },
         { tab: 0, sub: -1, icon: "󰛖", label: I18n.t("setFontUi") + " & " + I18n.t("setFontMono"), subLbl: I18n.t("setTabGlass"), kw: "font typography inter jetbrains mono sans family" },
@@ -281,6 +285,7 @@ PanelWindow {
         { tab: 1, sub: -1, icon: "󰀻", label: I18n.t("setCardAppTheming"), subLbl: I18n.t("setTabTheme"), kw: "app theming matugen firefox zen browser spicetify spotify discord vesktop vencord equibop vscode vscodium zed obsidian ghostty alacritty wezterm foot kitty neovim nvim gtk qt6 hyprland btop cava toggle enable disable detect" },
         { tab: 1, sub: -1, icon: "󰸉", label: I18n.t("setCardWallpaper"), subLbl: I18n.t("setTabTheme"), kw: "wallpaper slideshow carousel wallhaven schedule day night transition awww swww ripple grow wave wipe outer fade fps 240hz cursor angle" },
         { tab: 2, sub: 0,  icon: "󰘔", label: I18n.t("setCardBarSlots"), subLbl: I18n.t("setTabBar"), kw: "bar module order slot left center right reorder sculpted pills floating attached" },
+        { tab: 2, sub: 0,  icon: "󰮯", label: I18n.t("wsStyleTitle") + " & " + I18n.t("batStyleTitle"), subLbl: I18n.t("setTabBar"), kw: "workspace indicator style pills dots lines numbers roman letters pacman battery ring gauge bar icon bateria pulpity" },
         { tab: 2, sub: 1,  icon: "󱂬", label: I18n.t("subTabDock"), subLbl: I18n.t("setTabBar"), kw: "dock autohide icon size pin apps monitors" },
         { tab: 2, sub: 2,  icon: "󰘮", label: I18n.t("setCardCcActions"), subLbl: I18n.t("setTabBar"), kw: "control center quick actions buttons custom sections alerts clipboard" },
         { tab: 3, sub: -1, icon: "󰖲", label: I18n.t("setTabWidgets"), subLbl: I18n.t("setTabWidgets"), kw: "widget edit mode drag scale resize undo lyrics visualizer cava photo frame countdown world clock weather stats media calendar focus pomodoro notes sticky quick launch arrange" },
@@ -294,6 +299,7 @@ PanelWindow {
         { tab: 7, sub: -1, icon: "󰖩", label: I18n.t("netWifi") + " & " + I18n.t("netBt"), subLbl: I18n.t("setTabNetwork"), kw: "wifi wi-fi wireless network bluetooth bt connect scan battery" },
         { tab: 16, sub: -1, icon: "󰋊", label: I18n.t("disksAppTitle"), subLbl: I18n.t("setTabDisks"), kw: "disks dyski storage drives nvme ssd hdd usb mount unmount eject partitions temperature smart udisks" },
         { tab: 8, sub: -1, icon: "󰖐", label: I18n.t("setTabWeather"), subLbl: I18n.t("setTabWeather"), kw: "weather city location language english polski french german spanish keyboard layout azerty qwertz xkb" },
+        { tab: 9, sub: -1, icon: "󰊴", label: I18n.t("gamingHubTitle"), subLbl: I18n.t("setTabSystem"), kw: "gaming hub game bar hud overlay super shift g fps blur anims shadows live wallpaper vibrance ping" },
         { tab: 9, sub: -1, icon: "󱐋", label: I18n.t("setCardRoutines"), subLbl: I18n.t("setTabSystem"), kw: "smart routines automation sunrise sunset solar dark light auto game eq vibrance battery eco laptop" },
         { tab: 9, sub: -1, icon: "󰚰", label: I18n.t("setUpdateVitrum") + " / Doctor", subLbl: I18n.t("setTabSystem"), kw: "system update restart reload sync doctor about keybinds device laptop desktop welcome" }
     ]
@@ -748,7 +754,7 @@ PanelWindow {
                     win.displayWorkspaces = (parsed.workspaces && typeof parsed.workspaces === "object") ? parsed.workspaces : ({});
                     win.displayWsPersistent = !!parsed.wsPersistent;
                     win.hasDdcutil = !!parsed.hasDdcutil;
-                    if (win.hasDdcutil && win.ddcDisplays.length === 0) win.probeDdcDisplays();
+                    if (win.hasDdcutil && !win.ddcProbedOnce && win.ddcDisplays.length === 0) win.probeDdcDisplays();
                 } catch (e) {}
             }
         }
@@ -762,6 +768,7 @@ PanelWindow {
             waitForEnd: true
             onStreamFinished: {
                 win.ddcProbing = false;
+                win.ddcProbedOnce = true;
                 try {
                     const parsed = JSON.parse(String(ddcProbeCollector.text || "").trim());
                     win.ddcDisplays = Array.isArray(parsed.displays) ? parsed.displays : [];
@@ -825,15 +832,15 @@ PanelWindow {
             enabled: win.isShown
 
             opacity: win.isShown ? 1.0 : 0.0
-            scale: win.isShown ? 1.0 : 0.962
+            scale: win.isShown ? 1.0 : 0.945
 
             transform: Translate {
-                y: win.isShown ? 0 : 10
-                Behavior on y { NumberAnimation { duration: ShellState.animMs(175); easing.type: Easing.OutCubic } }
+                y: win.isShown ? 0 : 12
+                Behavior on y { NumberAnimation { duration: ShellState.animMs(185); easing.type: Easing.OutCubic } }
             }
 
-            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(155); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: ShellState.animMs(180); easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(160); easing.type: Easing.InOutCubic } }
+            Behavior on scale { NumberAnimation { duration: ShellState.animMs(195); easing.type: Easing.OutCubic } }
             Behavior on radius { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
 
             RowLayout {
@@ -984,7 +991,7 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "v" + String(UpdateService.kovaCurrentVersion || "4.5").slice(0, 5)
+                                text: "v" + String(UpdateService.kovaCurrentVersion || "5.0.0").slice(0, 5)
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
                                 font.bold: true
@@ -1287,7 +1294,7 @@ PanelWindow {
                 }
             }
 
-            // Floating Search Results Overlay (anchored below top-right Search Pill)
+            // Floating Search Results Overlay (anchored below top-right Search Pill; zero invisible-child gaps!)
             Rectangle {
                 z: 95
                 visible: win.searchQuery.trim().length > 0
@@ -1296,16 +1303,31 @@ PanelWindow {
                 anchors.rightMargin: 56
                 anchors.topMargin: 56
                 width: 344
-                height: Math.min(360, srCol.implicitHeight + 20)
+                height: win.searchResults.length === 0 ? 54 : Math.min(360, srCol.implicitHeight + 20)
                 radius: 20
                 color: Theme.surfaceContainer
                 border.width: 1
                 border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)
                 clip: true
 
+                Text {
+                    visible: win.searchResults.length === 0
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: I18n.t("setNoSearchMatch")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 12
+                    color: Theme.fgSurfaceVariant
+                    opacity: 0.78
+                }
+
                 Flickable {
+                    visible: win.searchResults.length > 0
                     anchors.fill: parent
                     anchors.margins: 10
+                    contentWidth: width
                     contentHeight: srCol.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -1322,12 +1344,15 @@ PanelWindow {
                                 id: srItem
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 42
+                                implicitHeight: Math.max(42, srRow.implicitHeight + 12)
                                 radius: 13
                                 color: srMouse.containsMouse ? Theme.primaryContainer : Theme.tonalMid
 
                                 RowLayout {
-                                    anchors.fill: parent
+                                    id: srRow
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
                                     anchors.leftMargin: 11
                                     anchors.rightMargin: 11
                                     spacing: 10
@@ -1341,13 +1366,15 @@ PanelWindow {
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 0
+                                        spacing: 1
                                         Text {
                                             text: srItem.modelData.label
                                             font.family: Theme.fontUi
                                             font.pixelSize: 12
                                             font.weight: Font.Medium
                                             color: srMouse.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 2
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
                                         }
@@ -1378,19 +1405,6 @@ PanelWindow {
                                     onClicked: win.navigateTo(srItem.modelData.tab, srItem.modelData.sub)
                                 }
                             }
-                        }
-
-                        Text {
-                            visible: win.searchResults.length === 0
-                            Layout.fillWidth: true
-                            Layout.topMargin: 12
-                            Layout.bottomMargin: 12
-                            horizontalAlignment: Text.AlignHCenter
-                            text: I18n.t("setNoSearchMatch")
-                            font.family: Theme.fontUi
-                            font.pixelSize: 12
-                            color: Theme.fgSurfaceVariant
-                            opacity: 0.75
                         }
                     }
                 }

@@ -12,13 +12,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from kova_common import atomic_write_text, pid_matches_cmdline
+from kova_common import atomic_write_text, get_runtime_dir, pid_matches_cmdline
 
 ENV = {**os.environ, "LC_ALL": "C"}
 if "XDG_RUNTIME_DIR" not in ENV:
     ENV["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
 
-RUNTIME_DIR = ENV["XDG_RUNTIME_DIR"]
+RUNTIME_DIR = get_runtime_dir("eq")
 PID_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq.pid")
 PREV_SINK_FILE = os.path.join(RUNTIME_DIR, "vitrum-eq-prev-sink")
 CONF_PATH = os.path.join(RUNTIME_DIR, "vitrum-eq-chain.conf")
@@ -413,6 +413,7 @@ def cmd_export():
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                start_new_session=True,
                 env=ENV,
             )
             p.stdin.write(text.encode("utf-8"))
@@ -445,7 +446,8 @@ def cmd_import_clipboard():
         backup_path = os.path.join(EXPORT_DIR, "eq-export.json")
         if os.path.exists(backup_path):
             try:
-                raw = open(backup_path, encoding="utf-8").read().strip()
+                with open(backup_path, encoding="utf-8") as f:
+                    raw = f.read().strip()
             except OSError:
                 raw = ""
     if not raw:

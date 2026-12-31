@@ -2,21 +2,23 @@ import QtQuick
 import Quickshell.Hyprland
 import "../services"
 
-// Kova Expressive Workspaces — 3 Live Styles (Morphing Bars | Numbers | Roman)
-// Default "bars" renders Caelestia / M3 Expressive morphing capsules:
-//   empty = crisp dot (7px), occupied = medium pill (13px), active = bold wide accent bar (30px)
+// Kova Expressive Workspaces — 7 Live Visual Styles:
+//   bars (Liquid Pills) | dots | lines | numbers | roman | letters | pacman
 // 100% pure Qt Quick scene graph — 0 shaders, 0% idle GPU!
 Item {
     id: root
 
+    property var targetMonitor: null
     property int count: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
     signal workspaceHovered(int wsId, real localCenterX)
     signal workspaceExited()
     readonly property string style: ShellState.workspaceStyle || "bars"
-    readonly property bool isBars: style === "bars"
+    readonly property bool isShapeMode: style === "bars" || style === "dots" || style === "lines" || style === "pacman"
     readonly property bool isRoman: style === "roman"
+    readonly property bool isLetters: style === "letters"
 
     readonly property var romanNumerals: ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    readonly property var letterLabels:  ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
 
     readonly property int slotW: 24
     readonly property int slotH: 22
@@ -25,17 +27,26 @@ Item {
     readonly property int pillPadX: 3
     readonly property int pillRadius: Theme.cornerProfile === "sharp" ? Theme.rSm : Math.round(slotH / 2)
 
-    implicitWidth: isBars
-        ? (barsRow.implicitWidth + 8)
+    implicitWidth: isShapeMode
+        ? (shapeRow.implicitWidth + 8)
         : Math.max(slotW, count * stride - slotGap + pillPadX * 2)
     implicitHeight: slotH
 
-    readonly property int activeWsId: Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1
+    readonly property int activeWsId: targetMonitor?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
     readonly property int activeIdx: Math.max(0, Math.min(count - 1, activeWsId - 1))
     readonly property bool activeInRange: activeWsId >= 1 && activeWsId <= count
+    property int prevWsId: 1
+    property bool movingLeft: false
+
+    onActiveWsIdChanged: {
+        if (activeWsId !== prevWsId) {
+            movingLeft = activeWsId < prevWsId;
+            prevWsId = activeWsId;
+        }
+    }
 
     function isWsOccupied(wsId) {
-        const list = Hyprland.workspaces.values;
+        const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
         for (let i = 0; i < list.length; i++) {
             if (list[i].id === wsId) return true;
         }
@@ -43,13 +54,13 @@ Item {
     }
 
     // =========================================================================
-    // MODE A: KOVA MORPHING BARS (Signature M3 Expressive expanding pill style)
+    // MODE A: SHAPE & SYMBOL WORKSPACES (Liquid Pills | Dots | Lines | Pac-Man)
     // =========================================================================
     Row {
-        id: barsRow
-        visible: root.isBars
+        id: shapeRow
+        visible: root.isShapeMode
         anchors.centerIn: parent
-        spacing: 6
+        spacing: root.style === "lines" ? 5 : 6
 
         Repeater {
             model: root.count
@@ -61,29 +72,57 @@ Item {
                 readonly property bool isActive: root.activeWsId === wsId
                 readonly property bool isOccupied: root.isWsOccupied(wsId)
 
-                readonly property int pillW: isActive ? 30 : (isOccupied ? 14 : (barMouse.containsMouse ? 12 : 7))
-                readonly property int pillH: isActive ? 10 : (isOccupied ? 8 : 7)
+                readonly property int pillW: {
+                    if (root.style === "dots") return isActive ? 12 : (isOccupied ? 8 : (barMouse.containsMouse ? 9 : 6));
+                    if (root.style === "lines") return isActive ? 26 : (isOccupied ? 14 : (barMouse.containsMouse ? 12 : 8));
+                    if (root.style === "pacman") return isActive ? 18 : 10;
+                    return isActive ? 30 : (isOccupied ? 14 : (barMouse.containsMouse ? 12 : 7));
+                }
+                readonly property int pillH: {
+                    if (root.style === "dots") return pillW;
+                    if (root.style === "lines") return isActive ? 4 : 3;
+                    if (root.style === "pacman") return isActive ? 18 : (isOccupied ? 7 : 5);
+                    return isActive ? 10 : (isOccupied ? 8 : 7);
+                }
 
-                width: Math.max(14, pillW)
+                width: Math.max(root.style === "dots" ? 13 : 14, pillW)
                 height: root.slotH
                 Behavior on width { NumberAnimation { duration: ShellState.animMs(175); easing.type: Easing.OutExpo } }
 
+                // Standard geometric pill / dot / line
                 Rectangle {
+                    visible: !(root.style === "pacman" && barSlot.isActive)
                     anchors.centerIn: parent
-                    width: barSlot.pillW
-                    height: barSlot.pillH
-                    radius: Theme.cornerProfile === "sharp" ? 2 : Math.round(height / 2)
+                    width: root.style === "pacman" ? (barSlot.isOccupied ? 7 : 5) : barSlot.pillW
+                    height: root.style === "pacman" ? width : barSlot.pillH
+                    radius: (root.style === "dots" || root.style === "pacman")
+                        ? Math.round(width / 2)
+                        : (Theme.cornerProfile === "sharp" ? 1 : Math.round(height / 2))
                     color: barSlot.isActive
                         ? Theme.primary
                         : (barSlot.isOccupied
-                            ? (barMouse.containsMouse ? Theme.primary : Theme.fgSurfaceVariant)
+                            ? (barMouse.containsMouse ? Theme.primary : (root.style === "pacman" ? Theme.tertiary : Theme.fgSurfaceVariant))
                             : (barMouse.containsMouse ? Theme.fgSurfaceVariant : Theme.outlineVariant))
-                    opacity: barSlot.isActive ? 1.0 : (barSlot.isOccupied ? 0.72 : 0.45)
+                    opacity: barSlot.isActive ? 1.0 : (barSlot.isOccupied ? 0.78 : 0.45)
 
                     Behavior on width { NumberAnimation { duration: ShellState.animMs(175); easing.type: Easing.OutExpo } }
                     Behavior on height { NumberAnimation { duration: ShellState.animMs(140); easing.type: Easing.OutCubic } }
                     Behavior on color { ColorAnimation { duration: ShellState.animMs(130) } }
                     Behavior on opacity { NumberAnimation { duration: ShellState.animMs(130) } }
+                }
+
+                // Active Pac-Man Nerd Font glyph (faces travel direction!)
+                Text {
+                    visible: root.style === "pacman" && barSlot.isActive
+                    anchors.centerIn: parent
+                    text: "󰮯"
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 15
+                    color: Theme.primary
+                    transform: Scale {
+                        origin.x: 7.5
+                        xScale: root.movingLeft ? -1 : 1
+                    }
                 }
 
                 MouseArea {
@@ -103,10 +142,10 @@ Item {
     }
 
     // =========================================================================
-    // MODE B & C: ELASTIC SLIDING NUMBERS / ROMAN NUMERALS
+    // MODE B: ELASTIC SLIDING NUMBERS / ROMAN / LETTERS
     // =========================================================================
     Item {
-        visible: !root.isBars
+        visible: !root.isShapeMode
         anchors.fill: parent
 
         property real pillLeft: root.pillPadX + root.activeIdx * root.stride - 2
@@ -126,6 +165,7 @@ Item {
         Connections {
             target: root
             function onActiveIdxChanged() {
+                if (root.isShapeMode) return;
                 const targetL = root.pillPadX + root.activeIdx * root.stride - 2;
                 const targetR = root.pillPadX + root.activeIdx * root.stride + root.slotW + 2;
                 if (!numHost.initialized || ShellState.animScale <= 0.001) {
@@ -217,7 +257,9 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: root.isRoman ? (root.romanNumerals[wsSlot.index] || String(wsSlot.wsId)) : String(wsSlot.wsId)
+                    text: root.isRoman
+                        ? (root.romanNumerals[wsSlot.index] || String(wsSlot.wsId))
+                        : (root.isLetters ? (root.letterLabels[wsSlot.index] || String(wsSlot.wsId)) : String(wsSlot.wsId))
                     font.family: Theme.fontMono
                     font.pixelSize: root.isRoman ? 10 : 11
                     font.bold: wsSlot.isActive
@@ -234,7 +276,12 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsSlot.wsId + " })")
+                    onEntered: if (wsSlot.isOccupied) root.workspaceHovered(wsSlot.wsId, wsSlot.x + wsSlot.width * 0.5)
+                    onExited: root.workspaceExited()
+                    onClicked: {
+                        root.workspaceExited();
+                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsSlot.wsId + " })");
+                    }
                 }
             }
         }

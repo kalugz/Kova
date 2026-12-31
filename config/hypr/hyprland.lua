@@ -10,3 +10,4 @@ require("modules.binds")
 require("modules.rules")
 pcall(require, "modules.user_binds")
 pcall(require, "modules.user_rules")
+

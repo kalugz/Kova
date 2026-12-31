@@ -17,17 +17,37 @@ ColumnLayout {
         icon: "󰌾"
         accentColor: Theme.primary
 
-        headerExtra: Rectangle {
-            implicitWidth: lockPrevRow.implicitWidth + 22; implicitHeight: 28; radius: Theme.rPill
-            color: Theme.primary
-            RowLayout {
-                id: lockPrevRow
-                anchors.centerIn: parent
-                spacing: 5
-                Text { text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.contrastInk(Theme.primary) }
-                Text { text: I18n.t("lockPreviewBtn"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
+        headerExtra: RowLayout {
+            spacing: 6
+
+            Rectangle {
+                implicitWidth: studioLkRow.implicitWidth + 18; implicitHeight: 28; radius: Theme.rPill
+                color: studioLkM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                RowLayout {
+                    id: studioLkRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.primary }
+                    Text { text: I18n.t("studioOpenBtn"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                }
+                MouseArea {
+                    id: studioLkM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.enterDesktopEditMode("lockscreen")
+                }
             }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.lockScreen() }
+
+            Rectangle {
+                implicitWidth: lockPrevRow.implicitWidth + 22; implicitHeight: 28; radius: Theme.rPill
+                color: Theme.primary
+                RowLayout {
+                    id: lockPrevRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "󰌾"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.contrastInk(Theme.primary) }
+                    Text { text: I18n.t("lockPreviewBtn"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.contrastInk(Theme.primary) }
+                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.lockScreen() }
+            }
         }
 
         // True 16:9 Live Lockscreen composition preview (mirrors both Depth Mode & Classic Mode 1:1)
@@ -97,57 +117,19 @@ ColumnLayout {
                     }
                 }
 
-                // Layer 1 (Depth): Scaled Giant Depth Clock (sits BEHIND lockPrevFgImg!)
-                ColumnLayout {
+                // Layer 1 (Depth): Shared Sculptural DepthClockView (exact 1:1 parity with Desktop & LockScreen!)
+                DepthClockView {
                     id: lpDepthClock
                     z: 1
                     visible: lockPrevStage.depthReady
-                    readonly property int dPx: Math.max(18, Math.round((ShellState.lockDepthClockSize || 196) * lockPrevStage.scale1080))
-                    readonly property color hrCol: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36))
+                    dateObj: new Date(2026, 11, 30, 22, 20)
+                    scaleFactor: lockPrevStage.scale1080
+                    containerWidth: lockPrevStage.width
+                    showMetaLine: true
+                    showGreeting: false
+                    showBattery: false
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: Math.max(4, Math.round(parent.height * Math.max(0.04, Math.min(0.42, ShellState.lockDepthClockY || 0.14))))
-                    spacing: 1
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: {
-                            const f = ShellState.lockDateFormat || "full";
-                            let ds = "Mon, 28 Dec";
-                            if (f === "iso") ds = "2026-12-28";
-                            else if (f === "numeric") ds = "28/12/2026";
-                            else if (f === "short") ds = "28 Dec 2026";
-                            return ShellState.lockShowWeather ? (ds + "  ·  " + WeatherService.tempC + "°C") : ds;
-                        }
-                        font.family: Theme.fontUi
-                        font.pixelSize: 8
-                        font.weight: Font.Medium
-                        color: Qt.rgba(1.0, 1.0, 1.0, 0.92)
-                    }
-
-                    RowLayout {
-                        visible: ShellState.lockClockStyle === "horizontal"
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: Math.max(4, Math.round(lpDepthClock.dPx * 0.14))
-                        Text { text: "22"; font.family: Theme.fontUi; font.pixelSize: lpDepthClock.dPx; font.weight: Font.Medium; color: lpDepthClock.hrCol }
-                        Text { text: "20"; font.family: Theme.fontUi; font.pixelSize: lpDepthClock.dPx; font.weight: Font.Medium; color: Qt.rgba(1, 1, 1, 0.95) }
-                    }
-
-                    RowLayout {
-                        visible: ShellState.lockClockStyle === "minimal"
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 1
-                        Text { text: "22"; font.family: Theme.fontMono; font.pixelSize: Math.round(lpDepthClock.dPx * 0.78); font.weight: Font.Medium; color: lpDepthClock.hrCol }
-                        Text { text: ":"; font.family: Theme.fontMono; font.pixelSize: Math.round(lpDepthClock.dPx * 0.68); color: Theme.primary }
-                        Text { text: "20"; font.family: Theme.fontMono; font.pixelSize: Math.round(lpDepthClock.dPx * 0.78); font.weight: Font.Light; color: Qt.rgba(1, 1, 1, 0.95) }
-                    }
-
-                    ColumnLayout {
-                        visible: ShellState.lockClockStyle === "stacked"
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: -Math.round(lpDepthClock.dPx * 0.24)
-                        Text { Layout.alignment: Qt.AlignHCenter; text: "22"; font.family: Theme.fontUi; font.pixelSize: Math.round(lpDepthClock.dPx * 0.88); font.weight: Font.Black; color: lpDepthClock.hrCol }
-                        Text { Layout.alignment: Qt.AlignHCenter; text: "20"; font.family: Theme.fontUi; font.pixelSize: Math.round(lpDepthClock.dPx * 0.88); font.weight: Font.Black; color: Qt.rgba(1, 1, 1, 0.95) }
-                    }
                 }
 
                 // Layer 2 (Depth): Live Pre-computed Foreground Cutout PNG!
@@ -324,6 +306,27 @@ ColumnLayout {
             onToggled: ShellState.setSetting("lockDepthEnabled", !ShellState.lockDepthEnabled)
         }
 
+        // Desktop Wallpaper Depth Clock Toggle (seamless Desktop -> LockScreen continuity)
+        VitrumToggle {
+            visible: ShellState.lockDepthEnabled
+            icon: "󰥔"
+            accentColor: Theme.secondary
+            title: I18n.t("deskDepthClockTitle")
+            subtitle: I18n.t("deskDepthClockSub")
+            checked: ShellState.desktopDepthClock
+            onToggled: ShellState.setSetting("desktopDepthClock", !ShellState.desktopDepthClock)
+        }
+
+        // Two-Stage Ambient Lock Toggle (clean clock until key/click; Esc returns; FIDO2/PAM safe)
+        VitrumToggle {
+            icon: "󰖔"
+            accentColor: Theme.tertiary
+            title: I18n.t("lockAmbientTitle")
+            subtitle: I18n.t("lockAmbientSub")
+            checked: ShellState.lockAmbientStage
+            onToggled: ShellState.setSetting("lockAmbientStage", !ShellState.lockAmbientStage)
+        }
+
         Rectangle {
             visible: ShellState.lockDepthEnabled
             Layout.fillWidth: true
@@ -454,6 +457,17 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                 }
             }
+
+            // Visible whenever iOS 26 Tall Stretch clock is selected (both Depth & Classic Lockscreen!)
+            SettingSlider {
+                visible: ShellState.lockClockStyle === "ios26"
+                Layout.fillWidth: true
+                icon: "󰡎"
+                label: I18n.t("lockDepthStretchLbl")
+                from: 1.20; to: 2.60; step: 0.05; suffix: "×"
+                value: ShellState.lockDepthStretch
+                onChangedValue: v => ShellState.setSetting("lockDepthStretch", v)
+            }
         }
 
         ColumnLayout {
@@ -463,9 +477,12 @@ ColumnLayout {
             SegmentedControl {
                 compact: true
                 model: [
+                    { id: "ios26",      icon: "󰡎", label: I18n.t("lockClockIos26") },
                     { id: "horizontal", icon: "󰥔", label: I18n.t("lockClockHoriz") },
                     { id: "stacked",    icon: "󰘖", label: I18n.t("lockClockStack") },
-                    { id: "minimal",    icon: "󰆍", label: I18n.t("lockClockMin") }
+                    { id: "minimal",    icon: "󰆍", label: I18n.t("lockClockMin") },
+                    { id: "hairline",   icon: "󰛖", label: I18n.t("lockClockHairline") },
+                    { id: "poster",     icon: "󰗈", label: I18n.t("lockClockPoster") }
                 ]
                 currentValue: ShellState.lockClockStyle
                 onSelected: id => ShellState.setSetting("lockClockStyle", id)

@@ -14,8 +14,8 @@ PanelWindow {
     // Normal mode: WlrLayer.Bottom (0% idle GPU, non-FBO-blur namespace).
     // Visual Edit Mode (SUPER + ALT + W): elevates cleanly to WlrLayer.Overlay with Exclusive keyboard shortcuts.
     WlrLayershell.namespace: "quickshell-glass-desktop"
-    WlrLayershell.layer: ShellState.desktopEditMode ? WlrLayer.Overlay : WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: ShellState.desktopEditMode ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.layer: deskWin.isStudioHost ? WlrLayer.Overlay : WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: deskWin.isStudioHost ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -26,6 +26,64 @@ PanelWindow {
     }
 
     color: "transparent"
+
+    readonly property bool isStudioHost: ShellState.desktopEditMode
+        && (!ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && screen && Quickshell.screens[0].name === screen.name))
+    property bool studioDrawerOpen: true
+
+    readonly property string screenWallPath: {
+        const sName = (deskWin.screen && deskWin.screen.name) ? String(deskWin.screen.name) : "";
+        return ShellState.wallpaperForScreen(sName) || ShellState.currentWallpaper || "";
+    }
+    readonly property bool desktopDepthActive: ShellState.desktopDepthClock
+        && ShellState.lockDepthEnabled
+        && !ShellState.liveWallEnabled
+        && ShellState.lockDepthMaskPath.length > 0
+        && ShellState.lockDepthMaskWallpaper === screenWallPath
+    readonly property url desktopDepthMaskUrl: desktopDepthActive
+        ? ("file://" + encodeURI(ShellState.lockDepthMaskPath) + "?rev=" + ShellState.lockDepthRevision)
+        : ""
+
+    // Zoomed-out Studio Canvas viewport geometry (1:1 fullscreen in normal mode; exact aspect-fitted frame in Studio mode)
+    readonly property real stageAvailLeft: 24
+    readonly property real stageAvailTop: 76
+    readonly property real stageAvailRight: studioDrawerOpen ? 344 : 24
+    readonly property real stageAvailBottom: 82
+    readonly property real stageBoxW: Math.max(320, width - stageAvailLeft - stageAvailRight)
+    readonly property real stageBoxH: Math.max(200, height - stageAvailTop - stageAvailBottom)
+    readonly property real stageAspect: width / Math.max(1, height)
+    readonly property real stageFitW: Math.min(stageBoxW, stageBoxH * stageAspect)
+    readonly property real stageFitH: stageFitW / Math.max(0.1, stageAspect)
+    readonly property real stageX: isStudioHost ? Math.round(stageAvailLeft + (stageBoxW - stageFitW) * 0.5) : 0
+    readonly property real stageY: isStudioHost ? Math.round(stageAvailTop + (stageBoxH - stageFitH) * 0.5) : 0
+    readonly property real stageW: isStudioHost ? Math.round(stageFitW) : width
+    readonly property real stageH: isStudioHost ? Math.round(stageFitH) : height
+    readonly property real stageScale: stageW / Math.max(1, width)
+
+    readonly property var selectedWidgetStageRect: {
+        const k = ShellState.selectedDesktopWidget;
+        if (!isStudioHost || ShellState.studioEditTab !== "desktop" || !k || !widgetDims[k] || !ShellState[k]) return null;
+        const dims = widgetDims[k];
+        const sc = ShellState.widgetScale(k);
+        const effW = dims[0] * sc;
+        const effH = dims[1] * sc;
+        const cw = Math.max(1, width);
+        const ch = Math.max(1, height);
+        const availW = Math.max(1, cw - effW - 48);
+        const availH = Math.max(1, ch - effH - 152);
+        const normX = Number(ShellState[k + "X"] || 0);
+        const normY = Number(ShellState[k + "Y"] || 0);
+        const cx = Math.max(24, Math.min(cw - effW - 24, Math.round((24 + normX * availW) / 8) * 8));
+        const cy = Math.max(68, Math.min(ch - effH - 84, Math.round((68 + normY * availH) / 8) * 8));
+        return {
+            x: stageX + cx * stageScale,
+            y: stageY + cy * stageScale,
+            w: effW * stageScale,
+            h: effH * stageScale,
+            rawW: Math.round(effW),
+            rawH: Math.round(effH)
+        };
+    }
 
     property bool guideCenterX: false
     property bool guideCenterY: false
@@ -38,7 +96,7 @@ PanelWindow {
         wWeather: [278, 118],
         wStats: [278, 132],
         wMedia: [372, 92],
-        wCalendar: [278, 244],
+        wCalendar: [278, 266],
         wFocus: [280, 150],
         wNotes: [280, 164],
         wQuickLaunch: [280, 122],
@@ -51,7 +109,7 @@ PanelWindow {
 
     function nudgeSelectedWidget(dxPx, dyPx) {
         const k = ShellState.selectedDesktopWidget;
-        if (!k || !widgetDims[k]) return;
+        if (!k || !widgetDims[k] || ShellState.widgetLocked(k)) return;
         const dims = widgetDims[k];
         const sc = ShellState.widgetScale(k);
         const effW = dims[0] * sc;
@@ -109,8 +167,8 @@ PanelWindow {
 
     FileView {
         id: deskNotesFile
-        path: Quickshell.env("HOME") + "/.config/quickshell/notes.json"
-        watchChanges: true
+        path: ShellState.wNotes ? (Quickshell.env("HOME") + "/.config/quickshell/notes.json") : ""
+        watchChanges: ShellState.wNotes
         onFileChanged: reload()
         onLoaded: {
             const raw = text().trim();
@@ -148,6 +206,12 @@ PanelWindow {
         target: ShellState
         function onWNotesChanged() {
             if (ShellState.wNotes) deskNotesFile.reload();
+        }
+        function onDesktopEditModeChanged() {
+            if (!ShellState.desktopEditMode) {
+                deskWin.guideCenterX = false;
+                deskWin.guideCenterY = false;
+            }
         }
     }
 
@@ -200,10 +264,13 @@ PanelWindow {
         return wd + ", " + d.getDate() + " " + mn + " " + d.getFullYear();
     }
 
+    readonly property var nextDeskHoliday: CalendarService.nextHolidayInMonth(calYear, calMonth, ShellState.lang)
+
     readonly property var calendarCells: {
         const y = calYear;
         const m = calMonth;
-        const today = new Date();
+        const hols = CalendarService.holidaysForMonth(y, m, ShellState.lang) || {};
+        const today = clock.date || new Date();
         const isThisMonth = (today.getFullYear() === y && today.getMonth() === m);
         const todayDate = today.getDate();
         const firstDay = new Date(y, m, 1);
@@ -213,26 +280,157 @@ PanelWindow {
 
         const cells = [];
         for (let i = startOffset - 1; i >= 0; i--) {
-            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false });
+            cells.push({ day: daysInPrev - i, inMonth: false, isToday: false, holiday: null });
         }
         for (let d = 1; d <= daysInMonth; d++) {
-            cells.push({ day: d, inMonth: true, isToday: isThisMonth && d === todayDate });
+            cells.push({ day: d, inMonth: true, isToday: isThisMonth && d === todayDate, holiday: hols[d] || null });
         }
         while (cells.length < 42) {
-            cells.push({ day: cells.length - startOffset - daysInMonth + 1, inMonth: false, isToday: false });
+            cells.push({ day: cells.length - startOffset - daysInMonth + 1, inMonth: false, isToday: false, holiday: null });
         }
         return cells;
     }
 
-    Item {
-        id: deskCanvas
+    // Lazy-loaded dark Studio Chrome backdrop (0 MB idle when desktopEditMode === false)
+    Loader {
+        active: deskWin.isStudioHost
         anchors.fill: parent
-
-        // Lazy-loaded Visual Edit Mode backdrop + architectural 32px dot grid (z: 0 behind all widgets)
-        Loader {
-            active: ShellState.desktopEditMode
+        z: 0
+        sourceComponent: Rectangle {
             anchors.fill: parent
+            color: Qt.rgba(Theme.surfaceContainerLowest.r, Theme.surfaceContainerLowest.g, Theme.surfaceContainerLowest.b, 0.94)
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    ShellState.selectedDesktopWidget = "";
+                    if (editHudLoader.item) editHudLoader.item.forceActiveFocus();
+                }
+            }
+        }
+    }
+
+    // Zoomed-Out Interactive Studio Stage Frame (1:1 fullscreen with zero transform in normal mode!)
+    Rectangle {
+        id: deskStageFrame
+        z: 10
+        x: deskWin.stageX
+        y: deskWin.stageY
+        width: deskWin.stageW
+        height: deskWin.stageH
+        radius: deskWin.isStudioHost ? 24 : 0
+        color: "transparent"
+        clip: deskWin.isStudioHost
+
+        Behavior on x { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
+        Behavior on y { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
+        Behavior on width { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
+        Behavior on height { NumberAnimation { duration: ShellState.animMs(240); easing.type: Easing.OutExpo } }
+        Behavior on radius { NumberAnimation { duration: ShellState.animMs(220); easing.type: Easing.OutCubic } }
+
+        // Lazy wallpaper preview inside the zoomed-out Desktop stage (cache: false -> 0 MB idle!)
+        Loader {
             z: 0
+            active: deskWin.isStudioHost && ShellState.studioEditTab === "desktop"
+            anchors.fill: parent
+            sourceComponent: Item {
+                anchors.fill: parent
+                Rectangle { anchors.fill: parent; color: Theme.surface }
+                Image {
+                    anchors.fill: parent
+                    source: ShellState.currentWallpaper ? ("file://" + encodeURI(ShellState.currentWallpaper)) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: 1280
+                    sourceSize.height: 720
+                }
+            }
+        }
+
+        // Lazy Lock Screen interactive live preview stage (mounted ONLY while on Lock Screen tab!)
+        Loader {
+            id: lockPreviewLoader
+            z: 6
+            active: deskWin.isStudioHost && ShellState.studioEditTab === "lockscreen"
+            anchors.fill: parent
+            sourceComponent: StudioLockPreview {}
+        }
+
+        // Lazy Dock interactive live preview stage (mounted ONLY while on Dock tab!)
+        Loader {
+            id: dockPreviewLoader
+            z: 6
+            active: deskWin.isStudioHost && ShellState.studioEditTab === "dock"
+            anchors.fill: parent
+            sourceComponent: StudioDockPreview {}
+        }
+
+        // Subtle crisp Studio stage border
+        Rectangle {
+            z: 20
+            visible: deskWin.isStudioHost
+            anchors.fill: parent
+            radius: deskStageFrame.radius
+            color: "transparent"
+            border.width: 1.5
+            border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36)
+        }
+
+        Item {
+            id: deskCanvas
+            z: 5
+            visible: !deskWin.isStudioHost || ShellState.studioEditTab === "desktop"
+            width: deskWin.width
+            height: deskWin.height
+            transformOrigin: ShellState.lockTransitioning ? Item.Center : Item.TopLeft
+            scale: (deskStageFrame.width / Math.max(1, deskWin.width)) * (ShellState.lockTransitioning ? 0.965 : 1.0)
+            opacity: ShellState.lockTransitioning ? 0.0 : 1.0
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+            Behavior on scale { enabled: ShellState.lockTransitioning; NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+
+            // Lazy-loaded Desktop Wallpaper Depth Clock (sits BEHIND foreground wallpaper cutout with 0.00px LockScreen parity!)
+            Loader {
+                id: desktopDepthLoader
+                active: deskWin.desktopDepthActive
+                anchors.fill: parent
+                z: 0
+                sourceComponent: Item {
+                    anchors.fill: parent
+
+                    // Layer 1: Sculptural Giant Depth Clock (exact shared DepthClockView geometry as LockScreen.qml!)
+                    DepthClockView {
+                        z: 1
+                        dateObj: clock.date
+                        scaleFactor: 1.0
+                        containerWidth: deskCanvas.width
+                        showMetaLine: true
+                        showGreeting: false
+                        showBattery: true
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: Math.max(16, Math.round(parent.height * Math.max(0.04, Math.min(0.42, ShellState.lockDepthClockY || 0.14))))
+                    }
+
+                    // Layer 2: Pre-computed Foreground Wallpaper Cutout PNG (transparent sky lets real wallpaper show through!)
+                    Image {
+                        z: 2
+                        anchors.fill: parent
+                        source: deskWin.desktopDepthMaskUrl
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+                        sourceSize.width: 1920
+                        sourceSize.height: 1080
+                    }
+                }
+            }
+
+            // Lazy-loaded Visual Edit Mode backdrop + architectural 32px dot grid (z: 0 behind all widgets)
+            Loader {
+                active: deskWin.isStudioHost && ShellState.studioEditTab === "desktop"
+                anchors.fill: parent
+                z: 0.5
             sourceComponent: Item {
                 anchors.fill: parent
 
@@ -309,12 +507,18 @@ PanelWindow {
         }
 
         // ======================================================
-        // 1. HERO CLOCK WIDGET
+        // 1. HERO CLOCK WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wClock
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: clockCard.z
         DraggableCard {
             id: clockCard
             canvasItem: deskCanvas
-            visible: ShellState.wClock
             widgetKey: "wClock"
             widgetTitle: I18n.t("wClockShort")
             normX: ShellState.wClockX
@@ -413,14 +617,22 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 2. WEATHER WIDGET
+        // 2. WEATHER WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wWeather
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: weatherCard.z
         DraggableCard {
             id: weatherCard
             canvasItem: deskCanvas
-            visible: ShellState.wWeather
             widgetKey: "wWeather"
             widgetTitle: I18n.t("wWeatherShort")
             normX: ShellState.wWeatherX
@@ -525,14 +737,22 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 3. SYSTEM MONITOR WIDGET
+        // 3. SYSTEM MONITOR WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wStats
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: statsCard.z
         DraggableCard {
             id: statsCard
             canvasItem: deskCanvas
-            visible: ShellState.wStats
             widgetKey: "wStats"
             widgetTitle: I18n.t("wStatsShort")
             normX: ShellState.wStatsX
@@ -662,14 +882,22 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 4. NOW PLAYING / MEDIA WIDGET
+        // 4. NOW PLAYING / MEDIA WIDGET (Lazy-loaded: 0 MB & 0 Cava when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wMedia && (MediaService.hasPlayer || ShellState.desktopEditMode)
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: mediaCard.z
         DraggableCard {
             id: mediaCard
             canvasItem: deskCanvas
-            visible: ShellState.wMedia && (MediaService.hasPlayer || ShellState.desktopEditMode)
             widgetKey: "wMedia"
             widgetTitle: I18n.t("wMediaShort")
             normX: ShellState.wMediaX
@@ -802,20 +1030,28 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 5. MINI CALENDAR WIDGET
+        // 5. MINI CALENDAR WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wCalendar
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: calCard.z
         DraggableCard {
             id: calCard
             canvasItem: deskCanvas
-            visible: ShellState.wCalendar
             widgetKey: "wCalendar"
             widgetTitle: I18n.t("wCalendarShort")
             normX: ShellState.wCalendarX
             normY: ShellState.wCalendarY
             width: 278
-            height: 244
+            height: 266
             cornerRadius: 26
             onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
@@ -896,36 +1132,81 @@ PanelWindow {
                         model: deskWin.calendarCells
 
                         Rectangle {
+                            id: dCalCell
                             required property var modelData
+                            readonly property var hol: modelData.holiday || null
+                            readonly property bool isPubHol: !!(hol && hol.publicHoliday)
                             Layout.fillWidth: true
                             implicitHeight: 23
                             radius: 11.5
-                            color: modelData.isToday ? Theme.primary : "transparent"
+                            color: modelData.isToday
+                                ? Theme.primary
+                                : (isPubHol ? Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.16) : "transparent")
 
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData.day
+                                anchors.verticalCenterOffset: dCalCell.hol ? -1 : 0
+                                text: dCalCell.modelData.day
                                 font.family: Theme.fontMono
                                 font.pixelSize: 10
-                                font.bold: modelData.isToday
-                                color: modelData.isToday
+                                font.bold: dCalCell.modelData.isToday || dCalCell.isPubHol
+                                color: dCalCell.modelData.isToday
                                     ? Theme.fgPrimary
-                                    : (modelData.inMonth ? Theme.fgSurface : Theme.outline)
-                                opacity: modelData.inMonth ? 1.0 : 0.40
+                                    : (dCalCell.isPubHol ? Theme.tertiary : (dCalCell.modelData.inMonth ? Theme.fgSurface : Theme.outline))
+                                opacity: dCalCell.modelData.inMonth ? 1.0 : 0.40
+                            }
+
+                            Rectangle {
+                                visible: dCalCell.hol !== null
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 1.5
+                                width: 3.5; height: 3.5; radius: 1.75
+                                color: dCalCell.modelData.isToday ? Theme.fgPrimary : (dCalCell.isPubHol ? Theme.tertiary : Theme.secondary)
                             }
                         }
                     }
                 }
+
+                // Upcoming holiday footer inside Mini Calendar Widget
+                RowLayout {
+                    visible: deskWin.nextDeskHoliday !== null
+                    Layout.fillWidth: true
+                    spacing: 5
+                    Text {
+                        text: "󰃭"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 10
+                        color: deskWin.nextDeskHoliday && deskWin.nextDeskHoliday.publicHoliday ? Theme.tertiary : Theme.secondary
+                    }
+                    Text {
+                        text: deskWin.nextDeskHoliday ? (deskWin.nextDeskHoliday.day + " · " + deskWin.nextDeskHoliday.name) : ""
+                        font.family: Theme.fontUi
+                        font.pixelSize: 9
+                        font.weight: Font.Medium
+                        color: Theme.fgSurfaceVariant
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+        }
             }
         }
 
         // ======================================================
-        // 6. FOCUS & POMODORO DESKTOP WIDGET
+        // 6. FOCUS & POMODORO DESKTOP WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wFocus
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: focusCard.z
         DraggableCard {
             id: focusCard
             canvasItem: deskCanvas
-            visible: ShellState.wFocus
             widgetKey: "wFocus"
             widgetTitle: I18n.t("wFocusShort")
             normX: ShellState.wFocusX
@@ -1021,14 +1302,22 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 7. STICKY NOTE DESKTOP WIDGET (live synced with Super+G notes.txt!)
+        // 7. STICKY NOTE DESKTOP WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wNotes
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: notesCard.z
         DraggableCard {
             id: notesCard
             canvasItem: deskCanvas
-            visible: ShellState.wNotes
             widgetKey: "wNotes"
             widgetTitle: I18n.t("wNotesShort")
             normX: ShellState.wNotesX
@@ -1078,14 +1367,22 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
-        // 8. QUICK LAUNCH PAD DESKTOP WIDGET
+        // 8. QUICK LAUNCH PAD DESKTOP WIDGET (Lazy-loaded: 0 MB when disabled)
         // ======================================================
+        Loader {
+            active: ShellState.wQuickLaunch
+            anchors.fill: parent
+            z: item ? item.cardZ : 1
+            sourceComponent: Item {
+                anchors.fill: parent
+                readonly property real cardZ: launchCard.z
         DraggableCard {
             id: launchCard
             canvasItem: deskCanvas
-            visible: ShellState.wQuickLaunch
             widgetKey: "wQuickLaunch"
             widgetTitle: I18n.t("wQuickLaunchShort")
             normX: ShellState.wQuickLaunchX
@@ -1158,6 +1455,8 @@ PanelWindow {
                 }
             }
         }
+            }
+        }
 
         // ======================================================
         // 9. BIG DESKTOP LYRICS WIDGET (Lazy-loaded, frameless editorial typography)
@@ -1190,42 +1489,70 @@ PanelWindow {
                     visible: ShellState.desktopEditMode || (hasLive && deskWin.workspaceEmpty)
                     onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
-                    ColumnLayout {
+                    Item {
                         anchors.fill: parent
                         anchors.leftMargin: 16
                         anchors.rightMargin: 16
                         anchors.topMargin: 22
-                        anchors.bottomMargin: 14
-                        spacing: 6
+                        anchors.bottomMargin: 12
+                        clip: true
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: lyricsCard.hasLive ? MediaService.currentLyricLine : "We drive until the colors last"
-                            font.family: Theme.fontUi
-                            font.pixelSize: 26
-                            font.weight: Font.Bold
-                            color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24))
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                            style: Text.Raised
-                            styleColor: Qt.rgba(0, 0, 0, 0.48)
+                        property real lineSlideY: 0
+                        property real lineOpacity: 1.0
+                        readonly property string curLineText: lyricsCard.hasLive ? MediaService.currentLyricLine : "We drive until the colors last"
+
+                        onCurLineTextChanged: {
+                            if (lyricsCard.hasLive && curLineText.length > 0) {
+                                deskLyricAnim.stop();
+                                lineSlideY = 7;
+                                lineOpacity = 0.0;
+                                deskLyricAnim.start();
+                            }
                         }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: lyricsCard.hasLive
-                                ? (lyricsCard.nextLine.length > 0 ? lyricsCard.nextLine : (MediaService.artist + "  ·  " + MediaService.title))
-                                : "Hold the quiet, let it glow"
-                            font.family: Theme.fontUi
-                            font.pixelSize: 14
-                            font.weight: Font.Medium
-                            color: Qt.rgba(1.0, 1.0, 1.0, 0.70)
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 1
-                            elide: Text.ElideRight
-                            style: Text.Raised
-                            styleColor: Qt.rgba(0, 0, 0, 0.42)
+                        ParallelAnimation {
+                            id: deskLyricAnim
+                            NumberAnimation { target: parent; property: "lineSlideY"; from: 7; to: 0; duration: ShellState.animMs(210); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: parent; property: "lineOpacity"; from: 0.0; to: 1.0; duration: ShellState.animMs(190); easing.type: Easing.OutCubic }
+                        }
+
+                        ColumnLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: parent.parent.curLineText
+                                font.family: Theme.fontUi
+                                font.pixelSize: 24
+                                font.weight: Font.Bold
+                                color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24))
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.48)
+                                opacity: parent.parent.lineOpacity
+                                transform: Translate { y: parent.parent.lineSlideY }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: lyricsCard.hasLive
+                                    ? (lyricsCard.nextLine.length > 0 ? lyricsCard.nextLine : (MediaService.artist + "  ·  " + MediaService.title))
+                                    : "Hold the quiet, let it glow"
+                                font.family: Theme.fontUi
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                color: Qt.rgba(1.0, 1.0, 1.0, 0.72)
+                                wrapMode: Text.NoWrap
+                                maximumLineCount: 1
+                                elide: Text.ElideRight
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.42)
+                            }
                         }
                     }
                 }
@@ -1333,6 +1660,7 @@ PanelWindow {
                             sourceSize.width: 420
                             sourceSize.height: 420
                             asynchronous: true
+                            cache: false
                             visible: false
                         }
 
@@ -1568,17 +1896,23 @@ PanelWindow {
             }
         }
 
-        // ======================================================
-        // LAZY-LOADED VISUAL EDIT MODE HUD & 13-WIDGET CATALOG DRAWER
-        // ======================================================
-        Loader {
-            id: editHudLoader
-            active: ShellState.desktopEditMode
-            anchors.fill: parent
-            z: 80
-            sourceComponent: DesktopEditHud {
-                onNudgeRequested: (dx, dy) => deskWin.nudgeSelectedWidget(dx, dy)
-            }
+        }
+    }
+
+    // ======================================================
+    // LAZY-LOADED UNIFIED STUDIO CANVAS HUD (1:1 crisp overlay; 0 MB when closed!)
+    // ======================================================
+    Loader {
+        id: editHudLoader
+        active: deskWin.isStudioHost
+        anchors.fill: parent
+        z: 80
+        sourceComponent: DesktopEditHud {
+            drawerOpen: deskWin.studioDrawerOpen
+            stageRect: Qt.rect(deskWin.stageX, deskWin.stageY, deskWin.stageW, deskWin.stageH)
+            selectedRect: deskWin.selectedWidgetStageRect
+            onDrawerOpenChanged: deskWin.studioDrawerOpen = drawerOpen
+            onNudgeRequested: (dx, dy) => deskWin.nudgeSelectedWidget(dx, dy)
         }
     }
 }

@@ -17,3 +17,4 @@ config/quickshell/app_freq.json
 config/quickshell/pinned_clips.json
 config/quickshell/notif_history.json
 config/quickshell/notes.json
+config/quickshell/state.json.lock

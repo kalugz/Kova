@@ -126,7 +126,8 @@ def _all_steam_roots() -> list[str]:
         vdf = os.path.join(r, "steamapps/libraryfolders.vdf")
         if os.path.isfile(vdf):
             try:
-                txt = open(vdf, "r", encoding="utf-8", errors="ignore").read()
+                with open(vdf, "r", encoding="utf-8", errors="ignore") as vf:
+                    txt = vf.read()
                 for m in re.finditer(r'"path"\s+"([^"]+)"', txt):
                     p = m.group(1).replace("\\\\", "/")
                     if p and os.path.isdir(p):
@@ -190,7 +191,6 @@ def _resolve_case_insensitive_file(base_dir: str, rel_name: str) -> str:
                     return full
     except OSError:
         pass
-    return ""
     return ""
 
 
@@ -534,7 +534,8 @@ def stop_processes(keep_state: bool = False) -> None:
             try:
                 if os.stat(ent.path).st_uid != my_uid:
                     continue
-                raw_cmd = open(os.path.join(ent.path, "cmdline"), "rb").read()
+                with open(os.path.join(ent.path, "cmdline"), "rb") as cf:
+                    raw_cmd = cf.read()
                 if not raw_cmd:
                     continue
                 argv0 = raw_cmd.split(b"\x00", 1)[0].decode("utf-8", errors="ignore")
@@ -564,15 +565,149 @@ def mpv_ipc_pause(paused: bool) -> bool:
     if not os.path.exists(MPV_SOCK):
         return False
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.4)
-        s.connect(MPV_SOCK)
-        payload = json.dumps({"command": ["set_property", "pause", bool(paused)]}) + "\n"
-        s.sendall(payload.encode("utf-8"))
-        s.close()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.4)
+            s.connect(MPV_SOCK)
+            payload = json.dumps({"command": ["set_property", "pause", bool(paused)]}) + "\n"
+            s.sendall(payload.encode("utf-8"))
         return True
     except Exception:
         return False
+
+
+def _clamp_color(v: int | float) -> int:
+    try:
+        return max(-100, min(100, int(round(float(v)))))
+    except Exception:
+        return 0
+
+
+def mpv_ipc_color(sat: int, hue: int, bright: int) -> bool:
+    """Instant (<2ms) live GPU color grading for mpvpaper via JSON IPC socket (0 restart)."""
+    if not os.path.exists(MPV_SOCK):
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.5)
+            s.connect(MPV_SOCK)
+            cmds = (
+                json.dumps({"command": ["set_property", "saturation", _clamp_color(sat)]}) + "\n"
+                + json.dumps({"command": ["set_property", "hue", _clamp_color(hue)]}) + "\n"
+                + json.dumps({"command": ["set_property", "brightness", _clamp_color(bright)]}) + "\n"
+            )
+            s.sendall(cmds.encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+def _scene_color_props(item_dir: str, sat: int, hue: int, bright: int) -> list[str]:
+    """Pass --set-property overrides if a Wallpaper Engine Scene declares matching color sliders."""
+    if sat == 0 and hue == 0 and bright == 0:
+        return []
+    proj_path = os.path.join(item_dir, "project.json")
+    if not os.path.isfile(proj_path):
+        return []
+    try:
+        with open(proj_path, "r", encoding="utf-8", errors="ignore") as pf:
+            proj = json.load(pf)
+        props = (proj.get("general") or {}).get("properties") or {}
+        if not isinstance(props, dict):
+            return []
+    except Exception:
+        return []
+
+    extra: list[str] = []
+    for k, meta in props.items():
+        if not isinstance(meta, dict):
+            continue
+        kl = str(k).lower()
+        p_min = float(meta.get("min", 0.0) if meta.get("min") is not None else 0.0)
+        p_max = float(meta.get("max", 2.0) if meta.get("max") is not None else 2.0)
+        p_def = float(meta.get("value", 1.0) if isinstance(meta.get("value"), (int, float)) else 1.0)
+        if p_max <= p_min:
+            continue
+        if "saturation" in kl and sat != 0:
+            val = max(p_min, min(p_max, p_def + (sat / 100.0) * (p_max - p_def if sat > 0 else p_def - p_min)))
+            extra.extend(["--set-property", f"{k}={val:.3f}"])
+        elif "brightness" in kl and bright != 0:
+            val = max(p_min, min(p_max, p_def + (bright / 100.0) * (p_max - p_def if bright > 0 else p_def - p_min)))
+            extra.extend(["--set-property", f"{k}={val:.3f}"])
+        elif "hue" in kl and hue != 0:
+            val = max(p_min, min(p_max, p_def + (hue / 100.0) * ((p_max - p_min) * 0.5)))
+            extra.extend(["--set-property", f"{k}={val:.3f}"])
+    return extra
+
+
+def _awww_bin() -> str:
+    return shutil.which("awww") or shutil.which("swww") or ""
+
+
+def apply_wallpaper_color(sat: int, hue: int, bright: int, save_state: bool = True) -> dict:
+    """Apply wallpaper-only Saturation / Hue / Brightness without touching desktop screen shaders."""
+    s = _clamp_color(sat)
+    h = _clamp_color(hue)
+    b = _clamp_color(bright)
+    if save_state:
+        write_state_patch({"liveWallSat": s, "liveWallHue": h, "liveWallBright": b})
+
+    rt = read_runtime()
+    eng = rt.get("engine", "")
+    # 1. Live Video (mpvpaper): instant GPU IPC, 0 restart!
+    if eng == "mpvpaper" and any(pid_alive(p) for p in (rt.get("pids") or [])):
+        ok = mpv_ipc_color(s, h, b)
+        return {"ok": ok, "engine": "mpvpaper", "sat": s, "hue": h, "bright": b}
+
+    # 2. Static wallpaper (awww/swww): generate atomic graded cache copy without altering state.json["wallpaper"]
+    st = read_state()
+    if not st.get("liveWallEnabled", False):
+        orig = str(st.get("wallpaper", "") or "").strip()
+        aw = _awww_bin()
+        if not orig or not os.path.isfile(orig) or not aw:
+            return {"ok": True, "engine": "saved", "sat": s, "hue": h, "bright": b}
+
+        graded_out = os.path.join(HOME, ".cache/kova/graded-wall.jpg")
+        os.makedirs(os.path.dirname(graded_out), exist_ok=True)
+        if s == 0 and h == 0 and b == 0:
+            target = orig
+            try:
+                if os.path.exists(graded_out):
+                    os.remove(graded_out)
+            except OSError:
+                pass
+        else:
+            if not shutil.which("ffmpeg"):
+                return {"ok": False, "error": "ffmpeg not installed for static wallpaper grading", "engine": "awww", "sat": s, "hue": h, "bright": b}
+            b_ff = max(-0.5, min(0.5, b / 200.0))
+            s_ff = max(0.0, min(2.0, 1.0 + s / 100.0))
+            h_deg = max(-180.0, min(180.0, h * 1.8))
+            target = orig
+            import tempfile
+            fd, tmp_jpg = tempfile.mkstemp(prefix=".graded-", suffix=".jpg", dir=os.path.dirname(graded_out))
+            os.close(fd)
+            vf = f"eq=brightness={b_ff:.3f}:saturation={s_ff:.3f},hue=h={h_deg:.1f}"
+            try:
+                r = subprocess.run(
+                    ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", orig, "-vf", vf, "-q:v", "2", tmp_jpg],
+                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8,
+                )
+                if r.returncode == 0 and os.path.isfile(tmp_jpg) and os.path.getsize(tmp_jpg) > 512:
+                    os.replace(tmp_jpg, graded_out)
+                    target = graded_out
+                else:
+                    os.unlink(tmp_jpg)
+            except Exception:
+                try:
+                    os.unlink(tmp_jpg)
+                except OSError:
+                    pass
+        subprocess.Popen(
+            [aw, "img", target, "--transition-type", "fade", "--transition-duration", "0.22"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        return {"ok": True, "engine": "awww", "sat": s, "hue": h, "bright": b}
+
+    return {"ok": True, "engine": eng or "saved", "sat": s, "hue": h, "bright": b}
 
 
 def set_paused(paused: bool) -> int:
@@ -741,6 +876,11 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
         if still:
             sync_matugen_still(still, output)
 
+        st_cur = read_state()
+        c_sat = _clamp_color(st_cur.get("liveWallSat", 0))
+        c_hue = _clamp_color(st_cur.get("liveWallHue", 0))
+        c_brt = _clamp_color(st_cur.get("liveWallBright", 0))
+
         mpv_opts = [
             "loop-file=inf",
             "hwdec=auto-safe",
@@ -748,6 +888,12 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
             "panscan=1.0",
             f"input-ipc-server={MPV_SOCK}",
         ]
+        if c_sat != 0:
+            mpv_opts.append(f"saturation={c_sat}")
+        if c_hue != 0:
+            mpv_opts.append(f"hue={c_hue}")
+        if c_brt != 0:
+            mpv_opts.append(f"brightness={c_brt}")
         if muted:
             mpv_opts.append("no-audio")
         if fps <= 30:
@@ -800,12 +946,22 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
         mons = [output] if output else [m for m in hypr_monitor_names() if m]
         assets_dir = find_lwe_assets_dir()
 
+        st_cur = read_state()
+        scene_extra = _scene_color_props(
+            item_dir,
+            _clamp_color(st_cur.get("liveWallSat", 0)),
+            _clamp_color(st_cur.get("liveWallHue", 0)),
+            _clamp_color(st_cur.get("liveWallBright", 0)),
+        )
+
         def build_lwe_cmd(include_scaling: bool) -> list[str]:
             c = ["linux-wallpaperengine", "--fps", str(fps)]
             if assets_dir:
                 c.extend(["--assets-dir", assets_dir])
             if muted:
                 c.append("--silent")
+            if scene_extra:
+                c.extend(scene_extra)
             if mons:
                 for m in mons:
                     if include_scaling:
@@ -837,7 +993,7 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
                 break
 
         if proc is None or proc.poll() is not None:
-            err_msg = _read_last_error(LWE_LOG, "linux-wallpaperengine exited immediately (check /tmp/kova-lwe.log)")
+            err_msg = _read_last_error(LWE_LOG, f"linux-wallpaperengine exited immediately (check {LWE_LOG})")
             if not assets_dir:
                 err_msg += " — make sure Wallpaper Engine itself is installed in Steam (assets folder missing)"
             notify("Wallpaper Engine Scene failed", f"{err_msg}\nLog: {LWE_LOG}", "critical")
@@ -867,6 +1023,12 @@ def apply_live(source: str, kind: str = "", title: str = "", output: str = "", m
 def restore_from_state() -> int:
     st = read_state()
     if not st.get("liveWallEnabled", False):
+        sat = _clamp_color(st.get("liveWallSat", 0))
+        hue = _clamp_color(st.get("liveWallHue", 0))
+        bright = _clamp_color(st.get("liveWallBright", 0))
+        if sat != 0 or hue != 0 or bright != 0:
+            res = apply_wallpaper_color(sat, hue, bright, save_state=False)
+            return 0 if res.get("ok") else 1
         return 0
     src = str(st.get("liveWallSource", "") or "").strip()
     if not src:
@@ -1185,6 +1347,29 @@ def main() -> int:
 
     if cmd == "restore":
         return restore_from_state()
+
+    if cmd == "color":
+        st0 = read_state()
+        sat = _clamp_color(st0.get("liveWallSat", 0))
+        hue = _clamp_color(st0.get("liveWallHue", 0))
+        bright = _clamp_color(st0.get("liveWallBright", 0))
+        save_state = True
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a in ("--sat", "--saturation") and i + 1 < len(args):
+                sat = _clamp_color(args[i + 1]); i += 2
+            elif a == "--hue" and i + 1 < len(args):
+                hue = _clamp_color(args[i + 1]); i += 2
+            elif a in ("--bright", "--brightness") and i + 1 < len(args):
+                bright = _clamp_color(args[i + 1]); i += 2
+            elif a == "--no-state":
+                save_state = False; i += 1
+            else:
+                i += 1
+        res = apply_wallpaper_color(sat, hue, bright, save_state=save_state)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
 
     if cmd == "apply" and len(args) >= 2:
         src = args[1]

@@ -3,9 +3,13 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kova_common import atomic_write_text
 
 QS_DIR = os.path.expanduser("~/.config/quickshell")
 HYPR_MOD_DIR = os.path.expanduser("~/.config/hypr/modules")
@@ -32,7 +36,8 @@ def load_items(path: str):
     if not os.path.exists(path):
         return []
     try:
-        data = json.load(open(path, encoding="utf-8"))
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
         if isinstance(data, dict) and isinstance(data.get("itemsJson"), str):
             arr = json.loads(data["itemsJson"])
             return arr if isinstance(arr, list) else []
@@ -65,12 +70,17 @@ def sync_binds():
         if desc:
             lines.append(f"-- {desc}")
         if action_type == "dispatch":
-            safe_cmd = lua_escape(command)
-            lines.append(f'hl.bind("{lua_escape(combo)}", hl.dsp.exec_cmd("hyprctl dispatch {safe_cmd}"))')
+            try:
+                parts = shlex.split(command)
+            except ValueError:
+                parts = command.split()
+            if not parts:
+                continue
+            safe_dispatch = "hyprctl dispatch " + " ".join(shlex.quote(p) for p in parts)
+            lines.append(f'hl.bind("{lua_escape(combo)}", hl.dsp.exec_cmd("{lua_escape(safe_dispatch)}"))')
         else:
             lines.append(f'hl.bind("{lua_escape(combo)}", hl.dsp.exec_cmd("{lua_escape(command)}"))')
-    with open(BINDS_LUA, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    atomic_write_text(BINDS_LUA, "\n".join(lines) + "\n")
 
 
 def sync_rules():
@@ -122,8 +132,7 @@ def sync_rules():
         lines.extend(body)
         lines.append("})")
         lines.append("")
-    with open(RULES_LUA, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    atomic_write_text(RULES_LUA, "\n".join(lines) + "\n")
 
 
 def _read_index_theme_meta(theme_dir: str, fallback: str):

@@ -17,7 +17,7 @@ QtObject {
     readonly property bool visibleOnBar: ShellState.barShowUpdates && updateCount > 0
 
     // --- Kova Shell GitHub release notifications ---
-    property string kovaCurrentVersion: "4.8.0"
+    property string kovaCurrentVersion: "5.0.0"
     property string kovaLatestVersion: ""
     property string kovaReleaseName: ""
     property string kovaReleaseNotes: ""
@@ -114,11 +114,26 @@ QtObject {
                 kovaInitTimer.stop();
                 root.kovaUpdateAvailable = false;
                 root.kovaCheckStatus = "disabled";
-            } else if (!root.kovaCheckedOnce) {
+            } else if (!root.kovaCheckedOnce || !root.kovaLatestVersion) {
                 root.checkKovaRelease(false);
-            } else if (root.kovaLatestVersion) {
+            } else {
                 root.kovaUpdateAvailable = root.isVersionNewer(root.kovaLatestVersion, root.kovaCurrentVersion);
                 root.kovaCheckStatus = root.kovaUpdateAvailable ? "available" : "up-to-date";
+            }
+        }
+    }
+
+    // Auto-retry Kova release check once when network comes online after an offline boot
+    property Connections netReconnectConn: Connections {
+        target: NetworkService
+        function onWifiSsidChanged() {
+            if (ShellState.checkKovaUpdates && root.kovaCheckStatus === "offline" && !root.kovaChecking && NetworkService.wifiSsid.length > 0) {
+                root.checkKovaRelease(false);
+            }
+        }
+        function onEthernetChanged() {
+            if (ShellState.checkKovaUpdates && root.kovaCheckStatus === "offline" && !root.kovaChecking && NetworkService.ethernet) {
+                root.checkKovaRelease(false);
             }
         }
     }
@@ -140,12 +155,14 @@ QtObject {
         onTriggered: root.checkKovaRelease(false)
     }
 
-    // Periodic distro check every 2 hours
+    // Periodic distro check every 2 hours (deferred while locked or gaming)
     property Timer periodicTimer: Timer {
         interval: 7200000
         repeat: true
         running: true
-        onTriggered: root.checkNow()
+        onTriggered: {
+            if (!ShellState.lockScreenOpen && !ShellState.gameMode) root.checkNow();
+        }
     }
 
     property Timer postUpgradeTimer: Timer {

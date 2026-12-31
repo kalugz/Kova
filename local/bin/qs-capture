@@ -209,7 +209,7 @@ case "$MODE" in
         fi
         finish_shot "$TMP_PNG"
         ;;
-    full)
+    full|screen)
         grim "$TMP_PNG"
         finish_shot "$TMP_PNG"
         ;;
@@ -239,7 +239,10 @@ case "$MODE" in
         rm -f "$RUNTIME_DIR/pins"/kova-pin-*.png /tmp/kova-pin-*.png 2>/dev/null || true
         PIN_PNG="$(mktemp "$RUNTIME_DIR/pins/kova-pin-XXXXXX.png")"
         chmod 600 "$PIN_PNG" 2>/dev/null || true
-        grim -g "$GEOM" "$PIN_PNG"
+        if ! grim -g "$GEOM" "$PIN_PNG" || [[ ! -s "$PIN_PNG" ]]; then
+            rm -f "$PIN_PNG"
+            exit 0
+        fi
         # Extract WxH from "X,Y WxH"
         PIN_W=0
         PIN_H=0

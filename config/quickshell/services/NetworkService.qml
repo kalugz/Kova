@@ -79,11 +79,13 @@ Singleton {
     }
 
     function toggleWifi() {
+        if (actionProc.running) return;
         wifiEnabled = !wifiEnabled;
         runAction(["wifi-toggle"], true, false);
     }
 
     function connectWifi(ssid, password) {
+        if (actionProc.running) return;
         connectingSsid = ssid || "";
         if (password && password.length > 0) {
             runAction(["wifi-connect-stdin", ssid], true, false, password);
@@ -101,6 +103,7 @@ Singleton {
     }
 
     function toggleBluetooth() {
+        if (actionProc.running) return;
         btPowered = !btPowered;
         runAction(["bt-toggle"], false, true);
     }
@@ -121,7 +124,7 @@ Singleton {
 
     Timer {
         interval: (ShellState.controlCenterVisible || ShellState.settingsVisible) ? 15000 : 45000
-        running: !ShellState.lockScreenOpen && !ShellState.gameMode
+        running: !ShellState.lockScreenOpen && !ShellState.gameMode && (!ShellState.zenMode || ShellState.controlCenterVisible || ShellState.settingsVisible)
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refreshStatus()

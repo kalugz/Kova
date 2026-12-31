@@ -17,6 +17,7 @@ ColumnLayout {
     property bool isPercent: false
 
     signal changedValue(real newVal)
+    signal dragStarted()
 
     readonly property real norm: Math.max(0.0, Math.min(1.0, (value - from) / Math.max(0.0001, to - from)))
     readonly property string formattedValue: isPercent
@@ -116,7 +117,7 @@ ColumnLayout {
                 }
             }
 
-            onPressed: mouse => applyPos(mouse.x)
+            onPressed: mouse => { root.dragStarted(); applyPos(mouse.x); }
             onPositionChanged: mouse => { if (pressed) applyPos(mouse.x); }
         }
     }

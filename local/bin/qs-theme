@@ -1422,7 +1422,8 @@ def _sync_obsidian_theme(c: dict[str, str], enabled: bool) -> None:
             # Register/unregister snippet cleanly in appearance.json (with .bak)
             data = {}
             if os.path.isfile(app_json):
-                raw = open(app_json, "r", encoding="utf-8").read()
+                with open(app_json, "r", encoding="utf-8") as f:
+                    raw = f.read()
                 if raw.strip():
                     data = json.loads(raw)
                 if not isinstance(data, dict):
@@ -1511,7 +1512,11 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
         css_path = os.path.join(HOME, gtk_dir, "gtk.css")
         if os.path.exists(os.path.dirname(css_path)):
             try:
-                lines = open(css_path, "r", encoding="utf-8").read().splitlines() if os.path.exists(css_path) else []
+                if os.path.exists(css_path):
+                    with open(css_path, "r", encoding="utf-8") as f:
+                        lines = f.read().splitlines()
+                else:
+                    lines = []
                 clean = [l for l in lines if "colors.css" not in l]
                 if gtk_enabled:
                     clean.insert(0, "@import 'colors.css';")
@@ -1551,21 +1556,26 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
             with open(user_css, "w", encoding="utf-8") as f:
                 f.write(SPICETIFY_USER_CSS)
             if sp_enabled and os.path.exists(color_ini):
+                cfg_args = [
+                    sp_bin, "-q", "config",
+                    "current_theme", "Kova",
+                    "color_scheme", "Kova",
+                    "inject_css", "1",
+                    "replace_colors", "1",
+                    "overwrite_assets", "0",
+                ]
                 sp_dir = _find_spotify_dir()
                 if sp_dir:
-                    subprocess.run([sp_bin, "-q", "config", "spotify_path", sp_dir], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    cfg_args.extend(["spotify_path", sp_dir])
                 prefs_p = os.path.join(HOME, ".config/spotify/prefs")
                 if os.path.exists(prefs_p):
-                    subprocess.run([sp_bin, "-q", "config", "prefs_path", prefs_p], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                subprocess.run(
-                    [sp_bin, "-q", "config", "current_theme", "Kova", "color_scheme", "Kova", "inject_css", "1", "replace_colors", "1", "overwrite_assets", "0"],
-                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
-                r = subprocess.run([sp_bin, "-q", "refresh"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    cfg_args.extend(["prefs_path", prefs_p])
+                subprocess.run(cfg_args, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                r = subprocess.run([sp_bin, "-q", "refresh"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
                 if r.returncode != 0:
-                    subprocess.run([sp_bin, "-q", "apply"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    subprocess.run([sp_bin, "-q", "apply"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
             elif not sp_enabled:
-                subprocess.run([sp_bin, "-q", "restore"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run([sp_bin, "-q", "restore"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
         except Exception:
             pass
 
@@ -1765,7 +1775,8 @@ def main() -> int:
             preset = "matugen"
             if os.path.exists(STATE_FILE):
                 try:
-                    preset = json.load(open(STATE_FILE, "r", encoding="utf-8")).get("colorPreset", "matugen")
+                    with open(STATE_FILE, "r", encoding="utf-8") as f:
+                        preset = json.load(f).get("colorPreset", "matugen")
                 except Exception:
                     preset = "matugen"
             return apply_preset(preset)

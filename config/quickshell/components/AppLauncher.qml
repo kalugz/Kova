@@ -42,6 +42,7 @@ PanelWindow {
     color: "transparent"
 
     property string query: ""
+    property string activeCategory: "all"
     property int selectedIndex: 0
     property var fileResults: []
     property bool searchingFiles: false
@@ -356,6 +357,7 @@ PanelWindow {
         { id: "theme",     icon: "󰖔", title: "Toggle Dark / Light Mode",          desc: "Switch Matugen palette mode",          k: "dark light mode theme matugen" },
         { id: "night",     icon: "󰈈", title: "Toggle Night Light",                desc: "Toggle hyprsunset warm filter",        k: "night light sunset warm" },
         { id: "game",      icon: "󰊗", title: "Toggle Game Mode",                  desc: "Pause blur, shadows & animations",     k: "game fps performance" },
+        { id: "gamebar",   icon: "󰊴", title: "Open Kova Game Bar (SUPER+SHIFT+G)",desc: "Live CPU/GPU/VRAM/Ping HUD, Vibrance & EQ", k: "gamebar game bar hud overlay fps gpu ping vibrance gaming" },
         { id: "eq",        icon: "󰺢", title: "Toggle 10-Band Equalizer",          desc: "Enable/disable PipeWire EQ",           k: "eq equalizer audio sound" },
         { id: "eq-bass",   icon: "󰺢", title: "EQ Preset: Bass Boost",             desc: "Apply Bass Boost PipeWire EQ",         k: "eq bass boost audio" },
         { id: "eq-gaming", icon: "󰺢", title: "EQ Preset: Gaming (Footsteps)",     desc: "Apply Gaming PipeWire EQ",             k: "eq gaming footsteps audio" },
@@ -419,13 +421,100 @@ PanelWindow {
         return dynamicActions.filter(a => a.title.toLowerCase().includes(q) || a.k.includes(q) || a.id.includes(q));
     }
 
-    // MRU-ranked Applications List
+    // Smart Freedesktop Category classifier for App Launcher filter pills
+    function classifyApp(app) {
+        if (!app) return "utilities";
+        const rawCats = Array.isArray(app.categories) ? app.categories.map(c => String(c).toLowerCase()) : [];
+        const hay = ((app.id || "") + " " + (app.name || "") + " " + (app.genericName || "") + " " + rawCats.join(" ")).toLowerCase();
+
+        function hasCat(list) {
+            for (let i = 0; i < list.length; i++) {
+                if (rawCats.indexOf(list[i]) >= 0) return true;
+            }
+            return false;
+        }
+
+        if (hasCat(["game", "amusement", "actiongame", "adventuregame", "arcadegame", "emulator"])
+            || /\b(steam|lutris|heroic|minecraft|prism|retroarch|gamescope|bottles)\b/.test(hay)) return "games";
+        if (hasCat(["development", "ide", "debugger", "revisioncontrol", "building", "webdevelopment", "terminalemulator"])
+            || /\b(vscode|vscodium|code|zed|kitty|ghostty|alacritty|foot|wezterm|neovim|nvim|vim|git|docker|jetbrains|android studio)\b/.test(hay)) return "dev";
+        if (hasCat(["network", "webbrowser", "email", "chat", "instantmessaging", "p2p", "ircclient", "filetransfer"])
+            || /\b(firefox|chromium|chrome|brave|zen|vivaldi|discord|vesktop|vencord|equibop|telegram|signal|slack|thunderbird|qbittorrent)\b/.test(hay)) return "internet";
+        if (hasCat(["audiovideo", "audio", "video", "music", "player", "recorder", "mixer", "tv"])
+            || /\b(spotify|vlc|mpv|obs|audacity|kdenlive|easyeffects|pavucontrol|celluloid|rhythmbox|elisa|cider)\b/.test(hay)) return "media";
+        if (hasCat(["graphics", "photography", "2dgraphics", "3dgraphics", "rastergraphics", "vectorgraphics", "scanning"])
+            || /\b(gimp|inkscape|blender|krita|darktable|rawtherapee|aseprite|loupe|imv|sxiv|feh)\b/.test(hay)) return "graphics";
+        if (hasCat(["office", "wordprocessor", "spreadsheet", "presentation", "publishing", "education", "science"])
+            || /\b(libreoffice|obsidian|onlyoffice|zathura|okular|evince|anki|notion|calibre)\b/.test(hay)) return "office";
+        if (hasCat(["system", "settings", "hardwaresettings", "monitor", "packagemanager", "security", "desktopsettings"])
+            || /\b(btop|htop|gparted|disks|kova|nwg|kvantum|qt6ct|qt5ct|lxappearance|blueman|nm-connection|timeshift|firewall)\b/.test(hay)) return "system";
+        return "utilities";
+    }
+
+    readonly property var allVisibleApps: {
+        return [...DesktopEntries.applications.values].filter(a => a && !a.noDisplay && a.name);
+    }
+
+    // Top 6 Most-Used apps from persistent app_freq.json (shown in quick launch strip!)
+    readonly property var mostUsedApps: {
+        const list = [];
+        const all = allVisibleApps;
+        for (let i = 0; i < all.length; i++) {
+            const sc = freqScoreFor(all[i]);
+            if (sc > 0) list.push({ app: all[i], score: sc });
+        }
+        list.sort((a, b) => (b.score !== a.score) ? (b.score - a.score) : a.app.name.localeCompare(b.app.name));
+        return list.slice(0, 6).map(x => x.app);
+    }
+
+    // Dynamic Category Filter Pills (only displays categories that have >= 1 installed app!)
+    readonly property var availableCategories: {
+        const defs = [
+            { id: "internet",  icon: "󰖟", label: I18n.t("launcherCatInternet") },
+            { id: "media",     icon: "󰝚", label: I18n.t("launcherCatMedia") },
+            { id: "games",     icon: "󰊴", label: I18n.t("launcherCatGames") },
+            { id: "dev",       icon: "󰆍", label: I18n.t("launcherCatDev") },
+            { id: "graphics",  icon: "󰏘", label: I18n.t("launcherCatGraphics") },
+            { id: "office",    icon: "󰈙", label: I18n.t("launcherCatOffice") },
+            { id: "system",    icon: "󰒓", label: I18n.t("launcherCatSystem") },
+            { id: "utilities", icon: "󰖲", label: I18n.t("launcherCatUtilities") }
+        ];
+        const counts = {};
+        const all = allVisibleApps;
+        for (let i = 0; i < all.length; i++) {
+            const c = classifyApp(all[i]);
+            counts[c] = (counts[c] || 0) + 1;
+        }
+        const out = [{ id: "all", icon: "󰀻", label: I18n.t("launcherCatAll"), count: all.length }];
+        for (let j = 0; j < defs.length; j++) {
+            const cnt = counts[defs[j].id] || 0;
+            if (cnt > 0) out.push({ id: defs[j].id, icon: defs[j].icon, label: defs[j].label, count: cnt });
+        }
+        return out;
+    }
+
+    function cycleCategory(delta) {
+        const cats = availableCategories;
+        if (cats.length <= 1) return;
+        let idx = 0;
+        for (let i = 0; i < cats.length; i++) {
+            if (cats[i].id === activeCategory) { idx = i; break; }
+        }
+        const nxt = (idx + delta + cats.length) % cats.length;
+        activeCategory = cats[nxt].id;
+        selectedIndex = 0;
+    }
+
+    // MRU-ranked & Category-filtered Applications List
     readonly property var filteredApps: {
         if (isCalcMode || isCmdMode || isSpecialList) return [];
         const q = query.trim().toLowerCase();
-        const all = [...DesktopEntries.applications.values].filter(a => a && !a.noDisplay && a.name);
+        const all = allVisibleApps;
         if (q.length === 0) {
-            return all.sort((a, b) => {
+            const subset = (activeCategory === "all")
+                ? all.slice()
+                : all.filter(a => classifyApp(a) === activeCategory);
+            return subset.sort((a, b) => {
                 const fa = freqScoreFor(a);
                 const fb = freqScoreFor(b);
                 if (fa !== fb) return fb - fa;
@@ -503,6 +592,7 @@ PanelWindow {
             }
         } else {
             fdDebounce.stop();
+            if (fdProc.running) fdProc.running = false;
             searchingFiles = false;
         }
     }
@@ -597,6 +687,7 @@ PanelWindow {
             case "theme":     ShellState.toggleMode(); break;
             case "night":     ShellState.toggleNightLight(); break;
             case "game":      ShellState.toggleGameMode(); break;
+            case "gamebar":   ShellState.toggleGameBar(); break;
             case "awake":     ShellState.toggleAwake(); break;
             case "zen":       ShellState.toggleZenMode(); break;
             case "dashboard": ShellState.toggleDashboard(); break;
@@ -650,7 +741,7 @@ PanelWindow {
         if (!item) return;
         if (isWebMode) {
             const q = query.trim().slice(1).trim();
-            Quickshell.execDetached(["firefox", q.length > 0 ? item.url : item.desc]);
+            Quickshell.execDetached(["xdg-open", q.length > 0 ? item.url : item.desc]);
             ShellState.closeAll();
         } else if (isFileMode) {
             Quickshell.execDetached(["xdg-open", item.path]);
@@ -794,7 +885,11 @@ PanelWindow {
                         onTextChanged: launcher.query = text
                         Component.onCompleted: forceActiveFocus()
 
-                        Keys.onEscapePressed: { if (text.length > 0) text = ""; else ShellState.closeAll(); }
+                        Keys.onEscapePressed: {
+                            if (text.length > 0) text = "";
+                            else if (launcher.activeCategory !== "all") { launcher.activeCategory = "all"; launcher.selectedIndex = 0; }
+                            else ShellState.closeAll();
+                        }
                         Keys.onDownPressed: launcher.moveSelection(1)
                         Keys.onUpPressed: launcher.moveSelection(-1)
                         Keys.onTabPressed: launcher.moveSelection(1)
@@ -812,6 +907,12 @@ PanelWindow {
                                 event.accepted = true;
                             } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_K) {
                                 launcher.moveSelection(-1);
+                                event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Right && launcher.query.length === 0) {
+                                launcher.cycleCategory(1);
+                                event.accepted = true;
+                            } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Left && launcher.query.length === 0) {
+                                launcher.cycleCategory(-1);
                                 event.accepted = true;
                             }
                         }
@@ -1031,6 +1132,148 @@ PanelWindow {
                 }
             }
 
+            // Category Filter Pills (shown in browse mode when query is empty; skipped in Minimal Zen)
+            Flickable {
+                visible: !launcher.isMinimal && !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList && launcher.query.length === 0 && launcher.availableCategories.length > 2
+                Layout.fillWidth: true
+                implicitHeight: 28
+                contentWidth: catPillRow.implicitWidth
+                contentHeight: 28
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                Row {
+                    id: catPillRow
+                    spacing: 5
+
+                    Repeater {
+                        model: launcher.availableCategories
+
+                        Rectangle {
+                            id: catChip
+                            required property var modelData
+                            readonly property bool isCur: launcher.activeCategory === modelData.id
+                            implicitWidth: catChipRow.implicitWidth + 16
+                            height: 26
+                            radius: 13
+                            color: isCur ? Theme.primary : (catM.containsMouse ? Theme.tonalHigh : Theme.tonalLow)
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                            RowLayout {
+                                id: catChipRow
+                                anchors.centerIn: parent
+                                spacing: 5
+                                Text {
+                                    text: catChip.modelData.icon
+                                    font.family: Theme.fontIcon
+                                    font.pixelSize: 11
+                                    color: catChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.primary
+                                }
+                                Text {
+                                    text: catChip.modelData.label
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                    font.weight: catChip.isCur ? Font.Bold : Font.Medium
+                                    color: catChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                }
+                                Text {
+                                    visible: catChip.modelData.id !== "all"
+                                    text: String(catChip.modelData.count)
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 9
+                                    color: catChip.isCur ? Theme.contrastInk(Theme.primary) : Theme.fgSurfaceVariant
+                                    opacity: 0.72
+                                }
+                            }
+
+                            MouseArea {
+                                id: catM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    launcher.activeCategory = catChip.modelData.id;
+                                    launcher.selectedIndex = 0;
+                                    searchInput.forceActiveFocus();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Most Used Quick-Launch Strip (persistent MRU from app_freq.json — 1-click squircle icons!)
+            ColumnLayout {
+                visible: !launcher.isMinimal && !launcher.isCompact && !launcher.isCalcMode && !launcher.isCmdMode && !launcher.isSpecialList
+                    && launcher.query.length === 0 && launcher.activeCategory === "all" && launcher.mostUsedApps.length > 0
+                Layout.fillWidth: true
+                spacing: 5
+
+                Text {
+                    text: I18n.t("launcherMostUsed")
+                    font.family: Theme.fontMono
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.letterSpacing: 1.1
+                    color: Theme.fgSurfaceVariant
+                    opacity: 0.72
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: launcher.mostUsedApps
+
+                        Rectangle {
+                            id: muTile
+                            required property var modelData
+                            readonly property string resolvedIcon: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
+                            Layout.fillWidth: true
+                            implicitHeight: 62
+                            radius: Theme.rMd
+                            color: muM.containsMouse ? Theme.primaryContainer : Theme.tonalLow
+                            scale: muM.pressed ? 0.94 : 1.0
+                            Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+                            Behavior on scale { NumberAnimation { duration: ShellState.animMs(95) } }
+
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                width: parent.width - 8
+                                spacing: 4
+
+                                Item {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: 28; implicitHeight: 28
+                                    Image { id: muImg; anchors.fill: parent; source: muTile.resolvedIcon; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status === Image.Ready }
+                                    Text { anchors.centerIn: parent; visible: muImg.status !== Image.Ready; text: muTile.modelData.runInTerminal ? "󰆍" : "󰣆"; font.family: Theme.fontIcon; font.pixelSize: 18; color: muM.containsMouse ? Theme.fgPrimaryContainer : Theme.primary }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: muTile.modelData.name
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 9
+                                    font.weight: Font.Medium
+                                    color: muM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: muM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: launcher.launchApp(muTile.modelData)
+                            }
+                        }
+                    }
+                }
+            }
+
             // Applications List (MRU-ranked)
             ListView {
                 id: appList
@@ -1103,6 +1346,7 @@ PanelWindow {
 
                 Text { text: I18n.t("navHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
                 Text { visible: !launcher.isSide; text: I18n.t("launchHint"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.fgSurfaceVariant }
+                Text { visible: !launcher.isSide && launcher.query.length === 0; text: I18n.t("launcherKeyCat"); font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.primary; opacity: 0.85 }
                 Item { Layout.fillWidth: true }
 
                 SegmentedControl {
@@ -1119,8 +1363,7 @@ PanelWindow {
                     onSelected: newPos => {
                         if (ShellState.launcherPosition === newPos) return;
                         ShellState.setGlassProp("launcherPosition", newPos);
-                        ShellState.launcherOpen = false;
-                        Qt.callLater(() => { ShellState.launcherOpen = true; });
+                        ShellState.reopenLauncher();
                     }
                 }
 

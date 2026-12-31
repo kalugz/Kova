@@ -77,6 +77,7 @@ Item {
     }
 
     property bool isExpanded: false
+    property bool ccEditMode: false
     property int prevTab: 0
     property real tabSlideDir: 1.0
     property string clipQuery: ""
@@ -100,9 +101,11 @@ Item {
         target: ShellState
         function onControlCenterOpenChanged() {
             panel.isExpanded = ShellState.controlCenterOpen;
+            if (!ShellState.controlCenterOpen) panel.ccEditMode = false;
         }
         function onControlCenterTabChanged() {
             const nextT = panel.effectiveTab;
+            if (nextT !== 0) panel.ccEditMode = false;
             panel.tabSlideDir = (nextT >= panel.prevTab) ? 1.0 : -1.0;
             panel.prevTab = nextT;
             bodyScroll.contentY = 0;
@@ -184,7 +187,9 @@ Item {
         anchors.fill: parent
         focus: true
         Keys.onEscapePressed: {
-            if (panel.effectiveTab === 2 && panel.clipQuery.length > 0) {
+            if (panel.ccEditMode) {
+                panel.ccEditMode = false;
+            } else if (panel.effectiveTab === 2 && panel.clipQuery.length > 0) {
                 panel.clipQuery = "";
                 clipSearch.text = "";
             } else {
@@ -281,6 +286,22 @@ Item {
                                 RowLayout {
                                     spacing: 5
 
+                                    // Edit Control Center Tile Grid (pencil toggle)
+                                    Rectangle {
+                                        visible: panel.effectiveTab === 0
+                                        implicitWidth: 30; implicitHeight: 30; radius: 15; clip: true
+                                        color: panel.ccEditMode ? Theme.primary : (edGridM.containsMouse ? Theme.primaryContainer : Theme.tonalMid)
+                                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+                                        Text {
+                                            anchors.centerIn: parent; text: panel.ccEditMode ? "󰄬" : "󰏫"; font.family: Theme.fontIcon; font.pixelSize: 13
+                                            color: panel.ccEditMode ? Theme.contrastInk(Theme.primary) : (edGridM.containsMouse ? Theme.fgPrimaryContainer : Theme.fgSurface)
+                                        }
+                                        MouseArea {
+                                            id: edGridM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: panel.ccEditMode = !panel.ccEditMode
+                                        }
+                                    }
+
                                     Rectangle {
                                         implicitWidth: 30; implicitHeight: 30; radius: 15; clip: true
                                         color: setBtnM.containsMouse ? Theme.primaryContainer : Theme.tonalMid
@@ -359,108 +380,12 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: Theme.gapSm + 2
 
-                                    // 1. HERO CONNECTIVITY DUO (Wi-Fi + Bluetooth)
-                                    RowLayout {
-                                        visible: ShellState.ccShowWifi || ShellState.ccShowBt
+                                    // 1. EDITABLE M3 EXPRESSIVE CONTROL CENTER TILE GRID (2-4 cols, 1x1 <-> 2x1 resize, "+ Add a tile")
+                                    ControlCenterTileGrid {
                                         Layout.fillWidth: true
-                                        spacing: Theme.gapSm
-
-                                        BentoTile {
-                                            visible: ShellState.ccShowWifi
-                                            icon: NetworkService.wifiIcon
-                                            title: I18n.t("netWifi")
-                                            subtitle: NetworkService.wifiEnabled
-                                                ? (NetworkService.wifiSsid.length > 0
-                                                    ? NetworkService.wifiSsid
-                                                    : (NetworkService.ethernet ? "Ethernet" : I18n.t("netOn")))
-                                                : I18n.t("netOff")
-                                            active: NetworkService.wifiEnabled && (NetworkService.wifiSsid.length > 0 || NetworkService.ethernet)
-                                            hasSubmenu: true
-                                            onClicked: NetworkService.toggleWifi()
-                                            onRightClicked: ShellState.toggleSettings(7)
-                                        }
-
-                                        BentoTile {
-                                            visible: ShellState.ccShowBt
-                                            icon: NetworkService.btIcon
-                                            title: I18n.t("netBt")
-                                            subtitle: NetworkService.btPowered
-                                                ? (NetworkService.btConnectedName.length > 0
-                                                    ? (NetworkService.btConnectedName + (NetworkService.btConnectedBattery >= 0 ? (" · " + NetworkService.btConnectedBattery + "%") : ""))
-                                                    : I18n.t("netOn"))
-                                                : I18n.t("netOff")
-                                            active: NetworkService.btPowered
-                                            hasSubmenu: true
-                                            onClicked: NetworkService.toggleBluetooth()
-                                            onRightClicked: ShellState.toggleSettings(7)
-                                        }
-                                    }
-
-                                    // 2. SIGNATURE M3 EXPRESSIVE MORPHING CIRCLE<->SQUIRCLE STRIP
-                                    Rectangle {
-                                        visible: ShellState.ccShowGlass || ShellState.ccShowNight || ShellState.ccShowDnd || ShellState.ccShowTheme
-                                        Layout.fillWidth: true
-                                        implicitHeight: morphStripRow.implicitHeight + Theme.padSm * 2
-                                        radius: Theme.rLg
-                                        color: Theme.tonalLow
-
-                                        RowLayout {
-                                            id: morphStripRow
-                                            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: Theme.padSm; anchors.rightMargin: Theme.padSm
-                                            spacing: 4
-
-                                            MorphIconToggle {
-                                                visible: ShellState.ccShowGlass
-                                                icon: Theme.isSolid ? "󰆢" : "󰂵"
-                                                label: Theme.isSolid ? "Solid" : "Frosted"
-                                                active: !Theme.isSolid
-                                                onClicked: ShellState.toggleSurfaceMode()
-                                                onRightClicked: ShellState.toggleSettings(0)
-                                            }
-
-                                            MorphIconToggle {
-                                                visible: ShellState.ccShowNight
-                                                icon: "󰈈"
-                                                label: ShellState.nightLight ? (ShellState.nightLightTemp + "K") : "Night"
-                                                active: ShellState.nightLight
-                                                accentColor: Theme.tertiary
-                                                onClicked: ShellState.toggleNightLight()
-                                                onRightClicked: ShellState.toggleSettings(6)
-                                            }
-
-                                            MorphIconToggle {
-                                                visible: ShellState.ccShowDnd
-                                                icon: NotificationService.dnd ? "󰂛" : "󰂚"
-                                                label: "DND"
-                                                active: NotificationService.dnd
-                                                onClicked: NotificationService.toggleDnd()
-                                                onRightClicked: {
-                                                    if (ShellState.ccShowAlertsTab) {
-                                                        ShellState.controlCenterTab = 1;
-                                                        NotificationService.markAllRead();
-                                                    }
-                                                }
-                                            }
-
-                                            MorphIconToggle {
-                                                visible: ShellState.ccShowTheme
-                                                icon: Theme.isDark ? "󰖔" : "󰖙"
-                                                label: Theme.isDark ? "Dark" : "Light"
-                                                active: !Theme.isDark
-                                                onClicked: ShellState.toggleMode()
-                                                onRightClicked: ShellState.toggleSettings(1)
-                                            }
-
-                                            MorphIconToggle {
-                                                icon: "󰊴"
-                                                label: ShellState.gameMode ? "Gaming" : "Game"
-                                                active: ShellState.gameMode
-                                                accentColor: Theme.tertiary
-                                                onClicked: ShellState.toggleGameMode()
-                                                onRightClicked: ShellState.toggleSettings(9)
-                                            }
-                                        }
+                                        editMode: panel.ccEditMode
+                                        compactStyle: false
+                                        onExitEditRequested: panel.ccEditMode = false
                                     }
 
                                     // 3. ADAPTIVE LIVE HERO CARD (Now Playing when music active OR Hardware Telemetry when idle!)
@@ -590,6 +515,68 @@ Item {
                                                             text: SystemStatsService.cpuTemp + "°C"
                                                             font.family: Theme.fontMono; font.pixelSize: 10; font.bold: true
                                                             color: SystemStatsService.cpuTemp >= 80 ? Theme.errorColor : Theme.secondary
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 3C. WIRELESS PERIPHERAL BATTERIES (UPower / HID++ — auto-shown when devices report battery)
+                                    Rectangle {
+                                        visible: PowerService.peripheralBatteries.length > 0
+                                        Layout.fillWidth: true
+                                        implicitHeight: periphFlow.implicitHeight + 16
+                                        radius: Theme.rLg
+                                        color: Theme.tonalLow
+
+                                        Flow {
+                                            id: periphFlow
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 8
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: PowerService.peripheralBatteries
+
+                                                Rectangle {
+                                                    id: pChip
+                                                    required property var modelData
+                                                    readonly property bool isLow: !modelData.charging && modelData.percent <= 20
+                                                    implicitWidth: pRow.implicitWidth + 16
+                                                    implicitHeight: 28
+                                                    radius: 14
+                                                    color: isLow
+                                                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20)
+                                                        : Theme.tonalMid
+
+                                                    RowLayout {
+                                                        id: pRow
+                                                        anchors.centerIn: parent
+                                                        spacing: 5
+                                                        Text {
+                                                            text: pChip.modelData.icon || "󰂯"
+                                                            font.family: Theme.fontIcon
+                                                            font.pixelSize: 12
+                                                            color: pChip.isLow ? Theme.errorColor : (pChip.modelData.charging ? Theme.primary : Theme.tertiary)
+                                                        }
+                                                        Text {
+                                                            text: pChip.modelData.name || ""
+                                                            font.family: Theme.fontUi
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.Medium
+                                                            color: Theme.fgSurface
+                                                            elide: Text.ElideRight
+                                                            Layout.maximumWidth: 112
+                                                        }
+                                                        Text {
+                                                            text: (pChip.modelData.charging ? "󱐋" : "") + pChip.modelData.percent + "%"
+                                                            font.family: Theme.fontMono
+                                                            font.pixelSize: 10
+                                                            font.bold: true
+                                                            color: pChip.isLow ? Theme.errorColor : (pChip.modelData.charging ? Theme.primary : Theme.fgSurfaceVariant)
                                                         }
                                                     }
                                                 }
@@ -1001,9 +988,35 @@ Item {
                                                 // Collapsed lead preview (or single item)
                                                 ColumnLayout {
                                                     visible: !histCard.expanded
-                                                    Layout.fillWidth: true; spacing: 3
+                                                    Layout.fillWidth: true; spacing: 4
                                                     Text { Layout.fillWidth: true; text: histCard.lead.summary || ""; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; color: Theme.fgSurface; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
                                                     Text { Layout.fillWidth: true; visible: (histCard.lead.body || "").length > 0; text: histCard.lead.body || ""; font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight }
+
+                                                    // Strictly guarded notification image attachment (never shows missing-texture checkerboard!)
+                                                    Rectangle {
+                                                        readonly property string imgUrl: !ShellState.notifPrivacy
+                                                            ? NotificationService.safeImageUrl(histCard.lead.image, !!histCard.lead.notif)
+                                                            : ""
+                                                        visible: imgUrl.length > 0 && histAttImg.status === Image.Ready
+                                                        Layout.fillWidth: true
+                                                        implicitHeight: 92
+                                                        radius: Theme.rSm
+                                                        color: Theme.tonalMid
+                                                        clip: true
+
+                                                        Image {
+                                                            id: histAttImg
+                                                            anchors.fill: parent
+                                                            source: parent.imgUrl
+                                                            visible: status === Image.Ready
+                                                            sourceSize.width: 360
+                                                            sourceSize.height: 184
+                                                            fillMode: Image.PreserveAspectCrop
+                                                            asynchronous: true
+                                                            cache: false
+                                                        }
+                                                    }
+
                                                     MouseArea {
                                                         visible: histCard.multi
                                                         Layout.fillWidth: true; implicitHeight: 16
@@ -1075,7 +1088,14 @@ Item {
                                         onSelected: subIdx => { ShellState.clipSubTab = subIdx; if (subIdx === 0) ShellState.refreshClipboard(); }
                                     }
 
-                                    EmojiPickerGrid { visible: ShellState.clipSubTab === 1 || ShellState.clipSubTab === 2; Layout.fillWidth: true; mode: ShellState.clipSubTab === 2 ? "icons" : "emoji" }
+                                    Loader {
+                                        Layout.fillWidth: true
+                                        active: panel.effectiveTab === 2 && (ShellState.clipSubTab === 1 || ShellState.clipSubTab === 2)
+                                        visible: active
+                                        sourceComponent: EmojiPickerGrid {
+                                            mode: ShellState.clipSubTab === 2 ? "icons" : "emoji"
+                                        }
+                                    }
 
                                     RowLayout {
                                         visible: ShellState.clipSubTab === 0

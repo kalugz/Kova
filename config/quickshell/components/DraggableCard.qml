@@ -22,14 +22,26 @@ GlassPill {
     property real liveScale: 1.0
 
     signal dragGuideChanged(bool snapCenterX, bool snapCenterY)
+    signal interactionChanged(bool busy)
 
     readonly property bool editMode: ShellState.desktopEditMode
     readonly property bool isSelected: editMode && ShellState.selectedDesktopWidget === widgetKey
+    readonly property string effShape: ShellState.widgetShape(widgetKey)
+    readonly property real customAlpha: ShellState.widgetBgOpacity(widgetKey)
+    readonly property bool isLocked: ShellState.widgetLocked(widgetKey)
+    readonly property bool effFrameless: frameless || effShape === "frameless"
+    readonly property bool isScallopShape: !frameless && effShape === "scallop"
+    readonly property color effectivePanelFill: customAlpha >= 0
+        ? Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, customAlpha)
+        : Theme.panelBg
     readonly property real activeScale: isResizing ? liveScale : ShellState.widgetScale(widgetKey)
     readonly property real effectiveW: width * activeScale
     readonly property real effectiveH: height * activeScale
     readonly property real availW: Math.max(1, (canvasItem ? canvasItem.width : 1920) - effectiveW - 48)
     readonly property real availH: Math.max(1, (canvasItem ? canvasItem.height : 1080) - effectiveH - 152)
+
+    onIsDraggingChanged: interactionChanged(isDragging || isResizing)
+    onIsResizingChanged: interactionChanged(isDragging || isResizing)
 
     transformOrigin: Item.TopLeft
     x: isDragging ? liveX : Math.max(24, Math.min((canvasItem ? canvasItem.width : 1920) - effectiveW - 24, Math.round((24 + normX * availW) / 8) * 8))
@@ -37,15 +49,37 @@ GlassPill {
     z: (isDragging || isResizing) ? 60 : (isSelected ? 40 : 1)
     scale: isDragging ? (activeScale * 1.02) : activeScale
 
-    flat: frameless && !editMode
-    borderless: frameless && !editMode
-    customFill: frameless
-        ? (editMode
-            ? Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, isSelected ? 0.24 : 0.14)
-            : "transparent")
-        : Theme.panelBg
-    interactive: !frameless || editMode
-    active: isDragging || isResizing || isSelected || (editMode && !frameless)
+    radius: effShape === "pill" ? Math.round(Math.min(width, height) * 0.5) : cornerRadius
+    clip: !isScallopShape
+    flat: (effFrameless || isScallopShape) && !editMode
+    borderless: (effFrameless || isScallopShape) && !editMode
+    customFill: isScallopShape
+        ? "transparent"
+        : (effFrameless
+            ? (editMode
+                ? Qt.rgba(Theme.surfaceContainer.r, Theme.surfaceContainer.g, Theme.surfaceContainer.b, isSelected ? 0.24 : 0.14)
+                : "transparent")
+            : effectivePanelFill)
+    interactive: (!effFrameless && !isScallopShape) || editMode
+    active: isDragging || isResizing || isSelected || (editMode && !effFrameless && !isScallopShape)
+
+    // Lazy-loaded Material 3 Expressive Scalloped Flower backdrop (0% idle GPU unless widget shape === "scallop")
+    Loader {
+        z: -1
+        active: card.isScallopShape
+        anchors.fill: parent
+        sourceComponent: ScallopShape {
+            anchors.fill: parent
+            lobes: 12
+            scallopDepth: 0.10
+            fitBounds: Math.abs(width - height) > 16
+            fillColor: card.effectivePanelFill
+            strokeColor: (card.isSelected || card.isDragging || card.isResizing)
+                ? Theme.primary
+                : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.36)
+            strokeWidth: (card.isSelected || card.isDragging || card.isResizing) ? 2.2 : 1.5
+        }
+    }
 
     Behavior on x { enabled: !card.isDragging && !card.isResizing; NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
     Behavior on y { enabled: !card.isDragging && !card.isResizing; NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
@@ -54,6 +88,8 @@ GlassPill {
     // Shared drag logic used by both Normal Mode background grab & Edit Mode full-card grab shield
     function beginDrag(ptX, ptY) {
         if (!card.canvasItem) return;
+        if (card.editMode) ShellState.selectedDesktopWidget = card.widgetKey;
+        if (card.isLocked) return;
         dragState.pressCanvasX = ptX;
         dragState.pressCanvasY = ptY;
         dragState.startItemX = card.x;
@@ -62,7 +98,6 @@ GlassPill {
         card.liveX = card.x;
         card.liveY = card.y;
         card.isDragging = true;
-        if (card.editMode) ShellState.selectedDesktopWidget = card.widgetKey;
     }
 
     function updateDrag(ptX, ptY, altPressed) {
@@ -135,7 +170,7 @@ GlassPill {
         anchors.fill: parent
         visible: !card.editMode
         hoverEnabled: true
-        cursorShape: card.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        cursorShape: card.isLocked ? Qt.ArrowCursor : (card.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
 
         onPressed: mouse => {
             if (!card.canvasItem) return;
@@ -158,7 +193,7 @@ GlassPill {
         anchors.fill: parent
         visible: card.editMode
         hoverEnabled: true
-        cursorShape: card.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        cursorShape: card.isLocked ? Qt.PointingHandCursor : (card.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
 
         onPressed: mouse => {
             if (!card.canvasItem) return;
@@ -177,9 +212,9 @@ GlassPill {
     // Edit-mode crisp selection outline (works cleanly for both framed & frameless widgets)
     Rectangle {
         z: 26
-        visible: card.editMode
+        visible: card.editMode && !card.isScallopShape
         anchors.fill: parent
-        radius: card.cornerRadius
+        radius: card.radius
         color: "transparent"
         border.width: card.isSelected || card.isDragging || card.isResizing ? 2 : 1
         border.color: (card.isSelected || card.isDragging || card.isResizing)
@@ -192,7 +227,7 @@ GlassPill {
     // Subtle drag handle indicator on hover in Normal Mode
     Text {
         z: 20
-        visible: !card.editMode && !card.frameless
+        visible: !card.editMode && !card.effFrameless && !card.isLocked
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 4
@@ -226,7 +261,8 @@ GlassPill {
             text: {
                 const nm = card.widgetTitle || card.widgetKey.replace(/^w/, "");
                 const pct = Math.round(card.activeScale * 100);
-                return (card.isResizing || pct !== 100) ? (nm + " · " + pct + "%") : nm;
+                const lk = card.isLocked ? "󰌾 " : "";
+                return lk + ((card.isResizing || pct !== 100) ? (nm + " · " + pct + "%") : nm);
             }
             font.family: Theme.fontMono
             font.pixelSize: 9
@@ -271,7 +307,7 @@ GlassPill {
     // Edit-mode bottom-right diagonal corner stretch handle (0.70x..1.65x; double-click resets 100%!)
     Rectangle {
         z: 30
-        visible: card.editMode
+        visible: card.editMode && !card.isLocked
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 7

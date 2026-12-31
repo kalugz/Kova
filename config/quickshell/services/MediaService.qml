@@ -29,12 +29,17 @@ QtObject {
     readonly property var players: Mpris.players.values
 
     property bool userSelectedPlayer: false
+    property string selectedPlayerKey: ""
 
     readonly property var activePlayer: {
         const list = players;
         if (!list || list.length === 0) return null;
-        if (userSelectedPlayer && preferredIndex >= 0 && preferredIndex < list.length && list[preferredIndex]) {
-            return list[preferredIndex];
+        if (userSelectedPlayer && selectedPlayerKey.length > 0) {
+            for (let k = 0; k < list.length; k++) {
+                if (list[k] && (list[k].dbusName || list[k].identity) === selectedPlayerKey) {
+                    return list[k];
+                }
+            }
         }
         // Prefer an actively playing player
         for (let i = 0; i < list.length; i++) {
@@ -44,6 +49,16 @@ QtObject {
         }
         const idx = preferredIndex % list.length;
         return list[idx] || list[0];
+    }
+
+    onPlayersChanged: {
+        if (!userSelectedPlayer || !selectedPlayerKey) return;
+        const list = players || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && (list[i].dbusName || list[i].identity) === selectedPlayerKey) return;
+        }
+        userSelectedPlayer = false;
+        selectedPlayerKey = "";
     }
 
     readonly property bool hasPlayer: activePlayer !== null
@@ -83,6 +98,8 @@ QtObject {
         }
         if (u.startsWith("http://") || u.startsWith("https://")) {
             if (u === fetchedArtKey && cachedArtUrl.length > 0) return;
+            // Clear stale previous-track art immediately so offline/404 never shows the wrong cover
+            if (u !== fetchedArtKey) cachedArtUrl = "";
             // Never kill an in-flight download that is already fetching this exact URL!
             if (artFetchProc.running && artFetchProc.targetUrl === u) return;
             pendingArtUrl = u;
@@ -162,6 +179,16 @@ QtObject {
         return Math.max(0.0, Math.min(1.0, elapsed / (dur * 0.90)));
     }
 
+    readonly property bool needsLyricsFetch: !ShellState.lockScreenOpen && !ShellState.gameMode
+        && (ShellState.showBarLyrics || ShellState.mediaPopupOpen || ShellState.ambientOpen || (ShellState.showDesktopWidgets && ShellState.wLyrics))
+
+    onNeedsLyricsFetchChanged: {
+        if (needsLyricsFetch && hasPlayer && trackKey.length > 0 && trackKey !== lastLyricsKey) {
+            lyricsLoading = true;
+            lyricsDebounce.restart();
+        }
+    }
+
     onTrackKeyChanged: {
         if (trackKey.length === 0) {
             lyricsDebounce.stop();
@@ -177,8 +204,12 @@ QtObject {
             lyricsLines = [];
             lyricsSynced = false;
             lyricsFound = false;
-            lyricsLoading = true;
-            lyricsDebounce.restart();
+            if (needsLyricsFetch) {
+                lyricsLoading = true;
+                lyricsDebounce.restart();
+            } else {
+                lyricsLoading = false;
+            }
         }
     }
 
@@ -217,6 +248,8 @@ QtObject {
         if (players && players.length > 1) {
             const curIdx = activePlayer ? players.indexOf(activePlayer) : preferredIndex;
             preferredIndex = ((curIdx >= 0 ? curIdx : 0) + 1) % players.length;
+            const chosen = players[preferredIndex];
+            selectedPlayerKey = chosen ? (chosen.dbusName || chosen.identity || "") : "";
             userSelectedPlayer = true;
         }
     }
@@ -229,11 +262,12 @@ QtObject {
         return m + ":" + (s < 10 ? "0" + s : s);
     }
 
-    // Sync MPRIS position every 500ms; lightweight 20fps timer smoothly interpolates karaoke progress
+    // Sync MPRIS position every 500ms (paused on lockscreen, Game Mode, and Zen Mode)
     property Timer posTimer: Timer {
         interval: 500
         repeat: true
-        running: root.hasPlayer && (root.isPlaying || ShellState.mediaPopupOpen || ShellState.ambientOpen)
+        running: root.hasPlayer && !ShellState.lockScreenOpen && !ShellState.gameMode && !ShellState.zenMode
+            && (root.isPlaying || ShellState.mediaPopupOpen || ShellState.ambientOpen || ShellState.dashboardOpen)
         triggeredOnStart: true
         onTriggered: {
             if (root.activePlayer) {
@@ -245,6 +279,9 @@ QtObject {
                 if (!root.isPlaying || root.syncAnchorMs === 0 || Math.abs(p - predicted) > 0.35) {
                     root.syncAnchorPos = p;
                     root.syncAnchorMs = now;
+                    root.smoothPosition = p;
+                } else if (!smoothTicker.running) {
+                    // Keep progress bars advancing smoothly even when synced lyrics ticker is inactive
                     root.smoothPosition = p;
                 }
             }
@@ -351,16 +388,20 @@ QtObject {
             }
         }
         onRunningChanged: {
-            if (!running && root.pendingArtUrl.length > 0 && root.pendingArtUrl !== artFetchProc.targetUrl) {
+            if (!running && root.pendingArtUrl.length > 0 && root.pendingArtUrl !== root.fetchedArtKey) {
                 artFetchTimer.restart();
             }
         }
     }
 
-    // Cava only runs while audio is playing AND not paused by Game Mode (0% CPU when idle or gaming)
+    readonly property bool needsCava: root.isPlaying && !ShellState.gameMode && !ShellState.lockScreenOpen && !ShellState.zenMode
+        && (ShellState.barShowCenter || ShellState.mediaPopupOpen || ShellState.ambientOpen
+            || (ShellState.showDesktopWidgets && (ShellState.wVisualizer || ShellState.wMedia)))
+
+    // Cava runs ONLY while audio is playing AND at least one visualizer UI consumer is active
     property Process cavaProc: Process {
         id: cavaProc
-        running: root.isPlaying && !ShellState.gameMode && !ShellState.lockScreenOpen && !ShellState.zenMode
+        running: root.needsCava
         command: ["cava", "-p", Quickshell.env("HOME") + "/.config/quickshell/cava.conf"]
 
         stdout: SplitParser {

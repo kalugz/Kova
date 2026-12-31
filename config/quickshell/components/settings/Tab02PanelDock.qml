@@ -258,16 +258,193 @@ ColumnLayout {
                 onChangedValue: v => ShellState.setSetting("barHeight", Math.round(v))
             }
 
-            Text { text: "Workspace Indicator Style"; font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
-            SegmentedControl {
-                compact: true
-                model: [
-                    { id: "bars",    label: "Morphing Bars" },
-                    { id: "numbers", label: "Numbers" },
-                    { id: "roman",   label: "Roman (I–VI)" }
-                ]
-                currentValue: ShellState.workspaceStyle
-                onSelected: id => ShellState.setSetting("workspaceStyle", id)
+            // 7 Visual Workspace Indicator Style Preview Cards
+            Text { text: I18n.t("wsStyleTitle"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 4
+                rowSpacing: 8
+                columnSpacing: 8
+
+                Repeater {
+                    model: [
+                        { id: "bars",    label: I18n.t("wsStyleBars") },
+                        { id: "dots",    label: I18n.t("wsStyleDots") },
+                        { id: "lines",   label: I18n.t("wsStyleLines") },
+                        { id: "numbers", label: I18n.t("wsStyleNumbers") },
+                        { id: "roman",   label: I18n.t("wsStyleRoman") },
+                        { id: "letters", label: I18n.t("wsStyleLetters") },
+                        { id: "pacman",  label: I18n.t("wsStylePacman") }
+                    ]
+
+                    Rectangle {
+                        id: wsCard
+                        required property var modelData
+                        readonly property bool isCur: (ShellState.workspaceStyle || "bars") === modelData.id
+                        readonly property string st: modelData.id
+
+                        Layout.fillWidth: true
+                        implicitHeight: 68
+                        radius: 14
+                        color: isCur ? Theme.primaryContainer : (wscM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        border.width: isCur ? 1.5 : 1
+                        border.color: isCur ? Theme.primary : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.08)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 7
+                            spacing: 4
+
+                            // Miniature Live Preview Strip
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 9
+                                color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.55)
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: (wsCard.st === "bars" || wsCard.st === "lines") ? 4 : 5
+
+                                    // Bars preview
+                                    Rectangle { visible: wsCard.st === "bars"; width: 18; height: 7; radius: 3.5; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "bars"; width: 9; height: 6; radius: 3; color: Theme.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "bars"; width: 6; height: 6; radius: 3; color: Theme.tonalHigh; anchors.verticalCenter: parent.verticalCenter }
+
+                                    // Dots preview
+                                    Rectangle { visible: wsCard.st === "dots"; width: 9; height: 9; radius: 4.5; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "dots"; width: 6; height: 6; radius: 3; color: Theme.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "dots"; width: 4; height: 4; radius: 2; color: Theme.tonalHigh; anchors.verticalCenter: parent.verticalCenter }
+
+                                    // Lines preview
+                                    Rectangle { visible: wsCard.st === "lines"; width: 18; height: 3; radius: 1.5; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "lines"; width: 10; height: 2.5; radius: 1.25; color: Theme.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "lines"; width: 6; height: 2; radius: 1; color: Theme.tonalHigh; anchors.verticalCenter: parent.verticalCenter }
+
+                                    // Text styles preview (Numbers / Roman / Letters)
+                                    Rectangle {
+                                        visible: wsCard.st === "numbers" || wsCard.st === "roman" || wsCard.st === "letters"
+                                        width: 17; height: 15; radius: 6; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: wsCard.st === "roman" ? "I" : (wsCard.st === "letters" ? "A" : "1")
+                                            font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.contrastInk(Theme.primary)
+                                        }
+                                    }
+                                    Text {
+                                        visible: wsCard.st === "numbers" || wsCard.st === "roman" || wsCard.st === "letters"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: wsCard.st === "roman" ? "II  III" : (wsCard.st === "letters" ? "B  C" : "2  3")
+                                        font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.fgSurfaceVariant
+                                    }
+
+                                    // Pac-Man preview
+                                    Text {
+                                        visible: wsCard.st === "pacman"
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "󰮯"
+                                        font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.primary
+                                    }
+                                    Rectangle { visible: wsCard.st === "pacman"; width: 5; height: 5; radius: 2.5; color: Theme.secondary; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "pacman"; width: 4; height: 4; radius: 2; color: Theme.tonalHigh; anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { visible: wsCard.st === "pacman"; width: 4; height: 4; radius: 2; color: Theme.tonalHigh; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: wsCard.modelData.label
+                                font.family: Theme.fontUi
+                                font.pixelSize: 10
+                                font.weight: wsCard.isCur ? Font.Bold : Font.Medium
+                                color: wsCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        MouseArea {
+                            id: wscM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.setSetting("workspaceStyle", wsCard.modelData.id)
+                        }
+                    }
+                }
+            }
+
+            // 4 Visual Battery Indicator Style Preview Cards (Live BatteryIndicator component!)
+            Text { text: I18n.t("batStyleTitle"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 4
+                rowSpacing: 8
+                columnSpacing: 8
+
+                Repeater {
+                    model: [
+                        { id: "pill", label: I18n.t("batStylePill") },
+                        { id: "ring", label: I18n.t("batStyleRing") },
+                        { id: "bar",  label: I18n.t("batStyleBar") },
+                        { id: "icon", label: I18n.t("batStyleIcon") }
+                    ]
+
+                    Rectangle {
+                        id: batCard
+                        required property var modelData
+                        readonly property bool isCur: (ShellState.barBatteryStyle || "pill") === modelData.id
+
+                        Layout.fillWidth: true
+                        implicitHeight: 68
+                        radius: 14
+                        color: isCur ? Theme.primaryContainer : (btcM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        border.width: isCur ? 1.5 : 1
+                        border.color: isCur ? Theme.primary : Qt.rgba(Theme.fgSurface.r, Theme.fgSurface.g, Theme.fgSurface.b, 0.08)
+                        Behavior on color { ColorAnimation { duration: ShellState.animMs(115) } }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 7
+                            spacing: 4
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 9
+                                color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.55)
+
+                                BatteryIndicator {
+                                    anchors.centerIn: parent
+                                    style: batCard.modelData.id
+                                    percent: PowerService.hasBattery ? PowerService.batteryPercent : 78
+                                    charging: PowerService.hasBattery ? PowerService.charging : false
+                                    iconGlyph: PowerService.hasBattery ? PowerService.batteryIcon : "󰂀"
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: batCard.modelData.label
+                                font.family: Theme.fontUi
+                                font.pixelSize: 10
+                                font.weight: batCard.isCur ? Font.Bold : Font.Medium
+                                color: batCard.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        MouseArea {
+                            id: btcM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.setSetting("barBatteryStyle", batCard.modelData.id)
+                        }
+                    }
+                }
             }
 
             VitrumToggle {
@@ -501,6 +678,22 @@ ColumnLayout {
         SettingsCard {
             title: I18n.t("setCardDockBeh")
             icon: "󱂬"
+
+            headerExtra: Rectangle {
+                implicitWidth: studioDkRow.implicitWidth + 18; implicitHeight: 28; radius: Theme.rPill
+                color: studioDkM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                RowLayout {
+                    id: studioDkRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text { text: "󰇘"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.primary }
+                    Text { text: I18n.t("studioOpenBtn"); font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; color: Theme.fgSurface }
+                }
+                MouseArea {
+                    id: studioDkM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: ShellState.enterDesktopEditMode("dock")
+                }
+            }
 
             SegmentedControl {
                 model: [
@@ -846,12 +1039,6 @@ ColumnLayout {
 
                 Repeater {
                     model: [
-                        { prop: "ccShowWifi",          icon: "󰖩", label: I18n.t("ccModWifi"),       val: ShellState.ccShowWifi },
-                        { prop: "ccShowBt",            icon: "󰂯", label: I18n.t("ccModBt"),         val: ShellState.ccShowBt },
-                        { prop: "ccShowGlass",         icon: "󰂵", label: I18n.t("ccModGlass"),      val: ShellState.ccShowGlass },
-                        { prop: "ccShowNight",         icon: "󰈈", label: I18n.t("ccModNight"),      val: ShellState.ccShowNight },
-                        { prop: "ccShowDnd",           icon: "󰂛", label: I18n.t("ccModDnd"),        val: ShellState.ccShowDnd },
-                        { prop: "ccShowTheme",         icon: "󰖔", label: I18n.t("ccModTheme"),      val: ShellState.ccShowTheme },
                         { prop: "ccShowVolume",        icon: "󰕾", label: I18n.t("ccModVolume"),     val: ShellState.ccShowVolume },
                         { prop: "ccShowMic",           icon: "󰍬", label: I18n.t("ccModMic"),        val: ShellState.ccShowMic },
                         { prop: "ccShowMixerEq",       icon: "󰺢", label: I18n.t("ccModMixerEq"),    val: ShellState.ccShowMixerEq },

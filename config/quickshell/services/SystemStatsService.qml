@@ -12,31 +12,37 @@ Singleton {
     property int cpuTemp: 0
 
     function openBtop() {
-        Quickshell.execDetached(["kitty", "-e", "btop"]);
+        Quickshell.execDetached([
+            "sh", "-c",
+            "for t in kitty foot ghostty alacritty wezterm; do command -v \"$t\" >/dev/null 2>&1 && exec \"$t\" -e btop; done"
+        ]);
     }
 
     // Ultra-lightweight pure POSIX shell + /proc streaming loop (~1.5 MB RSS, 0 forks in hot loop)
     // Prioritizes CPU die/package sensors (coretemp/k10temp/zenpower -> x86_pkg_temp -> EC/acpitz)
     // and recovers gracefully from missing temp1_input, transient sysfs errors, or suspend/resume.
+    property bool _backoffPause: false
     readonly property bool needsPolling: !ShellState.lockScreenOpen
-        && !ShellState.gameMode
-        && !ShellState.zenMode
-        && (ShellState.showBarStats || ShellState.wStats || ShellState.sysMonVisible || ShellState.dashboardOpen || ShellState.controlCenterVisible)
+        && (ShellState.gameBarOpen
+            || (!ShellState.gameMode
+                && !ShellState.zenMode
+                && (ShellState.showBarStats || (ShellState.showDesktopWidgets && ShellState.wStats) || ShellState.sysMonVisible || ShellState.dashboardOpen || ShellState.controlCenterVisible)))
 
     Timer {
         id: restartTimer
         interval: 5000
         repeat: false
-        onTriggered: {
-            if (root.needsPolling && !statsStream.running) statsStream.running = true;
-        }
+        onTriggered: root._backoffPause = false
     }
 
     Process {
         id: statsStream
-        running: root.needsPolling
+        running: root.needsPolling && !root._backoffPause
         onRunningChanged: {
-            if (!running && root.needsPolling) restartTimer.restart();
+            if (!running && root.needsPolling && !root._backoffPause) {
+                root._backoffPause = true;
+                restartTimer.restart();
+            }
         }
         command: [
             "bash", "-c",

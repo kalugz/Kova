@@ -21,10 +21,10 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Keep Firefox pages and videos sharp and opaque
+-- Keep Firefox pages and videos sharp and opaque (Arch, Gentoo firefox-bin & Debian firefox-esr)
 hl.window_rule({
     name    = "firefox-opaque",
-    match   = { class = "^(firefox|org\\.mozilla\\.firefox)$" },
+    match   = { class = "^(firefox|firefox-bin|firefox-esr|org\\.mozilla\\.firefox)$" },
     opacity = "1.0 override 0.96 override",
 })
 
@@ -65,13 +65,13 @@ hl.layer_rule({
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|disks|desktop|overview|capture|capture-preview|capture-pin|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe|dashboard)$" },
+    match   = { namespace = "^(quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|disks|desktop|overview|capture|capture-preview|capture-pin|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe|dashboard|gamebar|clipboard|ambient)|quickshell-desktop-catcher)$" },
     no_anim = true,
 })
 
 -- Subtle background dimming behind modal Kova overlays
 hl.layer_rule({
     name       = "quickshell-power-dim",
-    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|disks|overview|notes|welcome|dashboard)$" },
+    match      = { namespace = "^quickshell-glass-(power|cheatsheet|wallpapers|about|settings|disks|overview|notes|welcome|dashboard|clipboard)$" },
     dim_around = true,
 })

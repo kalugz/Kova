@@ -24,7 +24,27 @@ for dir in hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4
 done
 
 # Clean up machine-specific backups, personal monitors/notes/todos/profiles/user rules, and generated caches
-rm -f "$REPO_DIR/config/hypr/hyprland.lua.bak" "$REPO_DIR/config/hypr/monitors.conf" "$REPO_DIR/config/hypr/monitors.lua" "$REPO_DIR/config/hypr/modules/user_binds.lua" "$REPO_DIR/config/hypr/modules/user_rules.lua" "$REPO_DIR/config/quickshell/notes.txt" "$REPO_DIR/config/quickshell/todos.json" "$REPO_DIR/config/quickshell/profiles.json" "$REPO_DIR/config/quickshell/user_keybinds.json" "$REPO_DIR/config/quickshell/user_rules.json"
+rm -f \
+    "$REPO_DIR/config/hypr/hyprland.lua.bak" \
+    "$REPO_DIR/config/hypr/monitors.conf" \
+    "$REPO_DIR/config/hypr/monitors.lua" \
+    "$REPO_DIR/config/hypr/modules/user_binds.lua" \
+    "$REPO_DIR/config/hypr/modules/user_rules.lua" \
+    "$REPO_DIR/config/hypr/modules/user_cursor.lua" \
+    "$REPO_DIR/config/hypr/modules/user_animations.lua" \
+    "$REPO_DIR/config/hypr/modules/user_workspaces.lua" \
+    "$REPO_DIR/config/quickshell/state.json.lock" \
+    "$REPO_DIR/config/quickshell/notes.txt" \
+    "$REPO_DIR/config/quickshell/notes.json" \
+    "$REPO_DIR/config/quickshell/todos.json" \
+    "$REPO_DIR/config/quickshell/profiles.json" \
+    "$REPO_DIR/config/quickshell/display_profiles.json" \
+    "$REPO_DIR/config/quickshell/app_freq.json" \
+    "$REPO_DIR/config/quickshell/pinned_clips.json" \
+    "$REPO_DIR/config/quickshell/notif_history.json" \
+    "$REPO_DIR/config/quickshell/user_keybinds.json" \
+    "$REPO_DIR/config/quickshell/user_rules.json"
+find "$REPO_DIR/config" -maxdepth 3 -name "*.bak" -delete 2>/dev/null || true
 rm -rf "$REPO_DIR/config/matugen/generated"
 
 # Sanitize machine-specific fields in repo state.json so fresh installs stay portable
@@ -43,6 +63,20 @@ data["kbOptions"] = ""
 data["dockAppsJson"] = ""
 data["eqDeviceProfilesJson"] = "{}"
 data["monitorWallpapersJson"] = "{}"
+data["favoriteWallpapersJson"] = "[]"
+data["liveWallEnabled"] = False
+data["liveWallSource"] = ""
+data["liveWallTitle"] = ""
+data["liveWallSat"] = 0
+data["liveWallHue"] = 0
+data["liveWallBright"] = 0
+data["cursorTheme"] = "Vimix-cursors"
+data["screenShader"] = "off"
+data["notifMutedAppsCsv"] = ""
+data["wPhotoPath"] = ""
+data["widgetLocksJson"] = "{}"
+data["widgetShapesJson"] = "{}"
+data["preBundleSnapshotJson"] = ""
 data["weatherCity"] = "London"
 data["weatherLat"] = 51.5074
 data["weatherLon"] = -0.1278

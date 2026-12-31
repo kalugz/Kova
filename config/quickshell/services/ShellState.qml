@@ -25,11 +25,15 @@ QtObject {
     property int settingsTab: -1
     property bool overviewOpen: false
     property bool lockScreenOpen: false
+    property bool lockTransitioning: false
     property bool captureHubOpen: false
     property bool notesOpen: false
     property bool welcomeOpen: false
     property bool dashboardOpen: false
     property bool ambientOpen: false
+    property bool gameBarOpen: false
+    property var _preBundleSnapshot: null
+    readonly property bool hasPreBundleSnapshot: _preBundleSnapshot !== null
     property bool zenMode: false
     property bool statusOsdVisible: false
     property bool statusOsdOpen: false
@@ -110,13 +114,18 @@ QtObject {
     property real centerPillWidth: 224
     property real rightPillWidth: 128
     property string activeScreen: ""
-    // Hotplug-safe target screen: if activeScreen was disconnected, automatically falls back to focused or primary screen
-    readonly property string resolvedActiveScreen: {
+    property bool _loupeRequested: false
+    property bool _prismWheelRequested: false
+    property string _depthFailedWall: ""
+
+    // Unified hotplug-safe screen resolver: if preferredName was disconnected, falls back to focused or primary screen
+    function resolveScreenName(preferredName) {
         const screens = Quickshell.screens || [];
         if (screens.length === 0) return "";
-        if (activeScreen.length > 0) {
+        const want = String(preferredName || "").trim();
+        if (want.length > 0) {
             for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === activeScreen) return activeScreen;
+                if (screens[i] && screens[i].name === want) return want;
             }
         }
         if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name) {
@@ -127,6 +136,8 @@ QtObject {
         }
         return screens[0] ? screens[0].name : "";
     }
+
+    readonly property string resolvedActiveScreen: resolveScreenName(activeScreen)
     property var wallpapers: []
     property var clipboardItems: []
 
@@ -304,7 +315,14 @@ QtObject {
     property alias frostedOpacity: stateAdapter.frostedOpacity // 0.45 .. 0.94
     property alias uiDensity: stateAdapter.uiDensity // "compact" | "comfortable"
     property alias cornerProfile: stateAdapter.cornerProfile // "sharp" | "soft" | "pill"
-    property alias workspaceStyle: stateAdapter.workspaceStyle // "bars" | "numbers" | "roman"
+    property alias workspaceStyle: stateAdapter.workspaceStyle // "bars" | "dots" | "lines" | "numbers" | "roman" | "letters" | "pacman"
+    property alias barBatteryStyle: stateAdapter.barBatteryStyle // "pill" | "ring" | "bar" | "icon"
+    property alias activeThemeBundle: stateAdapter.activeThemeBundle
+    property alias bundleKeepWallColors: stateAdapter.bundleKeepWallColors
+    property alias gameKeepBlur: stateAdapter.gameKeepBlur
+    property alias gameKeepAnims: stateAdapter.gameKeepAnims
+    property alias gameKeepShadows: stateAdapter.gameKeepShadows
+    property alias gamePauseLiveWall: stateAdapter.gamePauseLiveWall
     property alias screenFrame: stateAdapter.screenFrame // concave architectural screen-edge corners on Sculpted/Attached bar
     property alias fontUiFamily: stateAdapter.fontUiFamily
     property alias fontMonoFamily: stateAdapter.fontMonoFamily
@@ -403,8 +421,11 @@ QtObject {
     property alias lockBlurStrength: stateAdapter.lockBlurStrength
     property alias lockDimAmount: stateAdapter.lockDimAmount
     property alias lockDepthEnabled: stateAdapter.lockDepthEnabled
+    property alias desktopDepthClock: stateAdapter.desktopDepthClock
+    property alias lockAmbientStage: stateAdapter.lockAmbientStage
     property alias lockDepthClockY: stateAdapter.lockDepthClockY
     property alias lockDepthClockSize: stateAdapter.lockDepthClockSize
+    property alias lockDepthStretch: stateAdapter.lockDepthStretch
     property alias lockDepthSensitivity: stateAdapter.lockDepthSensitivity
     property alias lockDepthEngine: stateAdapter.lockDepthEngine
     property string lockDepthMaskPath: ""
@@ -686,6 +707,8 @@ QtObject {
     }
 
     property bool desktopEditMode: false
+    property string studioEditTab: "desktop"
+    property bool studioLockPreviewAuth: false
     property string selectedDesktopWidget: ""
     property bool desktopSnapGrid: true
     property var _desktopUndoStack: []
@@ -699,7 +722,8 @@ QtObject {
         "wLyrics", "wVisualizer", "wPhoto", "wCountdown", "wWorldClock"
     ]
     readonly property bool anyDesktopWidgetEnabled: (
-        wClock || wWeather || wStats || wMedia || wCalendar || wFocus || wNotes || wQuickLaunch
+        (desktopDepthClock && lockDepthEnabled && !liveWallEnabled)
+        || wClock || wWeather || wStats || wMedia || wCalendar || wFocus || wNotes || wQuickLaunch
         || wLyrics || wVisualizer || wPhoto || wCountdown || wWorldClock
     )
     readonly property int activeDesktopWidgetCount: {
@@ -731,6 +755,88 @@ QtObject {
     property alias ccShowFooter: stateAdapter.ccShowFooter
     property alias ccShowAlertsTab: stateAdapter.ccShowAlertsTab
     property alias ccShowClipTab: stateAdapter.ccShowClipTab
+    property alias ccGridCols: stateAdapter.ccGridCols
+    property alias ccTilesJson: stateAdapter.ccTilesJson
+
+    readonly property var defaultCcTiles: [
+        { id: "wifi",      span: 2 },
+        { id: "bluetooth", span: 2 },
+        { id: "frosted",   span: 1 },
+        { id: "night",     span: 1 },
+        { id: "dnd",       span: 1 },
+        { id: "theme",     span: 1 },
+        { id: "gamemode",  span: 1 },
+        { id: "awake",     span: 1 },
+        { id: "eq",        span: 1 },
+        { id: "mic",       span: 1 }
+    ]
+
+    readonly property var ccTileCatalogIds: [
+        "wifi", "bluetooth", "frosted", "night", "dnd", "theme",
+        "gamemode", "awake", "eq", "mic", "livewall", "disks",
+        "picker", "capture", "record", "wallpapers", "notes",
+        "terminal", "files", "overview", "zen", "lock"
+    ]
+
+    readonly property var ccTiles: {
+        try {
+            if (ccTilesJson && ccTilesJson.trim().length > 0) {
+                const arr = JSON.parse(ccTilesJson);
+                if (Array.isArray(arr)) {
+                    const filtered = arr
+                        .filter(t => t && typeof t.id === "string" && ccTileCatalogIds.indexOf(t.id) >= 0)
+                        .map(t => ({ id: t.id, span: Number(t.span) >= 2 ? 2 : 1 }));
+                    if (filtered.length > 0) return filtered;
+                }
+            }
+        } catch (e) {}
+        return defaultCcTiles;
+    }
+
+    function saveCcTiles(list) {
+        stateAdapter.ccTilesJson = JSON.stringify(list);
+        stateFile.writeAdapter();
+    }
+
+    function addCcTile(id, span) {
+        if (!id || ccTileCatalogIds.indexOf(id) < 0) return;
+        const next = ccTiles.slice();
+        for (let i = 0; i < next.length; i++) {
+            if (next[i].id === id) return;
+        }
+        next.push({ id: id, span: (span >= 2) ? 2 : 1 });
+        saveCcTiles(next);
+    }
+
+    function removeCcTile(idx) {
+        const next = ccTiles.slice();
+        if (idx < 0 || idx >= next.length || next.length <= 1) return;
+        next.splice(idx, 1);
+        saveCcTiles(next);
+    }
+
+    function moveCcTile(idx, delta) {
+        const next = ccTiles.slice();
+        const target = idx + delta;
+        if (idx < 0 || idx >= next.length || target < 0 || target >= next.length) return;
+        const tmp = next[idx];
+        next[idx] = next[target];
+        next[target] = tmp;
+        saveCcTiles(next);
+    }
+
+    function toggleCcTileSpan(idx) {
+        const next = ccTiles.slice();
+        if (idx < 0 || idx >= next.length) return;
+        next[idx] = { id: next[idx].id, span: next[idx].span >= 2 ? 1 : 2 };
+        saveCcTiles(next);
+    }
+
+    function resetCcTiles() {
+        stateAdapter.ccGridCols = 4;
+        stateAdapter.ccTilesJson = "";
+        stateFile.writeAdapter();
+    }
     property alias barStyle: stateAdapter.barStyle             // "pills" | "crown" | "floating" | "attached" | "island"
     property alias ccStyle: stateAdapter.ccStyle               // "auto" | "standard" | "side"
     readonly property bool useSideControlCenter: ccStyle === "side" || (ccStyle === "auto" && barStyle === "island")
@@ -805,6 +911,9 @@ QtObject {
     property alias wWorldClockY: stateAdapter.wWorldClockY
     property alias wWorldClockZonesCsv: stateAdapter.wWorldClockZonesCsv
     property alias widgetScalesJson: stateAdapter.widgetScalesJson
+    property alias widgetShapesJson: stateAdapter.widgetShapesJson
+    property alias widgetOpacitiesJson: stateAdapter.widgetOpacitiesJson
+    property alias widgetLocksJson: stateAdapter.widgetLocksJson
 
     readonly property var widgetScales: {
         try {
@@ -813,10 +922,48 @@ QtObject {
         } catch (e) { return ({}); }
     }
 
+    readonly property var widgetShapes: {
+        try {
+            const o = JSON.parse(widgetShapesJson || "{}");
+            return (o && typeof o === "object" && !Array.isArray(o)) ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
+    readonly property var widgetOpacities: {
+        try {
+            const o = JSON.parse(widgetOpacitiesJson || "{}");
+            return (o && typeof o === "object" && !Array.isArray(o)) ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
+    readonly property var widgetLocks: {
+        try {
+            const o = JSON.parse(widgetLocksJson || "{}");
+            return (o && typeof o === "object" && !Array.isArray(o)) ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
     function widgetScale(key) {
         const v = Number(widgetScales[key]);
         if (isNaN(v) || v <= 0) return 1.0;
         return Math.max(0.70, Math.min(1.65, v));
+    }
+
+    function widgetShape(key) {
+        const s = String(widgetShapes[key] || "default");
+        if (s === "pill" || s === "scallop" || s === "frameless") return s;
+        return "default";
+    }
+
+    function widgetBgOpacity(key) {
+        if (widgetOpacities[key] === undefined) return -1.0;
+        const v = Number(widgetOpacities[key]);
+        if (isNaN(v)) return -1.0;
+        return Math.max(0.0, Math.min(1.0, v));
+    }
+
+    function widgetLocked(key) {
+        return !!widgetLocks[key];
     }
 
     property alias weatherCity: stateAdapter.weatherCity
@@ -864,6 +1011,10 @@ QtObject {
     property alias liveWallAutoPause: stateAdapter.liveWallAutoPause
     property alias liveWallPauseOnBattery: stateAdapter.liveWallPauseOnBattery
     property alias liveWallExtraDirs: stateAdapter.liveWallExtraDirs
+    property alias liveWallSat: stateAdapter.liveWallSat
+    property alias liveWallHue: stateAdapter.liveWallHue
+    property alias liveWallBright: stateAdapter.liveWallBright
+    readonly property bool hasWallColorGrading: liveWallSat !== 0 || liveWallHue !== 0 || liveWallBright !== 0
     property alias screenShader: stateAdapter.screenShader
     property alias screenShaderStrength: stateAdapter.screenShaderStrength
     property alias calBrightness: stateAdapter.calBrightness
@@ -1134,10 +1285,15 @@ QtObject {
         welcomeOpen = false;
         dashboardOpen = false;
         ambientOpen = false;
+        gameBarOpen = false;
         altTabOpen = false;
         desktopMenuOpen = false;
+        _prismWheelRequested = false;
+        if (prismCursorProc.running) prismCursorProc.running = false;
         prismWheelOpen = false;
-        if (opticalLoupeOpen) closeOpticalLoupe();
+        _loupeRequested = false;
+        loupeDelayTimer.stop();
+        if (opticalLoupeOpen || loupeSnapProc.running) closeOpticalLoupe();
     }
 
     function closeSysMonSmooth() {
@@ -1326,6 +1482,21 @@ QtObject {
         if (wallpaperPickerOpen) refreshWallpapers();
     }
 
+    property Timer launcherReopenTimer: Timer {
+        interval: 35
+        repeat: false
+        onTriggered: {
+            if (!root.lockScreenOpen && !root.lockTransitioning) {
+                root.launcherOpen = true;
+            }
+        }
+    }
+
+    function reopenLauncher() {
+        launcherOpen = false;
+        launcherReopenTimer.restart();
+    }
+
     function toggleLauncher() {
         activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         closeControlCenterSmooth();
@@ -1344,6 +1515,18 @@ QtObject {
         const next = !powerMenuOpen;
         closeModals();
         powerMenuOpen = next;
+    }
+
+    function toggleGameBar() {
+        if (lockScreenOpen) return;
+        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        closeControlCenterSmooth();
+        closeMediaSmooth();
+        closeAudioSmooth();
+        closeSysMonSmooth();
+        const next = !gameBarOpen;
+        closeModals();
+        gameBarOpen = next;
     }
 
     function toggleCheatSheet() {
@@ -1497,6 +1680,8 @@ QtObject {
 
     function requestDepthMask(force) {
         if (!stateAdapter.lockDepthEnabled) {
+            depthGenDebounce.stop();
+            if (depthGenProc.running) depthGenProc.running = false;
             lockDepthGenerating = false;
             return;
         }
@@ -1507,14 +1692,29 @@ QtObject {
             lockDepthGenerating = false;
             return;
         }
-        if (force) _lockDepthForceNext = true;
+        if (force) {
+            _lockDepthForceNext = true;
+            _depthFailedWall = "";
+        }
         depthGenDebounce.restart();
     }
 
-    onCurrentWallpaperChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
-    onLockDepthEnabledChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
-    onLockDepthSensitivityChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
-    onLockDepthEngineChanged: if (stateAdapter.lockDepthEnabled) requestDepthMask(false)
+    onCurrentWallpaperChanged: {
+        _depthFailedWall = "";
+        if (stateAdapter.lockDepthEnabled) requestDepthMask(false);
+    }
+    onLockDepthEnabledChanged: {
+        if (stateAdapter.lockDepthEnabled) {
+            _depthFailedWall = "";
+            requestDepthMask(false);
+        } else {
+            depthGenDebounce.stop();
+            if (depthGenProc.running) depthGenProc.running = false;
+            lockDepthGenerating = false;
+        }
+    }
+    onLockDepthSensitivityChanged: if (stateAdapter.lockDepthEnabled) { _depthFailedWall = ""; requestDepthMask(false); }
+    onLockDepthEngineChanged: if (stateAdapter.lockDepthEnabled) { _depthFailedWall = ""; requestDepthMask(false); }
 
     property Timer depthGenDebounce: Timer {
         id: depthGenDebounce
@@ -1549,21 +1749,29 @@ QtObject {
             waitForEnd: true
             onStreamFinished: {
                 root.lockDepthGenerating = false;
+                if (!stateAdapter.lockDepthEnabled) return;
+                const curWp = String(stateAdapter.wallpaper || "").trim();
+                const pendWp = String(root._lockDepthPendingWallpaper || curWp);
+                if (pendWp && curWp && pendWp !== curWp) return;
                 try {
                     const obj = JSON.parse(String(depthGenCollector.text || "{}").trim());
                     if (obj && obj.ok && obj.maskPath) {
+                        root._depthFailedWall = "";
                         root.lockDepthMaskPath = String(obj.maskPath);
-                        root.lockDepthMaskWallpaper = String(obj.wallpaper || root._lockDepthPendingWallpaper || stateAdapter.wallpaper || "");
+                        root.lockDepthMaskWallpaper = String(obj.wallpaper || pendWp);
                         root.lockDepthEngineUsed = String(obj.engine || "horizon");
                         root.lockDepthHasRembg = !!obj.hasRembg;
                         root.lockDepthRevision += 1;
                     } else {
+                        root._depthFailedWall = curWp;
                         root.lockDepthMaskPath = "";
                         root.lockDepthMaskWallpaper = "";
                         root.lockDepthEngineUsed = "";
                         if (obj && obj.hasRembg !== undefined) root.lockDepthHasRembg = !!obj.hasRembg;
                     }
-                } catch (e) {}
+                } catch (e) {
+                    root._depthFailedWall = curWp;
+                }
             }
         }
         onRunningChanged: if (!running) root.lockDepthGenerating = false
@@ -1600,7 +1808,10 @@ QtObject {
 
     function toggleZenMode() {
         zenMode = !zenMode;
-        if (zenMode) closeAll();
+        if (zenMode) {
+            if (desktopEditMode) desktopEditMode = false;
+            closeAll();
+        }
         showStatusOsd(
             zenMode ? "󰈉" : "󰈈",
             zenMode ? "Zen Mode ON" : "Zen Mode OFF",
@@ -1612,6 +1823,7 @@ QtObject {
     function togglePrismWheel() {
         if (!prismWheelEnabled) return;
         if (prismWheelOpen) {
+            _prismWheelRequested = false;
             prismWheelOpen = false;
             return;
         }
@@ -1621,6 +1833,7 @@ QtObject {
         closeAudioSmooth();
         closeSysMonSmooth();
         closeModals();
+        _prismWheelRequested = true;
         prismWheelHasCursor = false;
         if (!prismCursorProc.running) {
             prismCursorProc.running = true;
@@ -1630,6 +1843,7 @@ QtObject {
     }
 
     function closeOpticalLoupe() {
+        _loupeRequested = false;
         loupeDelayTimer.stop();
         if (loupeSnapProc.running) loupeSnapProc.running = false;
         opticalLoupeOpen = false;
@@ -1638,6 +1852,7 @@ QtObject {
     }
 
     function launchLoupeCapture() {
+        if (!root._loupeRequested || root.lockScreenOpen || root.lockTransitioning) return;
         if (loupeSnapProc.running) return;
         loupeHasCursor = false;
         loupeSnapProc.running = true;
@@ -1655,11 +1870,13 @@ QtObject {
         closeAudioSmooth();
         closeSysMonSmooth();
         closeModals();
+        _loupeRequested = true;
         loupeDelayTimer.restart();
     }
 
     function refreshOpticalLoupe() {
         opticalLoupeOpen = false;
+        _loupeRequested = true;
         loupeDelayTimer.restart();
     }
 
@@ -1678,12 +1895,30 @@ QtObject {
         stateFile.writeAdapter();
     }
 
+    property Timer lockEnterTimer: Timer {
+        interval: Math.max(0, root.animMs(105))
+        repeat: false
+        onTriggered: {
+            root.lockScreenOpen = true;
+            root.lockTransitioning = false;
+        }
+    }
+
     function lockScreen() {
+        if (lockScreenOpen || lockTransitioning) return;
+        if (desktopEditMode) desktopEditMode = false;
         closeAll();
-        lockScreenOpen = true;
+        if (animMs(105) <= 0) {
+            lockScreenOpen = true;
+            return;
+        }
+        lockTransitioning = true;
+        lockEnterTimer.restart();
     }
 
     function unlockScreen() {
+        lockEnterTimer.stop();
+        lockTransitioning = false;
         lockScreenOpen = false;
     }
 
@@ -1713,7 +1948,12 @@ QtObject {
     }
 
     function stopLiveWallpaper() {
+        wallColorTimer.stop();
+        if (wallColorProc.running) wallColorProc.running = false;
         stateAdapter.liveWallEnabled = false;
+        stateAdapter.liveWallSat = 0;
+        stateAdapter.liveWallHue = 0;
+        stateAdapter.liveWallBright = 0;
         stateFile.writeAdapter();
         liveWallPaused = false;
         Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-livewall", "stop"]);
@@ -1743,7 +1983,7 @@ QtObject {
             }
         }
         const onBattery = PowerService.isLaptopMode && PowerService.hasBattery && !PowerService.charging;
-        const shouldPause = lockScreenOpen || gameMode || allCovered || (stateAdapter.liveWallPauseOnBattery && onBattery);
+        const shouldPause = lockScreenOpen || (gameMode && stateAdapter.gamePauseLiveWall) || allCovered || (stateAdapter.liveWallPauseOnBattery && onBattery);
         if (shouldPause !== liveWallPaused) {
             liveWallPaused = shouldPause;
             Quickshell.execDetached([
@@ -1755,8 +1995,52 @@ QtObject {
 
     onLockScreenOpenChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
     onGameModeChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+    onGamePauseLiveWallChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
     onLiveWallAutoPauseChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
     onLiveWallPauseOnBatteryChanged: if (stateAdapter.liveWallEnabled) evaluateLiveWallAutoPause()
+
+    property Process wallColorProc: Process {
+        id: wallColorProc
+        property bool dirtyPending: false
+        onRunningChanged: {
+            if (!running && dirtyPending) {
+                dirtyPending = false;
+                wallColorTimer.restart();
+            }
+        }
+    }
+
+    property Timer wallColorTimer: Timer {
+        interval: stateAdapter.liveWallEnabled ? 70 : 220
+        repeat: false
+        onTriggered: {
+            if (wallColorProc.running) {
+                wallColorProc.dirtyPending = true;
+                return;
+            }
+            wallColorProc.command = [
+                Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+                "color",
+                "--no-state",
+                "--sat", String(Math.round(stateAdapter.liveWallSat)),
+                "--hue", String(Math.round(stateAdapter.liveWallHue)),
+                "--bright", String(Math.round(stateAdapter.liveWallBright))
+            ];
+            wallColorProc.running = true;
+        }
+    }
+
+    function setWallpaperColor(sat, hue, bright) {
+        stateAdapter.liveWallSat = Math.max(-100, Math.min(100, Math.round(Number(sat) || 0)));
+        stateAdapter.liveWallHue = Math.max(-100, Math.min(100, Math.round(Number(hue) || 0)));
+        stateAdapter.liveWallBright = Math.max(-100, Math.min(100, Math.round(Number(bright) || 0)));
+        stateFile.writeAdapter();
+        wallColorTimer.restart();
+    }
+
+    function resetWallpaperColor() {
+        setWallpaperColor(0, 0, 0);
+    }
 
     property Connections liveWallPowerConn: Connections {
         target: PowerService
@@ -1825,6 +2109,22 @@ QtObject {
             showStatusOsd("󰈉", I18n.t("setCardShaders"), I18n.t("shaderOffShort"), false);
             return;
         }
+        if (sid === "calibrate") {
+            stateAdapter.screenShader = "calibrate";
+            stateFile.writeAdapter();
+            Quickshell.execDetached([
+                Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+                "--brightness", String(stateAdapter.calBrightness),
+                "--contrast", String(stateAdapter.calContrast),
+                "--gamma", String(stateAdapter.calGamma),
+                "--vibrance", String(stateAdapter.calVibrance),
+                "--r", String(stateAdapter.calRed),
+                "--g", String(stateAdapter.calGreen),
+                "--b", String(stateAdapter.calBlue)
+            ]);
+            showStatusOsd("󰍹", I18n.t("setCardCalib"), "Restored", true);
+            return;
+        }
         const meta = shaderMeta(sid);
         const rawVal = (strengthOpt !== undefined && strengthOpt !== null) ? Number(strengthOpt) : meta.def;
         const val = Math.max(meta.min, Math.min(meta.max, Math.round(rawVal * 100) / 100));
@@ -1840,7 +2140,7 @@ QtObject {
 
     function setScreenShaderStrength(val) {
         const sid = String(stateAdapter.screenShader || "off");
-        if (sid === "off" || sid === "") return;
+        if (sid === "off" || sid === "" || sid === "calibrate") return;
         const meta = shaderMeta(sid);
         const clamped = Math.max(meta.min, Math.min(meta.max, Math.round(Number(val) * 100) / 100));
         stateAdapter.screenShaderStrength = clamped;
@@ -2164,8 +2464,46 @@ QtObject {
         const snap = {
             showDesktopWidgets: !!stateAdapter.showDesktopWidgets,
             widgetScalesJson: String(stateAdapter.widgetScalesJson || "{}"),
+            widgetShapesJson: String(stateAdapter.widgetShapesJson || "{}"),
+            widgetOpacitiesJson: String(stateAdapter.widgetOpacitiesJson || "{}"),
+            widgetLocksJson: String(stateAdapter.widgetLocksJson || "{}"),
+            wPhotoPath: String(stateAdapter.wPhotoPath || ""),
+            wCountdownTitle: String(stateAdapter.wCountdownTitle || ""),
+            wCountdownDate: String(stateAdapter.wCountdownDate || ""),
+            wWorldClockZonesCsv: String(stateAdapter.wWorldClockZonesCsv || ""),
             enabled: {},
-            pos: {}
+            pos: {},
+            lock: {
+                lockDepthEnabled: !!stateAdapter.lockDepthEnabled,
+                desktopDepthClock: !!stateAdapter.desktopDepthClock,
+                lockAmbientStage: !!stateAdapter.lockAmbientStage,
+                lockDepthClockY: Number(stateAdapter.lockDepthClockY || 0.14),
+                lockDepthClockSize: Number(stateAdapter.lockDepthClockSize || 196),
+                lockDepthStretch: Number(stateAdapter.lockDepthStretch || 2.05),
+                lockDepthSensitivity: Number(stateAdapter.lockDepthSensitivity || 0.55),
+                lockDepthEngine: String(stateAdapter.lockDepthEngine || "auto"),
+                lockClockStyle: String(stateAdapter.lockClockStyle || "horizontal"),
+                lockClockPosition: String(stateAdapter.lockClockPosition || "center"),
+                lockClockSize: Number(stateAdapter.lockClockSize || 96),
+                lockDateFormat: String(stateAdapter.lockDateFormat || "full"),
+                lockBlurStrength: Number(stateAdapter.lockBlurStrength || 0.72),
+                lockDimAmount: Number(stateAdapter.lockDimAmount || 0.42),
+                lockShowMedia: !!stateAdapter.lockShowMedia,
+                lockShowWeather: !!stateAdapter.lockShowWeather,
+                lockShowBattery: !!stateAdapter.lockShowBattery,
+                lockShowAvatar: !!stateAdapter.lockShowAvatar,
+                lockGreeting: String(stateAdapter.lockGreeting || "")
+            },
+            dock: {
+                dockMode: String(stateAdapter.dockMode || "auto"),
+                dockStyle: String(stateAdapter.dockStyle || "auto"),
+                dockIconSize: Number(stateAdapter.dockIconSize || 42),
+                dockShowUtilities: !!stateAdapter.dockShowUtilities,
+                dockShowRunningUnpinned: !!stateAdapter.dockShowRunningUnpinned,
+                dockLivePreviews: !!stateAdapter.dockLivePreviews,
+                dockAllMonitors: !!stateAdapter.dockAllMonitors,
+                dockAppsJson: String(stateAdapter.dockAppsJson || "")
+            }
         };
         const keys = desktopWidgetKeys;
         for (let i = 0; i < keys.length; i++) {
@@ -2180,6 +2518,13 @@ QtObject {
         if (!snap) return;
         stateAdapter.showDesktopWidgets = !!snap.showDesktopWidgets;
         stateAdapter.widgetScalesJson = String(snap.widgetScalesJson || "{}");
+        stateAdapter.widgetShapesJson = String(snap.widgetShapesJson || "{}");
+        stateAdapter.widgetOpacitiesJson = String(snap.widgetOpacitiesJson || "{}");
+        stateAdapter.widgetLocksJson = String(snap.widgetLocksJson || "{}");
+        if (snap.wPhotoPath !== undefined) stateAdapter.wPhotoPath = String(snap.wPhotoPath);
+        if (snap.wCountdownTitle !== undefined) stateAdapter.wCountdownTitle = String(snap.wCountdownTitle);
+        if (snap.wCountdownDate !== undefined) stateAdapter.wCountdownDate = String(snap.wCountdownDate);
+        if (snap.wWorldClockZonesCsv !== undefined) stateAdapter.wWorldClockZonesCsv = String(snap.wWorldClockZonesCsv);
         const keys = desktopWidgetKeys;
         for (let i = 0; i < keys.length; i++) {
             const k = keys[i];
@@ -2187,6 +2532,18 @@ QtObject {
             if (snap.pos && snap.pos[k]) {
                 stateAdapter[k + "X"] = Number(snap.pos[k][0] || 0);
                 stateAdapter[k + "Y"] = Number(snap.pos[k][1] || 0);
+            }
+        }
+        if (snap.lock) {
+            const lk = snap.lock;
+            for (const prop in lk) {
+                if (stateAdapter[prop] !== undefined) stateAdapter[prop] = lk[prop];
+            }
+        }
+        if (snap.dock) {
+            const dk = snap.dock;
+            for (const prop in dk) {
+                if (stateAdapter[prop] !== undefined) stateAdapter[prop] = dk[prop];
             }
         }
         stateFile.writeAdapter();
@@ -2224,19 +2581,36 @@ QtObject {
         applyDesktopSnapshot(next);
     }
 
-    function enterDesktopEditMode() {
-        if (desktopEditMode) return;
+    function setStudioSetting(prop, val, recordUndo) {
+        if (!prop || stateAdapter[prop] === undefined) return;
+        if (recordUndo && desktopEditMode) pushDesktopUndo();
+        stateAdapter[prop] = val;
+        stateFile.writeAdapter();
+    }
+
+    function enterDesktopEditMode(initialTab) {
+        const targetTab = (initialTab === "lockscreen" || initialTab === "dock") ? initialTab : "desktop";
+        if (desktopEditMode) {
+            studioEditTab = targetTab;
+            if (targetTab === "lockscreen" && stateAdapter.lockDepthEnabled) requestDepthMask(false);
+            return;
+        }
         closeAll();
         _desktopCancelSnapshot = captureDesktopSnapshot();
         _desktopUndoStack = [];
         _desktopRedoStack = [];
-        if (!stateAdapter.showDesktopWidgets) {
+        studioEditTab = targetTab;
+        studioLockPreviewAuth = false;
+        if (targetTab === "desktop" && !stateAdapter.showDesktopWidgets) {
             stateAdapter.showDesktopWidgets = true;
             stateFile.writeAdapter();
         }
         selectedDesktopWidget = "";
         desktopEditMode = true;
         refreshWallpapers();
+        if (targetTab === "lockscreen" && stateAdapter.lockDepthEnabled) {
+            requestDepthMask(false);
+        }
     }
 
     function commitDesktopEditMode() {
@@ -2244,6 +2618,7 @@ QtObject {
         _desktopUndoStack = [];
         _desktopRedoStack = [];
         selectedDesktopWidget = "";
+        studioLockPreviewAuth = false;
         desktopEditMode = false;
         stateFile.writeAdapter();
     }
@@ -2254,12 +2629,13 @@ QtObject {
         _desktopUndoStack = [];
         _desktopRedoStack = [];
         selectedDesktopWidget = "";
+        studioLockPreviewAuth = false;
         desktopEditMode = false;
     }
 
-    function toggleDesktopEditMode() {
+    function toggleDesktopEditMode(initialTab) {
         if (desktopEditMode) commitDesktopEditMode();
-        else enterDesktopEditMode();
+        else enterDesktopEditMode(initialTab || "desktop");
     }
 
     function toggleDesktopWidget(key, recordUndo) {
@@ -2280,6 +2656,41 @@ QtObject {
         if (Math.abs(clamped - 1.0) < 0.01) delete next[key];
         else next[key] = clamped;
         stateAdapter.widgetScalesJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+    }
+
+    function setWidgetShape(key, shape, recordUndo) {
+        if (!key) return;
+        if (recordUndo) pushDesktopUndo();
+        const s = (shape === "pill" || shape === "scallop" || shape === "frameless") ? shape : "default";
+        const next = Object.assign({}, widgetShapes);
+        if (s === "default") delete next[key];
+        else next[key] = s;
+        stateAdapter.widgetShapesJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+    }
+
+    function setWidgetBgOpacity(key, alpha, recordUndo) {
+        if (!key) return;
+        if (recordUndo) pushDesktopUndo();
+        const next = Object.assign({}, widgetOpacities);
+        if (alpha < 0) {
+            delete next[key];
+        } else {
+            const clamped = Math.max(0.0, Math.min(1.0, Math.round(Number(alpha) * 100) / 100));
+            next[key] = clamped;
+        }
+        stateAdapter.widgetOpacitiesJson = JSON.stringify(next);
+        stateFile.writeAdapter();
+    }
+
+    function setWidgetLocked(key, locked, recordUndo) {
+        if (!key) return;
+        if (recordUndo) pushDesktopUndo();
+        const next = Object.assign({}, widgetLocks);
+        if (!locked) delete next[key];
+        else next[key] = true;
+        stateAdapter.widgetLocksJson = JSON.stringify(next);
         stateFile.writeAdapter();
     }
 
@@ -2307,7 +2718,47 @@ QtObject {
         stateAdapter.wCountdownX = 0.88;   stateAdapter.wCountdownY = 0.08;
         stateAdapter.wWorldClockX = 0.04;  stateAdapter.wWorldClockY = 0.68;
         stateAdapter.widgetScalesJson = "{}";
+        stateAdapter.widgetShapesJson = "{}";
+        stateAdapter.widgetOpacitiesJson = "{}";
+        stateAdapter.widgetLocksJson = "{}";
         stateFile.writeAdapter();
+    }
+
+    function resetStudioCurrentTab() {
+        if (!desktopEditMode || studioEditTab === "desktop") {
+            resetWidgetPositions();
+            return;
+        }
+        pushDesktopUndo();
+        if (studioEditTab === "lockscreen") {
+            stateAdapter.lockClockStyle = "horizontal";
+            stateAdapter.lockClockSize = 96;
+            stateAdapter.lockClockPosition = "center";
+            stateAdapter.lockDateFormat = "full";
+            stateAdapter.lockShowMedia = true;
+            stateAdapter.lockShowWeather = true;
+            stateAdapter.lockShowBattery = true;
+            stateAdapter.lockShowAvatar = true;
+            stateAdapter.lockGreeting = "";
+            stateAdapter.lockBlurStrength = 0.72;
+            stateAdapter.lockDimAmount = 0.42;
+            stateAdapter.lockDepthClockY = 0.14;
+            stateAdapter.lockDepthClockSize = 196;
+            stateAdapter.lockDepthStretch = 2.05;
+            stateAdapter.lockDepthSensitivity = 0.55;
+            stateAdapter.lockAmbientStage = true;
+            stateAdapter.desktopDepthClock = true;
+            stateFile.writeAdapter();
+        } else if (studioEditTab === "dock") {
+            stateAdapter.dockMode = "auto";
+            stateAdapter.dockStyle = "auto";
+            stateAdapter.dockIconSize = 42;
+            stateAdapter.dockShowUtilities = true;
+            stateAdapter.dockShowRunningUnpinned = true;
+            stateAdapter.dockLivePreviews = true;
+            stateAdapter.dockAppsJson = "";
+            stateFile.writeAdapter();
+        }
     }
 
     function setAppearanceNumber(prop, val) {
@@ -2419,6 +2870,207 @@ QtObject {
         toggleSurfaceMode();
     }
 
+    function applyThemeBundle(bundleId) {
+        const bundles = {
+            expressive: {
+                name: I18n.t("bundleExpressive"),
+                glassPreset: "silk", barStyle: "crown", barPosition: "top",
+                cornerProfile: "pill", uiDensity: "comfortable", workspaceStyle: "bars",
+                screenFrame: true, animSpeed: "snappy", rounding: 18, gapsOut: 12, gapsIn: 6,
+                fontUiFamily: "Inter", colorPreset: "matugen", mode: "dark"
+            },
+            terminal: {
+                name: I18n.t("bundleTerminal"),
+                glassPreset: "solid", barStyle: "attached", barPosition: "top",
+                cornerProfile: "sharp", uiDensity: "compact", workspaceStyle: "numbers",
+                screenFrame: false, animSpeed: "instant", rounding: 4, gapsOut: 4, gapsIn: 3,
+                fontUiFamily: "JetBrainsMono Nerd Font", colorPreset: "tokyo-night", mode: "dark"
+            },
+            frost: {
+                name: I18n.t("bundleFrost"),
+                glassPreset: "airy", barStyle: "floating", barPosition: "top",
+                cornerProfile: "soft", uiDensity: "comfortable", workspaceStyle: "dots",
+                screenFrame: false, animSpeed: "smooth", rounding: 16, gapsOut: 14, gapsIn: 8,
+                fontUiFamily: "Inter", colorPreset: "nord", mode: "dark"
+            },
+            neon: {
+                name: I18n.t("bundleNeon"),
+                glassPreset: "vivid", barStyle: "island", barPosition: "top",
+                cornerProfile: "pill", uiDensity: "comfortable", workspaceStyle: "lines",
+                screenFrame: false, animSpeed: "bouncy", rounding: 20, gapsOut: 12, gapsIn: 6,
+                fontUiFamily: "Inter", colorPreset: "dracula", mode: "dark"
+            },
+            minimal: {
+                name: I18n.t("bundleMinimal"),
+                glassPreset: "smoked", barStyle: "pills", barPosition: "top",
+                cornerProfile: "soft", uiDensity: "compact", workspaceStyle: "dots",
+                screenFrame: false, animSpeed: "minimal", rounding: 12, gapsOut: 16, gapsIn: 8,
+                fontUiFamily: "Inter", colorPreset: "catppuccin-mocha", mode: "dark"
+            },
+            espresso: {
+                name: I18n.t("bundleEspresso"),
+                glassPreset: "velvet", barStyle: "crown", barPosition: "top",
+                cornerProfile: "soft", uiDensity: "comfortable", workspaceStyle: "roman",
+                screenFrame: true, animSpeed: "smooth", rounding: 16, gapsOut: 10, gapsIn: 6,
+                fontUiFamily: "Inter", colorPreset: "gruvbox-dark", mode: "dark"
+            }
+        };
+        const b = bundles[String(bundleId || "").toLowerCase()];
+        if (!b) return;
+
+        if (!_preBundleSnapshot) {
+            _preBundleSnapshot = {
+                glassMode: stateAdapter.glassMode,
+                blurPreset: stateAdapter.blurPreset,
+                frostedOpacity: stateAdapter.frostedOpacity,
+                blurSize: stateAdapter.blurSize,
+                blurPasses: stateAdapter.blurPasses,
+                blurVibrancy: stateAdapter.blurVibrancy,
+                blurContrast: stateAdapter.blurContrast,
+                blurBrightness: stateAdapter.blurBrightness,
+                blurNoise: stateAdapter.blurNoise,
+                barStyle: stateAdapter.barStyle,
+                barPosition: stateAdapter.barPosition,
+                cornerProfile: stateAdapter.cornerProfile,
+                uiDensity: stateAdapter.uiDensity,
+                workspaceStyle: stateAdapter.workspaceStyle,
+                screenFrame: stateAdapter.screenFrame,
+                animSpeed: stateAdapter.animSpeed,
+                springStiffness: stateAdapter.springStiffness,
+                springDamping: stateAdapter.springDamping,
+                animDurationScale: stateAdapter.animDurationScale,
+                bezierX1: stateAdapter.bezierX1,
+                bezierY1: stateAdapter.bezierY1,
+                bezierX2: stateAdapter.bezierX2,
+                bezierY2: stateAdapter.bezierY2,
+                animWindowStyle: stateAdapter.animWindowStyle,
+                animLayerStyle: stateAdapter.animLayerStyle,
+                rounding: stateAdapter.rounding,
+                gapsOut: stateAdapter.gapsOut,
+                gapsIn: stateAdapter.gapsIn,
+                activeOpacity: stateAdapter.activeOpacity,
+                fontUiFamily: stateAdapter.fontUiFamily,
+                colorPreset: stateAdapter.colorPreset,
+                mode: stateAdapter.mode,
+                activeThemeBundle: stateAdapter.activeThemeBundle
+            };
+        }
+
+        stateAdapter.barStyle = b.barStyle;
+        if (b.barStyle === "island" && (stateAdapter.barPosition === "left" || stateAdapter.barPosition === "right")) {
+            stateAdapter.barPosition = "top";
+        }
+        stateAdapter.cornerProfile = b.cornerProfile;
+        stateAdapter.uiDensity = b.uiDensity;
+        stateAdapter.workspaceStyle = b.workspaceStyle;
+        stateAdapter.screenFrame = b.screenFrame;
+        stateAdapter.rounding = b.rounding;
+        stateAdapter.gapsOut = b.gapsOut;
+        stateAdapter.gapsIn = b.gapsIn;
+        stateAdapter.fontUiFamily = b.fontUiFamily;
+        stateAdapter.activeThemeBundle = String(bundleId).toLowerCase();
+
+        applyGlassPreset(b.glassPreset);
+        setAnimSpeed(b.animSpeed);
+
+        if (!stateAdapter.bundleKeepWallColors && b.colorPreset) {
+            if (b.colorPreset === "matugen") {
+                colorPreset = "matugen";
+                mode = b.mode || "dark";
+                stateFile.writeAdapter();
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    "--mode", mode,
+                    "--scheme", scheme
+                ]);
+            } else {
+                setColorPreset(b.colorPreset);
+            }
+        }
+        showStatusOsd("󰏘", b.name, stateAdapter.bundleKeepWallColors ? "Matugen kept" : b.colorPreset, true);
+    }
+
+    function revertThemeBundle() {
+        if (!_preBundleSnapshot) return;
+        const s = _preBundleSnapshot;
+        _preBundleSnapshot = null;
+
+        const prevPreset = stateAdapter.colorPreset;
+        const prevMode = stateAdapter.mode;
+
+        stateAdapter.glassMode = s.glassMode;
+        stateAdapter.blurPreset = s.blurPreset;
+        stateAdapter.frostedOpacity = s.frostedOpacity;
+        stateAdapter.blurSize = s.blurSize;
+        stateAdapter.blurPasses = s.blurPasses;
+        stateAdapter.blurVibrancy = s.blurVibrancy;
+        stateAdapter.blurContrast = s.blurContrast;
+        stateAdapter.blurBrightness = s.blurBrightness;
+        stateAdapter.blurNoise = s.blurNoise;
+        stateAdapter.barStyle = s.barStyle;
+        stateAdapter.barPosition = s.barPosition;
+        stateAdapter.cornerProfile = s.cornerProfile;
+        stateAdapter.uiDensity = s.uiDensity;
+        stateAdapter.workspaceStyle = s.workspaceStyle;
+        stateAdapter.screenFrame = s.screenFrame;
+        stateAdapter.rounding = s.rounding;
+        stateAdapter.gapsOut = s.gapsOut;
+        stateAdapter.gapsIn = s.gapsIn;
+        stateAdapter.activeOpacity = s.activeOpacity;
+        stateAdapter.fontUiFamily = s.fontUiFamily;
+        stateAdapter.activeThemeBundle = s.activeThemeBundle || "";
+
+        applyHyprAppearance();
+        stateAdapter.animSpeed = s.animSpeed || "snappy";
+        if (s.springStiffness !== undefined) stateAdapter.springStiffness = s.springStiffness;
+        if (s.springDamping !== undefined) stateAdapter.springDamping = s.springDamping;
+        if (s.animDurationScale !== undefined) stateAdapter.animDurationScale = s.animDurationScale;
+        if (s.bezierX1 !== undefined) stateAdapter.bezierX1 = s.bezierX1;
+        if (s.bezierY1 !== undefined) stateAdapter.bezierY1 = s.bezierY1;
+        if (s.bezierX2 !== undefined) stateAdapter.bezierX2 = s.bezierX2;
+        if (s.bezierY2 !== undefined) stateAdapter.bezierY2 = s.bezierY2;
+        if (s.animWindowStyle !== undefined) stateAdapter.animWindowStyle = s.animWindowStyle;
+        if (s.animLayerStyle !== undefined) stateAdapter.animLayerStyle = s.animLayerStyle;
+        stateFile.writeAdapter();
+        hyprAnimReloadTimer.restart();
+
+        if (prevPreset !== s.colorPreset || prevMode !== s.mode) {
+            if (s.colorPreset === "matugen") {
+                colorPreset = "matugen";
+                mode = s.mode || "dark";
+                stateFile.writeAdapter();
+                Quickshell.execDetached([
+                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    "--mode", mode,
+                    "--scheme", scheme
+                ]);
+            } else {
+                setColorPreset(s.colorPreset);
+            }
+        }
+        showStatusOsd("󰕌", I18n.t("bundleRevert"), "Previous look restored", false);
+    }
+
+    function applyGameModeHypr() {
+        if (!gameMode) return;
+        const animOn = stateAdapter.gameKeepAnims && (animSpeed !== "instant");
+        const blurOn = stateAdapter.gameKeepBlur && (glassMode !== "solid");
+        const shadowOn = stateAdapter.gameKeepShadows && !!shadowEnabled;
+        const rnd = stateAdapter.gameKeepShadows ? Math.round(rounding) : 0;
+        const actOp = blurOn ? Math.max(0.75, Math.min(1.0, Number(activeOpacity) || 0.94)) : 1.0;
+        const inactOp = blurOn ? Math.max(0.70, Math.min(1.0, actOp - 0.05)) : 1.0;
+        const gIn = stateAdapter.gameKeepShadows ? Math.round(gapsIn) : 0;
+        const gOut = stateAdapter.gameKeepShadows ? Math.round(gapsOut) : 0;
+        const lua = "hl.config({animations={enabled=" + (animOn ? "true" : "false")
+            + "},decoration={blur={enabled=" + (blurOn ? "true" : "false")
+            + "},shadow={enabled=" + (shadowOn ? "true" : "false")
+            + "},rounding=" + rnd
+            + ",active_opacity=" + actOp.toFixed(2)
+            + ",inactive_opacity=" + inactOp.toFixed(2)
+            + "},general={gaps_in=" + gIn + ",gaps_out=" + gOut + "}})";
+        Quickshell.execDetached(["hyprctl", "eval", lua]);
+    }
+
     function setGameMode(enable, isAuto, triggerName) {
         const next = !!enable;
         if (next === gameMode) return;
@@ -2427,8 +3079,7 @@ QtObject {
         gameModeTriggerApp = next ? (triggerName || "") : "";
 
         if (gameMode) {
-            const lua = "hl.config({animations={enabled=false},decoration={blur={enabled=false},shadow={enabled=false},rounding=0,active_opacity=1.0,inactive_opacity=1.0},general={gaps_in=0,gaps_out=0}})";
-            Quickshell.execDetached(["hyprctl", "eval", lua]);
+            applyGameModeHypr();
 
             // Optional Smart Routine: Auto Gaming EQ (saves exact pre-game EQ snapshot)
             if (stateAdapter.routineGameAutoEq) {
@@ -2437,7 +3088,6 @@ QtObject {
                     preset: eqPreset,
                     bands: eqBands.slice()
                 };
-                if (!eqEnabled) eqEnabled = true;
                 applyEqPreset("Gaming", [-2, -1, 0, 1, 2.5, 3, 4.5, 5, 3, 1]);
             }
 
@@ -2700,6 +3350,11 @@ QtObject {
 
     function applyWallpaper(path, targetOutput) {
         if (!path || path.length === 0) return;
+        wallColorTimer.stop();
+        if (wallColorProc.running) wallColorProc.running = false;
+        stateAdapter.liveWallSat = 0;
+        stateAdapter.liveWallHue = 0;
+        stateAdapter.liveWallBright = 0;
         const out = String(targetOutput || "").trim();
         if (out.length > 0) {
             const mw = Object.assign({}, monitorWallpapers);
@@ -3144,7 +3799,7 @@ QtObject {
         if (p.activeOpacity !== undefined) activeOpacity = clampNum(p.activeOpacity, 0.5, 1.0, activeOpacity);
         if (p.uiDensity !== undefined) uiDensity = enumVal(p.uiDensity, ["compact", "comfortable", "spacious"], uiDensity);
         if (p.cornerProfile !== undefined) cornerProfile = enumVal(p.cornerProfile, ["sharp", "soft", "pill"], cornerProfile);
-        if (p.popupStyle !== undefined) popupStyle = enumVal(p.popupStyle, ["standard", "island"], popupStyle);
+        if (p.popupStyle !== undefined) popupStyle = enumVal(p.popupStyle, ["attached", "floating"], popupStyle);
         if (p.fontUiFamily !== undefined) fontUiFamily = String(p.fontUiFamily || "Inter").replace(/[\r\n]/g, "").slice(0, 80);
         if (p.fontMonoFamily !== undefined) fontMonoFamily = String(p.fontMonoFamily || "JetBrainsMono Nerd Font").replace(/[\r\n]/g, "").slice(0, 80);
         if (p.barStyle !== undefined) barStyle = enumVal(p.barStyle, ["pills", "crown", "floating", "attached", "island"], barStyle);
@@ -3154,7 +3809,7 @@ QtObject {
         if (p.rounding !== undefined) rounding = Math.round(clampNum(p.rounding, 0, 32, rounding));
         if (p.gapsIn !== undefined) gapsIn = Math.round(clampNum(p.gapsIn, 0, 32, gapsIn));
         if (p.gapsOut !== undefined) gapsOut = Math.round(clampNum(p.gapsOut, 0, 48, gapsOut));
-        if (p.animSpeed !== undefined) animSpeed = enumVal(p.animSpeed, ["instant", "snappy", "smooth"], animSpeed);
+        if (p.animSpeed !== undefined) animSpeed = enumVal(p.animSpeed, ["instant", "snappy", "smooth", "bouncy", "minimal"], animSpeed);
         if (p.animDurationScale !== undefined) animDurationScale = clampNum(p.animDurationScale, 0.25, 2.5, animDurationScale);
         if (p.animWindowStyle !== undefined) animWindowStyle = String(p.animWindowStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
         if (p.animWorkspaceStyle !== undefined) animWorkspaceStyle = String(p.animWorkspaceStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
@@ -3181,7 +3836,13 @@ QtObject {
         }
         if (p.wallpaper && typeof p.wallpaper === "string") {
             const wp = p.wallpaper.trim();
-            if (wp.startsWith("/") && !wp.includes("\n") && !wp.includes("\r")) currentWallpaper = wp;
+            if (wp.startsWith("/") && !wp.includes("\n") && !wp.includes("\r")) {
+                currentWallpaper = wp;
+                wallColorTimer.stop();
+                stateAdapter.liveWallSat = 0;
+                stateAdapter.liveWallHue = 0;
+                stateAdapter.liveWallBright = 0;
+            }
         }
         activeProfileId = p.id;
 
@@ -3381,7 +4042,7 @@ QtObject {
     }
 
     property Timer settingsCloseTimer: Timer {
-        interval: Math.max(20, root.animMs(185))
+        interval: Math.max(20, root.animMs(220))
         repeat: false
         onTriggered: {
             if (!root.settingsOpen) root.settingsVisible = false;
@@ -3389,7 +4050,7 @@ QtObject {
     }
 
     property Timer disksCloseTimer: Timer {
-        interval: Math.max(20, root.animMs(185))
+        interval: Math.max(20, root.animMs(220))
         repeat: false
         onTriggered: {
             if (!root.disksOpen) root.disksVisible = false;
@@ -3566,6 +4227,9 @@ QtObject {
         if (stateAdapter.lockDepthEnabled) {
             requestDepthMask(false);
         }
+        if (stateAdapter.nightLight) {
+            nightLightTimer.restart();
+        }
         firstRunCheckTimer.restart();
     }
 
@@ -3669,8 +4333,16 @@ QtObject {
                 stateAdapter.barStyle = "crown";
                 migrated = true;
             }
+            if (stateAdapter.animSpeed === "fast" || stateAdapter.animSpeed === "normal") {
+                stateAdapter.animSpeed = "snappy";
+                migrated = true;
+            } else if (stateAdapter.animSpeed === "relaxed") {
+                stateAdapter.animSpeed = "smooth";
+                migrated = true;
+            }
             if (migrated) stateFile.writeAdapter();
-            if (stateAdapter.lockDepthEnabled && root.lockDepthMaskWallpaper !== String(stateAdapter.wallpaper || "").trim()) {
+            const curWp = String(stateAdapter.wallpaper || "").trim();
+            if (stateAdapter.lockDepthEnabled && curWp.length > 0 && root.lockDepthMaskWallpaper !== curWp && root._depthFailedWall !== curWp) {
                 root.requestDepthMask(false);
             }
         }
@@ -3688,6 +4360,13 @@ QtObject {
             property string uiDensity: "comfortable"
             property string cornerProfile: "soft"
             property string workspaceStyle: "bars"
+            property string barBatteryStyle: "pill"
+            property string activeThemeBundle: ""
+            property bool bundleKeepWallColors: true
+            property bool gameKeepBlur: false
+            property bool gameKeepAnims: false
+            property bool gameKeepShadows: false
+            property bool gamePauseLiveWall: true
             property bool screenFrame: true
             property string fontUiFamily: "Inter"
             property string fontMonoFamily: "JetBrainsMono Nerd Font"
@@ -3784,8 +4463,11 @@ QtObject {
             property real lockBlurStrength: 0.72
             property real lockDimAmount: 0.42
             property bool lockDepthEnabled: false
+            property bool desktopDepthClock: true
+            property bool lockAmbientStage: true
             property real lockDepthClockY: 0.14
             property int lockDepthClockSize: 196
+            property real lockDepthStretch: 2.05
             property real lockDepthSensitivity: 0.55
             property string lockDepthEngine: "auto"
             property string activeProfileId: ""
@@ -3820,6 +4502,8 @@ QtObject {
             property bool ccShowFooter: true
             property bool ccShowAlertsTab: true
             property bool ccShowClipTab: true
+            property int ccGridCols: 4
+            property string ccTilesJson: ""
             property string barStyle: "pills"
             property string ccStyle: "auto"
             property string barPosition: "top"
@@ -3889,6 +4573,9 @@ QtObject {
             property real wWorldClockY: 0.68
             property string wWorldClockZonesCsv: "Europe/Warsaw,Europe/London,America/New_York,Asia/Tokyo"
             property string widgetScalesJson: "{}"
+            property string widgetShapesJson: "{}"
+            property string widgetOpacitiesJson: "{}"
+            property string widgetLocksJson: "{}"
 
             property string weatherCity: "Gorzów Wlkp."
             property real weatherLat: 52.7325
@@ -3918,6 +4605,9 @@ QtObject {
             property bool liveWallAutoPause: true
             property bool liveWallPauseOnBattery: true
             property string liveWallExtraDirs: ""
+            property int liveWallSat: 0
+            property int liveWallHue: 0
+            property int liveWallBright: 0
             property string screenShader: "off"
             property real screenShaderStrength: 1.25
             property real calBrightness: 1.0
@@ -3990,6 +4680,11 @@ QtObject {
             id: loupeSnapCollector
             waitForEnd: true
             onStreamFinished: {
+                if (!root._loupeRequested || root.lockScreenOpen || root.lockTransitioning) {
+                    root._loupeRequested = false;
+                    return;
+                }
+                root._loupeRequested = false;
                 try {
                     const res = JSON.parse(String(loupeSnapCollector.text || "").trim());
                     if (res && res.path) {
@@ -4027,7 +4722,8 @@ QtObject {
             }
         }
         onRunningChanged: {
-            if (!running && !root.lockScreenOpen) {
+            if (!running && root._prismWheelRequested && !root.lockScreenOpen && !root.lockTransitioning) {
+                root._prismWheelRequested = false;
                 root.prismWheelOpen = true;
             }
         }

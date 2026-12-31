@@ -17,7 +17,7 @@ Item {
     Image {
         id: img
         anchors.fill: parent
-        source: root.source
+        source: root.visible ? root.source : ""
         fillMode: root.fillMode
         asynchronous: true
         cache: root.cacheImage

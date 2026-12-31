@@ -23,15 +23,21 @@ Item {
     property real enterOpacity: 1.0
 
     onTextChanged: {
-        if (singleLine && text.length > 0) {
-            lineEnterAnim.restart();
+        lineEnterAnim.stop();
+        if (root.visible && singleLine && text.length > 0 && ShellState.animMs(1) > 0) {
+            enterOffsetY = 7;
+            enterOpacity = 0.0;
+            lineEnterAnim.start();
+        } else {
+            enterOffsetY = 0;
+            enterOpacity = 1.0;
         }
     }
 
     ParallelAnimation {
         id: lineEnterAnim
-        NumberAnimation { target: root; property: "enterOffsetY"; from: 7; to: 0; duration: 220; easing.type: Easing.OutCubic }
-        NumberAnimation { target: root; property: "enterOpacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "enterOffsetY"; from: 7; to: 0; duration: ShellState.animMs(220); easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "enterOpacity"; from: 0.0; to: 1.0; duration: ShellState.animMs(200); easing.type: Easing.OutCubic }
     }
 
     // Split line into character-length-weighted word intervals [start, end] in 0..1

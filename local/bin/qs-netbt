@@ -57,17 +57,33 @@ def split_nmcli_line(line):
 
 
 def get_saved_wifi_map():
-    """Return {ssid: connection_name} for all saved 802-11-wireless profiles."""
+    """Return {ssid: connection_name} for all saved 802-11-wireless profiles in a single batched nmcli call."""
     r = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"])
     saved = {}
-    if r.returncode == 0:
-        for line in r.stdout.splitlines():
-            p = split_nmcli_line(line)
-            if len(p) >= 2 and "wireless" in p[1]:
-                con_name = p[0]
-                s = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", con_name], timeout=4)
-                ssid = s.stdout.strip() if s.returncode == 0 and s.stdout.strip() else con_name
-                saved.setdefault(ssid, con_name)
+    if r.returncode != 0:
+        return saved
+    wireless_cons = []
+    for line in r.stdout.splitlines():
+        p = split_nmcli_line(line)
+        if len(p) >= 2 and "wireless" in p[1] and p[0]:
+            wireless_cons.append(p[0])
+    if not wireless_cons:
+        return saved
+    # Single batched nmcli call instead of 1 + N sequential spawns!
+    b = run(["nmcli", "-g", "connection.id,802-11-wireless.ssid", "connection", "show"] + wireless_cons, timeout=5)
+    if b.returncode == 0 and b.stdout:
+        lines = [ln for ln in b.stdout.splitlines() if ln.strip() != ""]
+        # nmcli -g outputs one value per line (alternating id, ssid) or paired lines; parse safely
+        if len(lines) == len(wireless_cons) * 2:
+            for idx in range(0, len(lines), 2):
+                cid = lines[idx].strip()
+                ssid = lines[idx + 1].strip() or cid
+                saved.setdefault(ssid, cid)
+            return saved
+    for con_name in wireless_cons:
+        s = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", con_name], timeout=4)
+        ssid = s.stdout.strip() if s.returncode == 0 and s.stdout.strip() else con_name
+        saved.setdefault(ssid, con_name)
     return saved
 
 
@@ -79,10 +95,11 @@ def get_bt_battery(mac, upower_cache=None):
     """Read Bluetooth device battery % from BlueZ (`bluetoothctl info`) with UPower fallback."""
     if not is_valid_mac(mac):
         return -1
-    info = run(["bluetoothctl", "info", mac], timeout=3).stdout
-    m = re.search(r"Battery Percentage:\s*0x[0-9a-fA-F]+\s*\((\d+)\)", info)
-    if m:
-        return max(0, min(100, int(m.group(1))))
+    if shutil.which("bluetoothctl"):
+        info = run(["bluetoothctl", "info", mac], timeout=3).stdout
+        m = re.search(r"Battery Percentage:\s*0x[0-9a-fA-F]+\s*\((\d+)\)", info)
+        if m:
+            return max(0, min(100, int(m.group(1))))
     if shutil.which("upower"):
         mac_u = mac.upper().replace(":", "_")
         up = upower_cache if upower_cache is not None else run(["upower", "-d"], timeout=3).stdout

@@ -97,16 +97,26 @@ PanelWindow {
     }
 
     // =========================================================================
-    // REUSABLE VERTICAL MORPHING WORKSPACES (Morphing Bars | Roman | Numbers)
+    // REUSABLE VERTICAL MORPHING WORKSPACES (7 Styles: Bars/Dots/Lines/Numbers/Roman/Letters/Pac-Man)
     // =========================================================================
     component VerticalWorkspaces: ColumnLayout {
         id: vws
-        spacing: ShellState.workspaceStyle === "bars" ? 7 : 4
+        spacing: (wsStyle === "bars" || wsStyle === "dots" || wsStyle === "lines" || wsStyle === "pacman") ? 7 : 4
 
         readonly property int wsCount: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
         readonly property string wsStyle: ShellState.workspaceStyle || "bars"
+        readonly property bool isTextMode: wsStyle === "numbers" || wsStyle === "roman" || wsStyle === "letters"
         readonly property int activeWsId: vbar.hyprMon?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
         readonly property var romanMap: ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+        readonly property var letterMap: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+        property int lastActiveWs: 1
+        property bool movingUp: false
+        onActiveWsIdChanged: {
+            if (activeWsId !== lastActiveWs) {
+                movingUp = activeWsId < lastActiveWs;
+                lastActiveWs = activeWsId;
+            }
+        }
 
         Repeater {
             model: vws.wsCount
@@ -117,7 +127,7 @@ PanelWindow {
                 readonly property int wsId: index + 1
                 readonly property bool isActive: vws.activeWsId === wsId
                 readonly property bool isOccupied: {
-                    const list = Hyprland.workspaces.values;
+                    const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
                     for (let i = 0; i < list.length; i++) {
                         if (list[i].id === wsId) return true;
                     }
@@ -125,10 +135,14 @@ PanelWindow {
                 }
 
                 Layout.alignment: Qt.AlignHCenter
-                implicitWidth: vws.wsStyle === "bars" ? 26 : 28
-                implicitHeight: vws.wsStyle === "bars"
-                    ? (isActive ? 28 : (isOccupied ? 14 : 9))
-                    : (isActive ? 28 : 22)
+                implicitWidth: vws.isTextMode ? 28 : 26
+                implicitHeight: {
+                    if (vws.wsStyle === "bars")   return isActive ? 28 : (isOccupied ? 14 : 9);
+                    if (vws.wsStyle === "lines")  return isActive ? 26 : (isOccupied ? 13 : 8);
+                    if (vws.wsStyle === "dots")   return isActive ? 14 : 10;
+                    if (vws.wsStyle === "pacman") return isActive ? 18 : 10;
+                    return isActive ? 28 : 22;
+                }
 
                 Behavior on implicitHeight {
                     NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic }
@@ -152,9 +166,67 @@ PanelWindow {
                     Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
                 }
 
-                // Mode B & C: Roman Numerals / Numbers
+                // Mode B: Dots
                 Rectangle {
-                    visible: vws.wsStyle !== "bars"
+                    visible: vws.wsStyle === "dots"
+                    anchors.centerIn: parent
+                    width: wsItem.isActive ? 11 : (wsItem.isOccupied ? 7 : 5)
+                    height: width
+                    radius: width / 2
+                    color: wsItem.isActive
+                        ? Theme.primary
+                        : (wsItem.isOccupied
+                            ? (wsM.containsMouse ? Theme.primary : Theme.secondary)
+                            : (wsM.containsMouse ? Theme.fgSurfaceVariant : Theme.tonalHigh))
+                    Behavior on width { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
+                }
+
+                // Mode C: Sleek Vertical Lines
+                Rectangle {
+                    visible: vws.wsStyle === "lines"
+                    anchors.centerIn: parent
+                    width: wsItem.isActive ? 4 : (wsItem.isOccupied ? 3 : 2)
+                    height: wsItem.isActive ? 24 : (wsItem.isOccupied ? 12 : 7)
+                    radius: width / 2
+                    color: wsItem.isActive
+                        ? Theme.primary
+                        : (wsItem.isOccupied
+                            ? (wsM.containsMouse ? Theme.primary : Theme.secondary)
+                            : (wsM.containsMouse ? Theme.fgSurfaceVariant : Theme.tonalHigh))
+                    Behavior on height { NumberAnimation { duration: ShellState.animMs(170); easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: ShellState.animMs(120) } }
+                }
+
+                // Mode D: Pac-Man
+                Item {
+                    visible: vws.wsStyle === "pacman"
+                    anchors.fill: parent
+                    Text {
+                        visible: wsItem.isActive
+                        anchors.centerIn: parent
+                        text: "󰮯"
+                        font.family: Theme.fontIcon
+                        font.pixelSize: 15
+                        color: Theme.primary
+                        rotation: vws.movingUp ? -90 : 90
+                        Behavior on rotation { NumberAnimation { duration: ShellState.animMs(150); easing.type: Easing.OutCubic } }
+                    }
+                    Rectangle {
+                        visible: !wsItem.isActive
+                        anchors.centerIn: parent
+                        width: wsItem.isOccupied ? 6 : 4
+                        height: width
+                        radius: width / 2
+                        color: wsItem.isOccupied
+                            ? (wsM.containsMouse ? Theme.primary : Theme.secondary)
+                            : (wsM.containsMouse ? Theme.fgSurfaceVariant : Theme.tonalHigh)
+                    }
+                }
+
+                // Mode E/F/G: Numbers / Roman / Letters
+                Rectangle {
+                    visible: vws.isTextMode
                     anchors.fill: parent
                     radius: Theme.cornerProfile === "sharp" ? Theme.rXs : 11
                     color: wsItem.isActive
@@ -166,7 +238,11 @@ PanelWindow {
 
                     Text {
                         anchors.centerIn: parent
-                        text: vws.wsStyle === "roman" ? (vws.romanMap[wsItem.index] || String(wsItem.wsId)) : String(wsItem.wsId)
+                        text: vws.wsStyle === "roman"
+                            ? (vws.romanMap[wsItem.index] || String(wsItem.wsId))
+                            : (vws.wsStyle === "letters"
+                                ? (vws.letterMap[wsItem.index] || String(wsItem.wsId))
+                                : String(wsItem.wsId))
                         font.family: Theme.fontMono
                         font.pixelSize: vws.wsStyle === "roman" ? 9 : 11
                         font.bold: wsItem.isActive || wsItem.isOccupied
@@ -197,6 +273,8 @@ PanelWindow {
         y: 0
         width: vbar.baseBarW
         height: vbar.height
+        opacity: ShellState.lockTransitioning ? 0.0 : 1.0
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
 
         sourceComponent: Canvas {
             id: vbarFrameCanvas
@@ -280,6 +358,8 @@ PanelWindow {
         height: vbar.height - vbar.vertPad * 2
         radius: vbar.isEdgeBar ? 0 : vbar.pillRad
         color: Theme.panelBg
+        opacity: ShellState.lockTransitioning ? 0.0 : 1.0
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
         Behavior on color { ColorAnimation { duration: ShellState.animMs(130) } }
     }
 
@@ -297,6 +377,8 @@ PanelWindow {
             anchors.fill: parent
             anchors.topMargin: vbar.isPills ? 0 : 8
             anchors.bottomMargin: vbar.isPills ? 0 : 8
+            opacity: ShellState.lockTransitioning ? 0.0 : 1.0
+            Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
 
             // ======================================================
             // TOP SECTION: Distro Launcher + Workspaces/Clock + Micro-Meters
@@ -370,7 +452,7 @@ PanelWindow {
                     visible: ShellState.barShowWorkspaces && !vbar.wsCenter
                     flat: !vbar.isPills
                     Layout.fillWidth: true
-                    implicitHeight: wsColTop.implicitHeight + (vbar.isPills ? 18 : 10)
+                    implicitHeight: (wsColTopLoader.item ? wsColTopLoader.item.implicitHeight : 0) + (vbar.isPills ? 18 : 10)
                     cornerRadius: vbar.pillRad
 
                     MouseArea {
@@ -382,9 +464,11 @@ PanelWindow {
                         }
                     }
 
-                    VerticalWorkspaces {
-                        id: wsColTop
+                    Loader {
+                        id: wsColTopLoader
                         anchors.centerIn: parent
+                        active: ShellState.barShowWorkspaces && !vbar.wsCenter
+                        sourceComponent: VerticalWorkspaces {}
                     }
                 }
 
@@ -510,7 +594,7 @@ PanelWindow {
                 flat: !vbar.isPills
                 anchors.centerIn: parent
                 width: parent.width
-                implicitHeight: wsColCenter.implicitHeight + (vbar.isPills ? 18 : 10)
+                implicitHeight: (wsColCenterLoader.item ? wsColCenterLoader.item.implicitHeight : 0) + (vbar.isPills ? 18 : 10)
                 height: implicitHeight
                 cornerRadius: vbar.pillRad
 
@@ -523,9 +607,11 @@ PanelWindow {
                     }
                 }
 
-                VerticalWorkspaces {
-                    id: wsColCenter
+                Loader {
+                    id: wsColCenterLoader
                     anchors.centerIn: parent
+                    active: ShellState.barShowWorkspaces && vbar.wsCenter
+                    sourceComponent: VerticalWorkspaces {}
                 }
             }
 
@@ -916,7 +1002,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         spacing: 4
 
-                        // Laptop Battery indicator (hidden on Desktop PCs)
+                        // Laptop Battery indicator (hidden on Desktop PCs, supports 4 styles)
                         GlassPill {
                             visible: PowerService.showBatteryOnBar
                             flat: !vbar.isPills
@@ -926,24 +1012,10 @@ PanelWindow {
                             implicitHeight: 38
                             cornerRadius: vbar.subRad
 
-                            ColumnLayout {
+                            BatteryIndicator {
                                 anchors.centerIn: parent
-                                spacing: 0
-                                Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: PowerService.batteryIcon
-                                    font.family: Theme.fontIcon
-                                    font.pixelSize: 14
-                                    color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : (PowerService.charging ? Theme.primary : Theme.tertiary)
-                                }
-                                Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: PowerService.batteryPercent + "%"
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Theme.fgSurface
-                                }
+                                vertical: true
+                                compact: true
                             }
 
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.toggleControlCenter() }
@@ -983,8 +1055,8 @@ PanelWindow {
                             ColumnLayout {
                                 anchors.centerIn: parent
                                 spacing: 0
-                                Text { Layout.alignment: Qt.AlignHCenter; text: AudioService.volumeIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.primary) }
-                                Text { Layout.alignment: Qt.AlignHCenter; text: AudioService.muted ? "M" : (Math.round(AudioService.volume * 100) + "%"); font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: AudioService.muted ? Theme.errorColor : (ShellState.eqEnabled ? Theme.fgPrimaryContainer : Theme.fgSurface) }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: AudioService.volumeIcon; font.family: Theme.fontIcon; font.pixelSize: 14; color: AudioService.muted ? Theme.errorColor : ((ShellState.audioPopupOpen || ShellState.eqEnabled) ? Theme.fgPrimaryContainer : Theme.primary) }
+                                Text { Layout.alignment: Qt.AlignHCenter; text: AudioService.muted ? "M" : (Math.round(AudioService.volume * 100) + "%"); font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: AudioService.muted ? Theme.errorColor : ((ShellState.audioPopupOpen || ShellState.eqEnabled) ? Theme.fgPrimaryContainer : Theme.fgSurface) }
                             }
 
                             MouseArea {

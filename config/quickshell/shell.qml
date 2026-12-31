@@ -16,96 +16,96 @@ ShellRoot {
         target: "shell"
 
         function toggleControlCenter(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleControlCenter();
         }
 
         function toggleWallpaperPicker(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleWallpaperPicker();
         }
 
         function toggleMode(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleMode();
         }
 
         function toggleLiquidGlass(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleLiquidGlass();
         }
         function toggleActiveWindowSurface(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleActiveWindowSurface();
         }
 
         function toggleLauncher(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleLauncher();
         }
 
         function toggleMediaPopup(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleMediaPopup();
         }
 
         function toggleAudioPopup(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleAudioPopup();
         }
 
         function toggleNotifications(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleNotifications();
         }
 
         function toggleClipboard(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleClipboard();
         }
 
         function togglePowerMenu(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.togglePowerMenu();
         }
 
         function toggleCheatSheet(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleCheatSheet();
         }
 
         function toggleAbout(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleAbout();
         }
 
         function toggleSettings(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleSettings(-1);
         }
 
         function toggleDisks(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleDisks();
         }
 
         function toggleOverview(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleOverview();
         }
 
         function toggleEmojiPicker(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleEmojiPicker();
         }
 
         function openFocusPopup(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.openFocusPopup();
         }
 
         function openWeatherPopup(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.openWeatherPopup();
         }
 
@@ -114,47 +114,52 @@ ShellRoot {
         }
 
         function toggleCaptureHub(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleCaptureHub();
         }
 
         function toggleNotes(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleNotes();
         }
 
         function toggleDashboard(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleDashboard();
         }
 
         function toggleAmbient(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleAmbient();
         }
 
         function toggleDesktopEdit(): void {
-            if (ShellState.lockScreenOpen) return;
-            ShellState.toggleDesktopEditMode();
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
+            ShellState.toggleDesktopEditMode("desktop");
+        }
+
+        function openStudioCanvas(tab: string): void {
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
+            ShellState.enterDesktopEditMode(tab || "desktop");
         }
 
         function toggleZenMode(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleZenMode();
         }
 
         function togglePrismWheel(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.togglePrismWheel();
         }
 
         function toggleOpticalLoupe(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleOpticalLoupe();
         }
 
         function openWelcome(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.openWelcome();
         }
 
@@ -163,27 +168,27 @@ ShellRoot {
         }
 
         function toggleLang(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleLang();
         }
 
         function altTabNext(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.altTabNext();
         }
 
         function altTabPrev(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.altTabPrev();
         }
 
         function altTabConfirm(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.altTabConfirm();
         }
 
         function toggleSysMon(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleSysMon();
         }
 
@@ -192,17 +197,22 @@ ShellRoot {
         }
 
         function toggleGameMode(): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.toggleGameMode();
         }
 
+        function toggleGameBar(): void {
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
+            ShellState.toggleGameBar();
+        }
+
         function showCapturePreview(filePath: string): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.showCapturePreview(filePath);
         }
 
         function pinCapture(filePath: string, w: int, h: int): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.pinCapture(filePath, w, h);
         }
 
@@ -211,17 +221,17 @@ ShellRoot {
         }
 
         function setGlassMode(mode: string): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.setGlassMode(mode);
         }
 
         function setColorPreset(preset: string): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             ShellState.setColorPreset(preset);
         }
 
         function setBarStyle(style: string): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             if (style === "pills" || style === "crown" || style === "floating" || style === "attached" || style === "island") {
                 ShellState.setSetting("barStyle", style);
                 if (style === "island" && (ShellState.barPosition === "left" || ShellState.barPosition === "right")) {
@@ -231,7 +241,7 @@ ShellRoot {
         }
 
         function setBarPosition(pos: string): void {
-            if (ShellState.lockScreenOpen) return;
+            if (ShellState.lockScreenOpen || ShellState.lockTransitioning) return;
             if (pos === "top" || pos === "bottom" || pos === "left" || pos === "right") {
                 ShellState.setSetting("barPosition", pos);
             }
@@ -245,12 +255,13 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            readonly property bool widgetsOnThisScreen: ((ShellState.showDesktopWidgets && ShellState.anyDesktopWidgetEnabled) || ShellState.desktopEditMode)
+            readonly property bool widgetsOnThisScreen: !ShellState.zenMode
+                && ((ShellState.showDesktopWidgets && ShellState.anyDesktopWidgetEnabled) || ShellState.desktopEditMode)
                 && (ShellState.desktopWidgetsAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
             readonly property bool desktopCovered: ShellState.hasTiledWindowOnScreen(modelData.name)
             readonly property bool popupNeedsDismiss: ShellState.desktopMenuOpen || ShellState.controlCenterOpen
                 || ShellState.mediaPopupOpen || ShellState.audioPopupOpen || ShellState.sysMonOpen
-            active: !widgetsOnThisScreen && (!desktopCovered || popupNeedsDismiss)
+            active: !ShellState.lockScreenOpen && !ShellState.ambientOpen && !widgetsOnThisScreen && (!desktopCovered || popupNeedsDismiss)
             sourceComponent: DesktopClickCatcher {
                 screen: modelData
             }
@@ -298,13 +309,14 @@ ShellRoot {
         }
     }
 
-    // Smart auto-hide Liquid Glass Dock (primary monitor by default to save ~40MB Mesa GL context on multi-monitor)
+    // Smart auto-hide Liquid Glass Dock (primary monitor by default to save ~40MB Mesa GL context on multi-monitor;
+    // also unmounts cleanly while Studio Canvas is active so the bottom mode switcher is never overlapped)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
-            active: !ShellState.zenMode && (ShellState.dockAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
+            active: !ShellState.zenMode && !ShellState.desktopEditMode && (ShellState.dockAllMonitors || (Quickshell.screens.length > 0 && Quickshell.screens[0].name === modelData.name))
             sourceComponent: Dock {
                 screen: modelData
             }
@@ -437,10 +449,12 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            readonly property string osdTargetScreen: ShellState.statusOsdVisible
-                ? ShellState.statusOsdScreen
-                : (PowerService.osdVisible ? PowerService.osdScreen : AudioService.osdScreen)
-            active: (AudioService.osdVisible || PowerService.osdVisible || ShellState.statusOsdVisible) && (osdTargetScreen === "" || osdTargetScreen === modelData.name)
+            readonly property string osdTargetScreen: ShellState.resolveScreenName(
+                ShellState.statusOsdVisible
+                    ? ShellState.statusOsdScreen
+                    : (PowerService.osdVisible ? PowerService.osdScreen : AudioService.osdScreen)
+            )
+            active: !ShellState.lockScreenOpen && (AudioService.osdVisible || PowerService.osdVisible || ShellState.statusOsdVisible) && (osdTargetScreen === "" || osdTargetScreen === modelData.name)
             sourceComponent: OsdPopup {
                 screen: modelData
             }
@@ -495,7 +509,8 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.lastCapturePath.length > 0 && (ShellState.lastCaptureScreen === "" || ShellState.lastCaptureScreen === modelData.name)
+            readonly property string capPrevScreen: ShellState.resolveScreenName(ShellState.lastCaptureScreen)
+            active: ShellState.lastCapturePath.length > 0 && (capPrevScreen === "" || capPrevScreen === modelData.name)
             sourceComponent: CapturePreviewToast {
                 screen: modelData
             }
@@ -508,7 +523,8 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.pinnedCapturePath.length > 0 && (ShellState.pinnedCaptureScreen === "" || ShellState.pinnedCaptureScreen === modelData.name)
+            readonly property string pinScreen: ShellState.resolveScreenName(ShellState.pinnedCaptureScreen)
+            active: ShellState.pinnedCapturePath.length > 0 && (pinScreen === "" || pinScreen === modelData.name)
             sourceComponent: PinnedCaptureOverlay {
                 screen: modelData
             }
@@ -552,7 +568,8 @@ ShellRoot {
 
         Loader {
             required property var modelData
-            active: ShellState.desktopMenuOpen && (ShellState.desktopMenuScreen === "" || ShellState.desktopMenuScreen === modelData.name)
+            readonly property string menuScreen: ShellState.resolveScreenName(ShellState.desktopMenuScreen)
+            active: ShellState.desktopMenuOpen && (menuScreen === "" || menuScreen === modelData.name)
             sourceComponent: DesktopContextMenu {
                 screen: modelData
             }
@@ -598,15 +615,30 @@ ShellRoot {
         }
     }
 
+    // Lazy-Loaded In-Game HUD Game Bar (SUPER + SHIFT + G, 0 MB idle RAM & 0 idle processes)
+    Variants {
+        model: Quickshell.screens
+
+        Loader {
+            required property var modelData
+            active: ShellState.gameBarOpen && (ShellState.resolvedActiveScreen === "" || ShellState.resolvedActiveScreen === modelData.name)
+            sourceComponent: GameBar {
+                screen: modelData
+            }
+        }
+    }
+
     // Floating notification toasts (hidden while Control Center is open)
     Variants {
         model: Quickshell.screens
 
         Loader {
             required property var modelData
+            readonly property string toastScreen: ShellState.resolveScreenName(NotificationService.activeScreen)
             active: NotificationService.popups.length > 0
                 && !ShellState.controlCenterVisible
-                && (NotificationService.activeScreen === "" || NotificationService.activeScreen === modelData.name)
+                && !ShellState.lockScreenOpen
+                && (toastScreen === "" || toastScreen === modelData.name)
             sourceComponent: NotificationToasts {
                 screen: modelData
             }

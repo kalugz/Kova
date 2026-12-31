@@ -1415,6 +1415,8 @@ verify_runtime() {
     check_optional_bin "Notifications CLI"  "notify-send for system helper alerts" notify-send
     check_optional_bin "Wi-Fi manager"      "Control Center & Settings Wi-Fi panel" nmcli
     check_optional_bin "Bluetooth manager"  "Control Center & Settings Bluetooth panel" bluetoothctl
+    check_optional_bin "Peripheral power"   "wireless mouse/keyboard/headset battery monitor (optional)" upower
+    check_optional_bin "Disks Studio"       "removable drive mount/unmount/eject (optional)" udisksctl
     check_optional_bin "Night light"        "warm color temperature filter" hyprsunset
     check_optional_bin "Idle daemon"        "automatic lock & DPMS sleep" hypridle
     check_optional_bin "File finder"        "Command Palette '~' instant file search" fd fdfind
@@ -1423,6 +1425,14 @@ verify_runtime() {
     check_optional_bin "Music player"       "Spotify client (optional)" spotify spotify-launcher
     check_optional_bin "Spicetify"          "dynamic Spotify Material You theming (optional)" spicetify
     check_optional_bin "Shell prompt"       "Zsh + Starship pill prompt" starship
+
+    if command -v python3 >/dev/null 2>&1; then
+        if python3 -c "import PIL" >/dev/null 2>&1; then
+            ok "Python Pillow (PIL) found (Depth Clock wallpaper masks ready)"
+        else
+            warn "Python Pillow (PIL) not found — Depth Clock foreground cutouts disabled (install python3-pillow / dev-python/pillow)"
+        fi
+    fi
 
     if [[ "$DEVICE_TYPE" == "laptop" ]]; then
         check_optional_bin "Backlight control" "laptop brightness slider & OSD" brightnessctl

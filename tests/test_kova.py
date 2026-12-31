@@ -245,6 +245,279 @@ class TestRepoStaticGates(unittest.TestCase):
                                 missing.append(f"{os.path.relpath(fp, REPO_ROOT)}:{idx}: {m.group(1)}")
         self.assertEqual(missing, [], "Missing I18n keys referenced in QML:\n" + "\n".join(missing))
 
+    def test_phase1_studio_canvas_lazy_and_lockscreen_safety(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. Studio previews & HUD must be strictly lazy-loaded (0 MB idle RAM invariant)
+        with open(os.path.join(qs_root, "components", "DesktopWidgets.qml"), "r", encoding="utf-8") as f:
+            dw = f.read()
+        self.assertIn("sourceComponent: StudioLockPreview", dw)
+        self.assertIn("sourceComponent: StudioDockPreview", dw)
+        self.assertIn("sourceComponent: DesktopEditHud", dw)
+        self.assertIn('active: deskWin.isStudioHost && ShellState.studioEditTab === "lockscreen"', dw)
+        self.assertIn('active: deskWin.isStudioHost && ShellState.studioEditTab === "dock"', dw)
+
+        # 2. shell.qml must keep LockScreen mounted (never inside Loader) & hide Dock during Studio Canvas
+        with open(os.path.join(qs_root, "shell.qml"), "r", encoding="utf-8") as f:
+            sh = f.read()
+        self.assertIn("LockScreen {}", sh)
+        self.assertIn("!ShellState.desktopEditMode", sh)
+        self.assertIn("function openStudioCanvas(", sh)
+
+        # 3. LockScreen must preserve PAM fallback, Two-Stage Ambient Lock, Centered Hero Auth & shared DepthClockView
+        with open(os.path.join(qs_root, "components", "LockScreen.qml"), "r", encoding="utf-8") as f:
+            ls = f.read()
+        self.assertIn('pam.config = "login"', ls)
+        self.assertIn("property bool authStageOpen:", ls)
+        self.assertIn("id: ambientKeyCatcher", ls)
+        self.assertIn("id: heroAuthStage", ls)
+        self.assertIn("id: clockDrawAnim", ls)
+        self.assertIn("DepthClockView {", ls)
+        self.assertIn("Keys.onEscapePressed: lockRoot.closeAuthStage()", ls)
+
+        with open(os.path.join(qs_root, "components", "StretchClockCanvas.qml"), "r", encoding="utf-8") as f:
+            sc = f.read()
+        self.assertIn("property real drawProgress:", sc)
+        self.assertIn("ctx.setLineDash(", sc)
+
+        with open(os.path.join(qs_root, "components", "DepthClockView.qml"), "r", encoding="utf-8") as f:
+            dc = f.read()
+        self.assertIn("leftPadding: dClock.safePadX", dc)
+        self.assertIn('"hairline"', dc)
+        self.assertIn('"poster"', dc)
+        self.assertIn('"ios26"', dc)
+        self.assertIn("StretchClockCanvas", dc)
+
+        # 4. ShellState unified snapshot must cover all 3 Studio Canvas domains + Desktop Depth Clock
+        with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
+            ss = f.read()
+        for field in ("widgetShapesJson", "widgetOpacitiesJson", "widgetLocksJson", "lockAmbientStage", "desktopDepthClock", "lockDepthStretch", "resetStudioCurrentTab"):
+            self.assertIn(field, ss)
+
+        # 5. Notification image attachments must enforce Image.Ready guards (zero missing-texture!)
+        for rel in ("components/NotificationToasts.qml", "components/ControlCenter.qml", "components/IslandControlCenter.qml"):
+            with open(os.path.join(qs_root, rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("NotificationService.safeImageUrl(", txt, f"Missing safeImageUrl guard in {rel}")
+            self.assertIn("status === Image.Ready", txt, f"Missing Image.Ready guard in {rel}")
+
+    def test_phase2_cc_tile_grid_and_launcher_categories(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. ControlCenterTileGrid must lazy-load edit toolbar and add-tile palette
+        with open(os.path.join(qs_root, "components", "ControlCenterTileGrid.qml"), "r", encoding="utf-8") as f:
+            grid = f.read()
+        self.assertIn("active: gridRoot.editMode", grid)
+        self.assertIn("active: gridRoot.editMode && gridRoot.availableToAdd.length > 0", grid)
+        self.assertIn("ShellState.toggleCcTileSpan(", grid)
+        self.assertIn("ShellState.moveCcTile(", grid)
+
+        # 2. Both ControlCenter & IslandControlCenter must host the editable grid
+        for rel in ("components/ControlCenter.qml", "components/IslandControlCenter.qml"):
+            with open(os.path.join(qs_root, rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("ControlCenterTileGrid {", txt, f"Missing ControlCenterTileGrid in {rel}")
+            self.assertIn("property bool ccEditMode:", txt, f"Missing ccEditMode in {rel}")
+
+        # 3. ShellState must persist & mutate ccTilesJson and ccGridCols
+        with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
+            ss = f.read()
+        for sym in ("ccTilesJson", "ccGridCols", "addCcTile", "removeCcTile", "moveCcTile", "toggleCcTileSpan", "resetCcTiles"):
+            self.assertIn(sym, ss)
+
+        # 4. AppLauncher must expose Most Used strip & smart Category filter pills
+        with open(os.path.join(qs_root, "components", "AppLauncher.qml"), "r", encoding="utf-8") as f:
+            al = f.read()
+        for sym in ("classifyApp(", "mostUsedApps", "availableCategories", "cycleCategory("):
+            self.assertIn(sym, al)
+
+    def test_phase3_bundles_visual_styles_and_gaming_hub(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. GameBar must be strictly lazy-loaded in shell.qml (0 MB idle RAM invariant)
+        with open(os.path.join(qs_root, "shell.qml"), "r", encoding="utf-8") as f:
+            sh = f.read()
+        self.assertIn("sourceComponent: GameBar {", sh)
+        self.assertIn("function toggleGameBar()", sh)
+        self.assertIn("active: ShellState.gameBarOpen", sh)
+
+        # 2. Keybind SUPER+SHIFT+G bound cleanly without colliding with SUPER+G (Notes)
+        with open(os.path.join(REPO_ROOT, "config", "hypr", "modules", "binds.lua"), "r", encoding="utf-8") as f:
+            bl = f.read()
+        self.assertIn("toggleNotes", bl)
+        self.assertIn("toggleGameBar", bl)
+
+        # 3. ShellState must support 1-click theme bundles, revert, granular Gaming Hub & battery style
+        with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
+            ss = f.read()
+        for sym in (
+            "gameBarOpen", "toggleGameBar(", "applyThemeBundle(", "revertThemeBundle(",
+            "applyGameModeHypr(", "gameKeepBlur", "gameKeepAnims", "gameKeepShadows",
+            "gamePauseLiveWall", "barBatteryStyle", "bundleKeepWallColors", "hasPreBundleSnapshot",
+        ):
+            self.assertIn(sym, ss)
+
+        # 4. All 7 workspace styles supported in both horizontal & vertical bars + Studio visual cards
+        for rel in ("components/LiquidWorkspaces.qml", "components/VerticalBar.qml", "components/settings/Tab02PanelDock.qml"):
+            with open(os.path.join(qs_root, rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            for st in ('"dots"', '"lines"', '"letters"', '"pacman"'):
+                self.assertIn(st, txt, f"Missing workspace style {st} in {rel}")
+
+        # 5. BatteryIndicator must support all 4 styles & lazy-load ring Canvas
+        with open(os.path.join(qs_root, "components", "BatteryIndicator.qml"), "r", encoding="utf-8") as f:
+            bi = f.read()
+        for st in ('"pill"', '"ring"', '"bar"', '"icon"'):
+            self.assertIn(st, bi)
+        self.assertIn('active: batRoot.visible && batRoot.style === "ring"', bi)
+
+        # 6. Tab00Appearance must host 1-click Theme Bundles + Revert; Tab09System hosts Gaming Hub
+        with open(os.path.join(qs_root, "components", "settings", "Tab00Appearance.qml"), "r", encoding="utf-8") as f:
+            t0 = f.read()
+        self.assertIn("ShellState.applyThemeBundle(", t0)
+        self.assertIn("ShellState.revertThemeBundle()", t0)
+
+        with open(os.path.join(qs_root, "components", "settings", "Tab09System.qml"), "r", encoding="utf-8") as f:
+            t9 = f.read()
+        self.assertIn("ShellState.toggleGameBar()", t9)
+        self.assertIn("ShellState.applyGameModeHypr()", t9)
+
+    def test_phase4_peripherals_weather_calendar_and_wall_color(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. PowerService peripheral batteries must poll strictly on-demand while Control Center is open
+        with open(os.path.join(qs_root, "services", "PowerService.qml"), "r", encoding="utf-8") as f:
+            ps = f.read()
+        self.assertIn("property var peripheralBatteries:", ps)
+        self.assertIn("running: ShellState.controlCenterOpen && !ShellState.lockScreenOpen", ps)
+        self.assertIn("onControlCenterOpenChanged()", ps)
+
+        for rel in ("components/ControlCenter.qml", "components/IslandControlCenter.qml"):
+            with open(os.path.join(qs_root, rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("PowerService.peripheralBatteries", txt, f"Missing peripheral batteries strip in {rel}")
+
+        # 2. WeatherService + SolarArcWeather must expose Moon Phase, UV Index & Atmospheric Pressure
+        with open(os.path.join(qs_root, "services", "WeatherService.qml"), "r", encoding="utf-8") as f:
+            ws = f.read()
+        for sym in ("surface_pressure", "uv_index", "uv_index_max", "moonInfo", "pressureHpa", "uvIndex"):
+            self.assertIn(sym, ws)
+
+        with open(os.path.join(qs_root, "components", "SolarArcWeather.qml"), "r", encoding="utf-8") as f:
+            sw = f.read()
+        for sym in ("WeatherService.moonInfo", "WeatherService.pressureHpa", "heroUv"):
+            self.assertIn(sym, sw)
+
+        # 3. CalendarService must be registered in qmldir and wired into MediaPopup & DesktopWidgets
+        with open(os.path.join(qs_root, "services", "qmldir"), "r", encoding="utf-8") as f:
+            qm = f.read()
+        self.assertIn("singleton CalendarService 1.0 CalendarService.qml", qm)
+
+        with open(os.path.join(qs_root, "services", "CalendarService.qml"), "r", encoding="utf-8") as f:
+            cs = f.read()
+        for sym in ("easterDate(", "holidaysForMonth(", "nextHolidayInMonth(", "Wielkanoc", "Thanksgiving"):
+            self.assertIn(sym, cs)
+
+        for rel in ("components/MediaPopup.qml", "components/DesktopWidgets.qml"):
+            with open(os.path.join(qs_root, rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("CalendarService.holidaysForMonth(", txt, f"Missing CalendarService in {rel}")
+
+        # 4. Wallpaper-only color grading (qs-livewall + ShellState + WallpaperPicker)
+        mod = load_script_module("qs_livewall_p4", "qs-livewall")
+        self.assertEqual(mod._clamp_color(180), 100)
+        self.assertEqual(mod._clamp_color(-250), -100)
+        self.assertEqual(mod._clamp_color("bad"), 0)
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "project.json"), "w", encoding="utf-8") as f:
+                json.dump({"general": {"properties": {"u_saturation": {"min": 0.0, "max": 2.0, "value": 1.0}}}}, f)
+            props = mod._scene_color_props(td, 50, 0, 0)
+            self.assertEqual(props, ["--set-property", "u_saturation=1.500"])
+
+        with open(os.path.join(qs_root, "components", "WallpaperPicker.qml"), "r", encoding="utf-8") as f:
+            wp = f.read()
+        for sym in ("wallColorOpen", "ShellState.setWallpaperColor(", "ShellState.resetWallpaperColor()"):
+            self.assertIn(sym, wp)
+
+    def test_v5_pre_release_audit_fixes(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. GameBar: no bottom clip, valid qs-capture full copy, Vibrance strength API, destruction cleanup
+        with open(os.path.join(qs_root, "components", "GameBar.qml"), "r", encoding="utf-8") as f:
+            gb = f.read()
+        self.assertIn("gbCard.anchors.topMargin", gb)
+        self.assertIn('"full", "copy"', gb)
+        self.assertIn("ShellState.setScreenShaderStrength(", gb)
+        self.assertIn("Component.onDestruction:", gb)
+
+        # 2. PowerService exponential brightness read (-e4) & CC/LockScreen OSD guard
+        with open(os.path.join(qs_root, "services", "PowerService.qml"), "r", encoding="utf-8") as f:
+            ps = f.read()
+        self.assertIn("'-e4', '-m'", ps)
+        self.assertIn("ShellState.controlCenterOpen || ShellState.lockScreenOpen", ps)
+
+        # 3. MediaService smoothPosition fallback & player exit reset
+        with open(os.path.join(qs_root, "services", "MediaService.qml"), "r", encoding="utf-8") as f:
+            ms = f.read()
+        self.assertIn("selectedPlayerKey", ms)
+        self.assertIn("if (!smoothTicker.running)", ms)
+
+        # 4. SystemStatsService declarative backoff (no imperative statsStream.running = true zombie leak)
+        with open(os.path.join(qs_root, "services", "SystemStatsService.qml"), "r", encoding="utf-8") as f:
+            sysmon = f.read()
+        self.assertIn("_backoffPause", sysmon)
+        self.assertNotIn("statsStream.running = true", sysmon)
+
+        # 5. DesktopWidgets lazy-loading (Widgets 1-8 behind Loader)
+        with open(os.path.join(qs_root, "components", "DesktopWidgets.qml"), "r", encoding="utf-8") as f:
+            dw = f.read()
+        for key in ("ShellState.wClock", "ShellState.wWeather", "ShellState.wMedia", "ShellState.wStats", "ShellState.wNotes", "ShellState.wCalendar", "ShellState.wCountdown", "ShellState.wQuickLaunch"):
+            self.assertIn(f"active: {key}", dw)
+
+        # 6. RoundedImage skips decoding when hidden; Bar lazy-loads CrownBarSurface & islandNotch
+        with open(os.path.join(qs_root, "components", "RoundedImage.qml"), "r", encoding="utf-8") as f:
+            ri = f.read()
+        self.assertIn('root.visible ? root.source : ""', ri)
+
+        with open(os.path.join(qs_root, "components", "Bar.qml"), "r", encoding="utf-8") as f:
+            bar = f.read()
+        self.assertIn("id: islandNotchLoader", bar)
+        self.assertIn("CrownBarSurface {", bar)
+
+        # 7. ShellState monitor fallback helper + lockTransitioning IPC guard
+        with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
+            ss = f.read()
+        self.assertIn("function resolveScreenName(", ss)
+        self.assertIn("function reopenLauncher(", ss)
+        with open(os.path.join(qs_root, "shell.qml"), "r", encoding="utf-8") as f:
+            sh = f.read()
+        self.assertIn("ShellState.lockTransitioning", sh)
+        self.assertIn("ShellState.resolveScreenName(", sh)
+
+        # 8. Backend safety & optimization gates
+        with open(os.path.join(BIN_DIR, "qs-depth"), "r", encoding="utf-8") as f:
+            qd = f.read()
+        self.assertIn("ImageChops.subtract", qd)
+        self.assertIn("Missing python3-pillow", qd)
+
+        with open(os.path.join(BIN_DIR, "qs-display"), "r", encoding="utf-8") as f:
+            qdisp = f.read()
+        self.assertIn("None of this profile's active monitors are currently connected", qdisp)
+
+        with open(os.path.join(BIN_DIR, "qs-hypr-sync"), "r", encoding="utf-8") as f:
+            qhs = f.read()
+        self.assertNotIn("if False else", qhs)
+        self.assertIn("atomic_write_text(", qhs)
+
+        with open(os.path.join(BIN_DIR, "qs-disks"), "r", encoding="utf-8") as f:
+            qdk = f.read()
+        self.assertIn('fstype != "crypto_LUKS"', qdk)
+
+        # 9. README valid HTML tag
+        with open(os.path.join(REPO_ROOT, "README.md"), "r", encoding="utf-8") as f:
+            rd = f.read()
+        self.assertNotIn("<<div", rd)
+
     def test_bash_and_python_syntax_all_scripts(self):
         for rel in ("install.sh", "deps.sh", "get.sh", "uninstall.sh", "sync-from-system.sh"):
             r = subprocess.run(["bash", "-n", os.path.join(REPO_ROOT, rel)], capture_output=True, text=True)

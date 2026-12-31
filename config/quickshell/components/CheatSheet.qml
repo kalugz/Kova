@@ -32,7 +32,7 @@ PanelWindow {
     function prettyKeyToken(tok) {
         const k = String(tok || "").trim();
         const map = {
-            "slash": "/", "comma": ",", "period": ".", "Escape": "Esc",
+            "slash": "/", "comma": ",", "period": ".", "grave": "`", "Escape": "Esc",
             "Return": "↵", "SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt",
             "left": "←", "right": "→", "up": "↑", "down": "↓",
             "mouse:272": "LMB", "mouse:273": "RMB",
@@ -70,9 +70,15 @@ PanelWindow {
             "toggleDesktopEdit":     I18n.t("kbDesktopEdit"),
             "toggleMode":            I18n.t("kbThemeMode"),
             "toggleCaptureHub":      I18n.t("kbCapture"),
-            "toggleGameMode":        I18n.t("kbGame"),
-            "toggleLiquidGlass":     I18n.t("kbGlass"),
-            "toggleLang":            "Switch Language (EN ↔ PL)",
+            "toggleGameMode":          I18n.t("kbGame"),
+            "toggleGameBar":           I18n.t("gameBarTitle"),
+            "toggleLiquidGlass":       I18n.t("kbGlass"),
+            "toggleActiveWindowSurface": "Toggle Active Window Opaque / No-Blur",
+            "toggleDashboard":         "Kova Bento Dashboard",
+            "toggleZenMode":           "Toggle Zen Mode",
+            "toggleAmbient":           "Kova Ambient StandBy Mode",
+            "toggleDisks":             I18n.t("disksAppTitle"),
+            "toggleLang":              "Switch Language (EN ↔ PL)",
             "lockScreen":            I18n.t("kbLock"),
             "stepBrightness":        "Screen Brightness"
         };
@@ -98,7 +104,11 @@ PanelWindow {
         }
         if (a.includes("exec_cmd(terminal)")) return I18n.t("kbTerm");
         if (a.includes("exec_cmd(browser)")) return I18n.t("kbBrowser");
+        if (a.includes("exec_cmd(files)")) return I18n.t("ccTileFiles");
         if (a.includes("exec_cmd(editor)")) return I18n.t("kbEditor");
+        if (a.includes("qs-scratchpad toggle terminal")) return "Drop-Down Terminal Scratchpad";
+        if (a.includes("qs-scratchpad toggle monitor")) return "Drop-Down System Monitor (btop)";
+        if (a.includes("qs-scratchpad toggle music")) return "Drop-Down Music Scratchpad";
         if (a.includes("set-volume")) return "Volume Control";
         if (a.includes("set-mute") && a.includes("SOURCE")) return "Toggle Microphone Mute";
         if (a.includes("set-mute")) return "Toggle Audio Mute";

@@ -61,15 +61,16 @@ Item {
     readonly property real thumbW: pressed ? 5.0 : 4.0
     readonly property real thumbX: Math.max(thumbW * 0.5, Math.min(width - thumbW * 0.5, displayRatio * width))
 
-    onPhaseChanged: waveCanvas.requestPaint()
-    onWaveAmpChanged: waveCanvas.requestPaint()
-    onDisplayRatioChanged: waveCanvas.requestPaint()
-    onStrokeWChanged: waveCanvas.requestPaint()
-    onGapHalfChanged: waveCanvas.requestPaint()
-    onActiveColorChanged: waveCanvas.requestPaint()
-    onTrackColorChanged: waveCanvas.requestPaint()
-    onWidthChanged: waveCanvas.requestPaint()
-    onHeightChanged: waveCanvas.requestPaint()
+    onPhaseChanged: if (visible) waveCanvas.requestPaint()
+    onWaveAmpChanged: if (visible) waveCanvas.requestPaint()
+    onDisplayRatioChanged: if (visible) waveCanvas.requestPaint()
+    onStrokeWChanged: if (visible) waveCanvas.requestPaint()
+    onGapHalfChanged: if (visible) waveCanvas.requestPaint()
+    onActiveColorChanged: if (visible) waveCanvas.requestPaint()
+    onTrackColorChanged: if (visible) waveCanvas.requestPaint()
+    onWidthChanged: if (visible) waveCanvas.requestPaint()
+    onHeightChanged: if (visible) waveCanvas.requestPaint()
+    onVisibleChanged: if (visible) waveCanvas.requestPaint()
 
     Canvas {
         id: waveCanvas

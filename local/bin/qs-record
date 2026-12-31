@@ -26,7 +26,7 @@ else
 fi
 
 is_recording() {
-    pgrep -x wf-recorder >/dev/null 2>&1 || pgrep -x wl-screenrec >/dev/null 2>&1
+    pgrep -u "$USER" -x wf-recorder >/dev/null 2>&1 || pgrep -u "$USER" -x wl-screenrec >/dev/null 2>&1
 }
 
 get_audio_monitor() {
@@ -44,12 +44,17 @@ get_audio_monitor() {
 
 stop_recording() {
     if is_recording; then
-        pkill -INT -x wl-screenrec 2>/dev/null || true
-        pkill -INT -x wf-recorder 2>/dev/null || true
+        pkill -u "$USER" -INT -x wl-screenrec 2>/dev/null || true
+        pkill -u "$USER" -INT -x wf-recorder 2>/dev/null || true
         for _ in $(seq 1 25); do
             is_recording || break
             sleep 0.15
         done
+        if is_recording; then
+            pkill -u "$USER" -TERM -x wl-screenrec 2>/dev/null || true
+            pkill -u "$USER" -TERM -x wf-recorder 2>/dev/null || true
+            sleep 0.25
+        fi
         LAST_FILE=""
         if [[ -f "$ACTIVE_FILE_TRACK" ]]; then
             LAST_FILE="$(cat "$ACTIVE_FILE_TRACK" 2>/dev/null || true)"

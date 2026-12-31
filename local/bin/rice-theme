@@ -21,6 +21,8 @@ WP_TRANS_DUR="0.85"
 WP_TRANS_FPS="60"
 WP_TRANS_ANGLE="30"
 WP_TRANS_POS="cursor"
+GTK_THEMED="1"
+NVIM_THEMED="1"
 
 if [[ -f "$STATE_FILE" ]]; then
     while IFS='=' read -r k v; do
@@ -34,11 +36,14 @@ if [[ -f "$STATE_FILE" ]]; then
             wallpaperTransitionFps) WP_TRANS_FPS="$v" ;;
             wallpaperTransitionAngle) WP_TRANS_ANGLE="$v" ;;
             wallpaperTransitionPos) WP_TRANS_POS="$v" ;;
+            gtkThemed) GTK_THEMED="$v" ;;
+            nvimThemed) NVIM_THEMED="$v" ;;
         esac
     done < <(python3 - "$STATE_FILE" <<'PY' 2>/dev/null || true
 import json, sys
 try:
-    d = json.load(open(sys.argv[1]))
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
 except Exception:
     d = {}
 for k, dv in (
@@ -56,6 +61,13 @@ for k, dv in (
     if val is None or str(val).strip() == "":
         val = dv
     print(f"{k}={str(val).splitlines()[0].strip()}")
+raw_apps = d.get("themeAppsJson", "{}")
+try:
+    amap = json.loads(raw_apps) if isinstance(raw_apps, str) and raw_apps.strip() else (raw_apps if isinstance(raw_apps, dict) else {})
+except Exception:
+    amap = {}
+print("gtkThemed=" + ("1" if amap.get("gtk", True) else "0"))
+print("nvimThemed=" + ("1" if amap.get("nvim", True) else "0"))
 PY
 )
 fi
@@ -273,18 +285,6 @@ if [[ "$SHOULD_MATUGEN" == "1" ]]; then
 
     # 3. Sync app hooks (GTK/Firefox) and Dark/Light mode only for enabled targets
     [[ -x "$QS_THEME" ]] && "$QS_THEME" sync-apps || true
-    read -r GTK_THEMED NVIM_THEMED < <(python3 - "$STATE_FILE" <<'PY' 2>/dev/null || echo "1 1"
-import json, sys
-try:
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        d = json.load(f)
-    raw = d.get("themeAppsJson", "{}")
-    m = json.loads(raw) if isinstance(raw, str) and raw.strip() else (raw if isinstance(raw, dict) else {})
-    print("1" if m.get("gtk", True) else "0", "1" if m.get("nvim", True) else "0")
-except Exception:
-    print("1 1")
-PY
-)
 
     if [[ "$GTK_THEMED" == "1" ]] && command -v gsettings >/dev/null 2>&1; then
         GTK_THEME_NAME="adw-gtk3-dark"
@@ -296,10 +296,13 @@ PY
 fi
 
 # 4. Persist current state to state.json atomically (keeps Studio Home, Overview, Lockscreen & SDDM synced even for --colors-only live scenes!)
+if [[ "$KEEP_LIVE" != "1" ]]; then
+    rm -f "$HOME/.cache/kova/graded-wall.jpg" 2>/dev/null || true
+fi
 if [[ -f "$STATE_FILE" ]]; then
-    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
+    python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" "$KEEP_LIVE" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
 import json, sys
-path, wall, mode, scheme, forced, out, bindir = sys.argv[1:8]
+path, wall, mode, scheme, forced, out, keep_live, bindir = sys.argv[1:9]
 sys.path.insert(0, bindir)
 from kova_common import read_json_safe, patch_state
 data = read_json_safe(path, {})
@@ -314,6 +317,10 @@ if out:
 else:
     patch["wallpaper"] = wall
     mw = {}
+if keep_live != "1":
+    patch["liveWallSat"] = 0
+    patch["liveWallHue"] = 0
+    patch["liveWallBright"] = 0
 patch["monitorWallpapersJson"] = json.dumps(mw)
 if forced == "1":
     patch["colorPreset"] = "matugen"

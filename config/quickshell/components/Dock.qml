@@ -219,6 +219,7 @@ PanelWindow {
     }
 
     readonly property bool dockShown: {
+        if (ShellState.lockTransitioning) return false;
         if (ctxOpen) return true;
         if (ShellState.dockMode === "always") return true;
         if (ShellState.dockMode === "autohide") return hoverRevealed;

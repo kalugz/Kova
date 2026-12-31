@@ -30,6 +30,7 @@ Item {
     readonly property int  requiredHeight: Math.ceil(topOffset + cardHeight + edgePad)
 
     property bool isExpanded: false
+    property bool ccEditMode: false
     property bool devicesOpen: false
     property int calYear: (new Date()).getFullYear()
     property int calMonth: (new Date()).getMonth() // 0..11
@@ -130,6 +131,7 @@ Item {
         target: ShellState
         function onControlCenterOpenChanged() {
             panel.isExpanded = ShellState.controlCenterOpen;
+            if (!ShellState.controlCenterOpen) panel.ccEditMode = false;
             if (ShellState.controlCenterOpen) {
                 NotificationService.markAllRead();
                 if (!diskProc.running) diskProc.running = true;
@@ -395,7 +397,10 @@ Item {
         FocusScope {
             anchors.fill: parent
             focus: panel.isExpanded
-            Keys.onEscapePressed: ShellState.closeAll()
+            Keys.onEscapePressed: {
+                if (panel.ccEditMode) panel.ccEditMode = false;
+                else ShellState.closeAll();
+            }
 
             Flickable {
                 anchors.fill: parent
@@ -435,54 +440,46 @@ Item {
                         }
                     }
 
-                    // 2. QUICK TOGGLES (4 squircle tiles: Wi-Fi, Silent, Night, Awake)
+                    // 2. EDITABLE QUICK TILES GRID (shared with ControlCenter, live pencil edit mode)
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 7
 
-                        Text {
-                            text: I18n.t("iccQuick")
-                            font.family: Theme.fontMono
-                            font.pixelSize: 9
-                            font.bold: true
-                            font.letterSpacing: 1.3
-                            color: Theme.fgSurfaceVariant
-                            opacity: 0.68
-                        }
-
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
-
-                            QuickTile {
-                                icon: NetworkService.wifiIcon
-                                label: I18n.t("netWifi")
-                                active: NetworkService.wifiEnabled
-                                onClicked: NetworkService.toggleWifi()
-                                onRightClicked: ShellState.toggleSettings(7)
+                            Text {
+                                text: I18n.t("iccQuick")
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                font.bold: true
+                                font.letterSpacing: 1.3
+                                color: Theme.fgSurfaceVariant
+                                opacity: 0.68
+                                Layout.fillWidth: true
                             }
 
-                            QuickTile {
-                                icon: NotificationService.dnd ? "󰂛" : "󰂚"
-                                label: I18n.t("iccSilent")
-                                active: NotificationService.dnd
-                                onClicked: NotificationService.toggleDnd()
+                            Rectangle {
+                                implicitWidth: iccEdRow.implicitWidth + 14
+                                implicitHeight: 20
+                                radius: 10
+                                color: panel.ccEditMode ? Theme.primary : (iccEdM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                RowLayout {
+                                    id: iccEdRow; anchors.centerIn: parent; spacing: 4
+                                    Text { text: panel.ccEditMode ? "󰄬" : "󰏫"; font.family: Theme.fontIcon; font.pixelSize: 10; color: panel.ccEditMode ? Theme.contrastInk(Theme.primary) : Theme.primary }
+                                    Text { text: panel.ccEditMode ? I18n.t("deskEditDone") : I18n.t("ccEditGridBtn"); font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; color: panel.ccEditMode ? Theme.contrastInk(Theme.primary) : Theme.fgSurface }
+                                }
+                                MouseArea {
+                                    id: iccEdM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: panel.ccEditMode = !panel.ccEditMode
+                                }
                             }
+                        }
 
-                            QuickTile {
-                                icon: ShellState.nightLight ? "󰖔" : "󰃠"
-                                label: I18n.t("iccNight")
-                                active: ShellState.nightLight
-                                onClicked: ShellState.toggleNightLight()
-                                onRightClicked: ShellState.toggleSettings(6)
-                            }
-
-                            QuickTile {
-                                icon: "󰅶"
-                                label: I18n.t("iccAwake")
-                                active: ShellState.awakeMode
-                                onClicked: ShellState.toggleAwake()
-                            }
+                        ControlCenterTileGrid {
+                            Layout.fillWidth: true
+                            editMode: panel.ccEditMode
+                            compactStyle: true
+                            onExitEditRequested: panel.ccEditMode = false
                         }
                     }
 
@@ -615,6 +612,72 @@ Item {
                         }
                     }
 
+                    // 2B. WIRELESS PERIPHERAL BATTERIES (UPower / HID++ — auto-shown when present)
+                    ColumnLayout {
+                        visible: PowerService.peripheralBatteries.length > 0
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Text {
+                            text: I18n.t("ccPeripheralsTitle").toUpperCase()
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            font.bold: true
+                            font.letterSpacing: 1.3
+                            color: Theme.fgSurfaceVariant
+                            opacity: 0.68
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: PowerService.peripheralBatteries
+
+                                Rectangle {
+                                    id: ipChip
+                                    required property var modelData
+                                    readonly property bool isLow: !modelData.charging && modelData.percent <= 20
+                                    implicitWidth: ipRow.implicitWidth + 16
+                                    implicitHeight: 28
+                                    radius: 14
+                                    color: isLow
+                                        ? Qt.rgba(Theme.errorColor.r, Theme.errorColor.g, Theme.errorColor.b, 0.20)
+                                        : Theme.tonalLow
+
+                                    RowLayout {
+                                        id: ipRow
+                                        anchors.centerIn: parent
+                                        spacing: 5
+                                        Text {
+                                            text: ipChip.modelData.icon || "󰂯"
+                                            font.family: Theme.fontIcon
+                                            font.pixelSize: 12
+                                            color: ipChip.isLow ? Theme.errorColor : (ipChip.modelData.charging ? Theme.primary : Theme.tertiary)
+                                        }
+                                        Text {
+                                            text: ipChip.modelData.name || ""
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: 10
+                                            font.weight: Font.Medium
+                                            color: Theme.fgSurface
+                                            elide: Text.ElideRight
+                                            Layout.maximumWidth: 112
+                                        }
+                                        Text {
+                                            text: (ipChip.modelData.charging ? "󱐋" : "") + ipChip.modelData.percent + "%"
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: ipChip.isLow ? Theme.errorColor : (ipChip.modelData.charging ? Theme.primary : Theme.fgSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 3. NOTIFICATIONS INLINE BOX
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -713,6 +776,31 @@ Item {
                                             anchors.leftMargin: 10
                                             anchors.rightMargin: 8
                                             spacing: 8
+
+                                            // Strictly guarded thumbnail (only visible when status === Image.Ready -> zero missing-texture!)
+                                            Rectangle {
+                                                readonly property string thumbUrl: !ShellState.notifPrivacy
+                                                    ? NotificationService.safeImageUrl(nItem.lead.image, !!nItem.lead.notif)
+                                                    : ""
+                                                visible: thumbUrl.length > 0 && iccNotifImg.status === Image.Ready
+                                                implicitWidth: 36
+                                                implicitHeight: 36
+                                                radius: Theme.rXs
+                                                color: Theme.tonalHigh
+                                                clip: true
+
+                                                Image {
+                                                    id: iccNotifImg
+                                                    anchors.fill: parent
+                                                    source: parent.thumbUrl
+                                                    visible: status === Image.Ready
+                                                    sourceSize.width: 96
+                                                    sourceSize.height: 96
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    asynchronous: true
+                                                    cache: false
+                                                }
+                                            }
 
                                             ColumnLayout {
                                                 Layout.fillWidth: true
@@ -887,7 +975,7 @@ Item {
                                     Rectangle {
                                         id: skItem
                                         required property var modelData
-                                        readonly property bool isCur: AudioService.activeHardwareSink && AudioService.activeHardwareSink.name === modelData.name
+                                        readonly property bool isCur: !!(modelData && AudioService.activeHardwareSink && AudioService.activeHardwareSink.name === modelData.name)
                                         Layout.fillWidth: true
                                         implicitHeight: 28
                                         radius: Theme.rSm
@@ -899,7 +987,7 @@ Item {
                                             spacing: 7
                                             Text { text: skItem.isCur ? "󰄬" : "󰓃"; font.family: Theme.fontIcon; font.pixelSize: 12; color: skItem.isCur ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant }
                                             Text {
-                                                text: AudioService.nodeLabel(skItem.modelData, "Output")
+                                                text: AudioService.nodeLabel(skItem.modelData, I18n.t("outputFallback"))
                                                 font.family: Theme.fontUi; font.pixelSize: 11
                                                 font.weight: skItem.isCur ? Font.DemiBold : Font.Normal
                                                 color: skItem.isCur ? Theme.fgPrimaryContainer : Theme.fgSurface

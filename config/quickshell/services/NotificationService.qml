@@ -87,6 +87,12 @@ Singleton {
                 root.schedulePersist();
             }
         }
+        // Opening Control Center hides NotificationToasts; clear active popup stack so old toasts never resurrect on close
+        function onControlCenterOpenChanged() {
+            if (ShellState.controlCenterOpen && root.popups.length > 0) {
+                root.popups = [];
+            }
+        }
     }
 
     function persistHistoryNow() {
@@ -217,6 +223,15 @@ Singleton {
         schedulePersist();
     }
 
+    function safeImageUrl(raw, allowLiveProvider) {
+        const s = String(raw || "").trim();
+        if (s.length === 0) return "";
+        if (s.startsWith("image://")) return allowLiveProvider ? s : "";
+        if (s.startsWith("file://")) return s;
+        if (s.startsWith("/")) return "file://" + encodeURI(s);
+        return "";
+    }
+
     function invokeAction(uid, actionObj) {
         if (actionObj) {
             try { actionObj.invoke(); } catch (e) {}
@@ -293,6 +308,11 @@ Singleton {
 
         onNotification: notification => {
             notification.tracked = true;
+            try {
+                notification.closed.connect(() => {
+                    root.popups = root.popups.filter(p => p.notif !== notification);
+                });
+            } catch (e) {}
             root.handleIncoming(notification);
         }
     }

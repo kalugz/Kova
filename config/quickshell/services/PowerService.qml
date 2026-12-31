@@ -22,6 +22,10 @@ QtObject {
     property bool hasPowerProfiles: false
     property string powerProfile: "balanced" // "power-saver" | "balanced" | "performance"
 
+    // Peripheral batteries (wireless mice, keyboards, headsets, gamepads via UPower / HID++)
+    // Works on BOTH Desktop PCs and Laptops; polled strictly on-demand while Control Center is open (0% idle CPU!)
+    property var peripheralBatteries: []
+
     // Brightness OSD state
     property bool osdVisible: false
     property bool osdOpen: false
@@ -70,6 +74,7 @@ QtObject {
     }
 
     function showBrightnessOsd() {
+        if (ShellState.controlCenterOpen || ShellState.lockScreenOpen) return;
         osdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
         osdCloseTimer.stop();
         osdVisible = true;
@@ -103,6 +108,18 @@ QtObject {
         Quickshell.execDetached(["powerprofilesctl", "set", clean]);
     }
 
+    function refreshPeripherals() {
+        if (peripheralProc.running) return;
+        peripheralProc.running = true;
+    }
+
+    property Timer peripheralPollTimer: Timer {
+        interval: 60000
+        repeat: true
+        running: ShellState.controlCenterOpen && !ShellState.lockScreenOpen
+        onTriggered: root.refreshPeripherals()
+    }
+
     property Timer pollTimer: Timer {
         interval: 25000
         repeat: true
@@ -131,6 +148,9 @@ QtObject {
         target: ShellState
         function onDeviceTypeChanged() {
             root.refresh();
+        }
+        function onControlCenterOpenChanged() {
+            if (ShellState.controlCenterOpen) root.refreshPeripherals();
         }
     }
 
@@ -172,15 +192,21 @@ QtObject {
             "if bls and shutil.which('brightnessctl'):\n" +
             "    has_br = True\n" +
             "    try:\n" +
-            "        cur = float(rtxt(bls[0] + '/brightness'))\n" +
-            "        mx = float(rtxt(bls[0] + '/max_brightness'))\n" +
-            "        if mx > 0: br = max(0.05, min(1.0, cur / mx))\n" +
-            "    except:\n" +
+            "        # Query brightnessctl -e4 -m so readback matches perceptual -e4 set scale 1:1\n" +
+            "        out_m = subprocess.check_output(['brightnessctl', '-e4', '-m'], text=True, stderr=subprocess.DEVNULL, timeout=2).strip()\n" +
+            "        parts = out_m.splitlines()[0].split(',') if out_m else []\n" +
+            "        if len(parts) >= 4 and parts[3].endswith('%'):\n" +
+            "            br = max(0.05, min(1.0, float(parts[3].rstrip('%')) / 100.0))\n" +
+            "        else:\n" +
+            "            cur = float(rtxt(bls[0] + '/brightness'))\n" +
+            "            mx = float(rtxt(bls[0] + '/max_brightness'))\n" +
+            "            if mx > 0: br = max(0.05, min(1.0, (cur / mx) ** 0.25))\n" +
+            "    except Exception:\n" +
             "        try:\n" +
-            "            cur = float(subprocess.check_output(['brightnessctl', 'g'], text=True, timeout=2).strip())\n" +
-            "            mx = float(subprocess.check_output(['brightnessctl', 'm'], text=True, timeout=2).strip())\n" +
-            "            if mx > 0: br = max(0.05, min(1.0, cur / mx))\n" +
-            "        except: pass\n" +
+            "            cur = float(rtxt(bls[0] + '/brightness'))\n" +
+            "            mx = float(rtxt(bls[0] + '/max_brightness'))\n" +
+            "            if mx > 0: br = max(0.05, min(1.0, (cur / mx) ** 0.25))\n" +
+            "        except Exception: pass\n" +
             "has_pp, pp = False, 'balanced'\n" +
             "if shutil.which('powerprofilesctl'):\n" +
             "    try:\n" +
@@ -219,6 +245,85 @@ QtObject {
                         root.lowNotified = false;
                     }
                 } catch (e) {}
+            }
+        }
+    }
+
+    // On-demand UPower + /sys/class/power_supply HID++ peripheral battery probe (0% idle overhead)
+    property Process peripheralProc: Process {
+        command: [
+            "python3", "-c",
+            "import glob, json, os, re, shutil, subprocess\n" +
+            "def icon_for(kind, name):\n" +
+            "    s = (kind + ' ' + name).lower()\n" +
+            "    if any(k in s for k in ('mouse', 'trackball', 'trackpad', 'mx master', 'g pro', 'viper', 'deathadder', 'superlight', 'basilisk', 'aerox')):\n" +
+            "        return '󰍽', 'mouse'\n" +
+            "    if any(k in s for k in ('keyboard', 'kbd', 'keychron', 'wooting', 'anne')):\n" +
+            "        return '󰌌', 'keyboard'\n" +
+            "    if any(k in s for k in ('gaming', 'gamepad', 'controller', 'dualsense', 'dualshock', 'xbox', 'joy-con', 'pro controller')):\n" +
+            "        return '󰊴', 'gamepad'\n" +
+            "    if any(k in s for k in ('headset', 'headphone', 'audio', 'earbud', 'airpod', 'buds', 'wh-1000', 'arctis', 'hyperx', 'cloud', 'sony', 'bose', 'jbl', 'sennheiser')):\n" +
+            "        return '󰋋', 'audio'\n" +
+            "    if any(k in s for k in ('tablet', 'pen', 'stylus', 'wacom')):\n" +
+            "        return '󰏫', 'pen'\n" +
+            "    return '󰂯', 'device'\n" +
+            "devs = []\n" +
+            "seen = set()\n" +
+            "if shutil.which('upower'):\n" +
+            "    try:\n" +
+            "        paths = subprocess.check_output(['upower', '--enumerate'], text=True, stderr=subprocess.DEVNULL, timeout=2).splitlines()\n" +
+            "        for p in paths:\n" +
+            "            pl = p.lower()\n" +
+            "            if not p.strip() or 'displaydevice' in pl or 'line_power' in pl or '/battery_bat' in pl:\n" +
+            "                continue\n" +
+            "            try:\n" +
+            "                info = subprocess.check_output(['upower', '-i', p], text=True, stderr=subprocess.DEVNULL, timeout=2)\n" +
+            "            except Exception:\n" +
+            "                continue\n" +
+            "            pm = re.search(r'percentage:\\s*(\\d+)', info)\n" +
+            "            if not pm: continue\n" +
+            "            pct = max(0, min(100, int(pm.group(1))))\n" +
+            "            mm = re.search(r'^\\s*model:\\s*(.+)$', info, re.M)\n" +
+            "            nm = mm.group(1).strip() if mm else os.path.basename(p).replace('_', ' ')\n" +
+            "            sm = re.search(r'^\\s*state:\\s*(.+)$', info, re.M)\n" +
+            "            chg = bool(sm and 'charging' in sm.group(1).lower() and 'discharging' not in sm.group(1).lower())\n" +
+            "            kind = os.path.basename(p).split('_')[0]\n" +
+            "            key = nm.lower()\n" +
+            "            if key in seen: continue\n" +
+            "            seen.add(key)\n" +
+            "            ic, ktag = icon_for(kind, nm)\n" +
+            "            devs.append({'name': nm[:20], 'icon': ic, 'kind': ktag, 'percent': pct, 'charging': chg})\n" +
+            "    except Exception: pass\n" +
+            "for sp in sorted(glob.glob('/sys/class/power_supply/*')):\n" +
+            "    bn = os.path.basename(sp)\n" +
+            "    if re.match(r'^(BAT|AC|ADP|CMB|ucsi|USB|tcpm)', bn, re.I): continue\n" +
+            "    try:\n" +
+            "        with open(sp + '/capacity', encoding='utf-8', errors='ignore') as _f: cap = _f.read().strip()\n" +
+            "        pct = max(0, min(100, int(cap)))\n" +
+            "    except Exception: continue\n" +
+            "    try:\n" +
+            "        with open(sp + '/model_name', encoding='utf-8', errors='ignore') as _f: nm = _f.read().strip()\n" +
+            "    except Exception: nm = bn.replace('_', ' ')\n" +
+            "    try:\n" +
+            "        with open(sp + '/status', encoding='utf-8', errors='ignore') as _f: st = _f.read().strip().lower()\n" +
+            "    except Exception: st = ''\n" +
+            "    key = nm.lower()\n" +
+            "    if key in seen: continue\n" +
+            "    seen.add(key)\n" +
+            "    ic, ktag = icon_for(bn, nm)\n" +
+            "    devs.append({'name': nm[:20], 'icon': ic, 'kind': ktag, 'percent': pct, 'charging': st == 'charging'})\n" +
+            "print(json.dumps(devs[:6]))"
+        ]
+        stdout: StdioCollector {
+            id: periphCollector
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(String(periphCollector.text || "[]").trim() || "[]");
+                    root.peripheralBatteries = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    root.peripheralBatteries = [];
+                }
             }
         }
     }

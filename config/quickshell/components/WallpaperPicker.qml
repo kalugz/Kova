@@ -24,7 +24,7 @@ PanelWindow {
     }
 
     implicitWidth: Math.min(1180, Math.max(640, (screen ? screen.width : 1920) - 48))
-    implicitHeight: Math.min((activeTab === 0 && !localGridMode) ? 416 : 566, Math.max(360, (screen ? screen.height : 1080) - 72))
+    implicitHeight: Math.min(((activeTab === 0 && !localGridMode) ? 426 : 566) + (wallColorOpen && (activeTab === 0 || activeTab === 2) ? 86 : 0), Math.max(360, (screen ? screen.height : 1080) - 72))
     color: "transparent"
 
     property bool entered: false
@@ -55,6 +55,7 @@ PanelWindow {
     property string liveStatusHint: ""
     property bool liveShowDirsBar: false
     property bool liveShowGuide: false
+    property bool wallColorOpen: false
 
     // Steam Workshop Discover online search state (431960)
     property var wsDiscoverItems: []
@@ -334,6 +335,8 @@ PanelWindow {
                 whSearchInput.text = "";
             } else if (picker.activeTab === 2 && liveSearchInput.text.length > 0) {
                 liveSearchInput.text = "";
+            } else if (picker.activeTab === 2 && picker.liveFilter === "discover" && picker.wsDiscoverQuery.length > 0) {
+                picker.wsDiscoverQuery = "";
             } else {
                 ShellState.closeAll();
             }
@@ -343,7 +346,7 @@ PanelWindow {
         Keys.onReturnPressed: if (picker.activeTab === 0) picker.applyCurrent()
         Keys.onEnterPressed: if (picker.activeTab === 0) picker.applyCurrent()
         Keys.onPressed: event => {
-            if (localSearchInput.activeFocus || whSearchInput.activeFocus) return;
+            if (localSearchInput.activeFocus || whSearchInput.activeFocus || liveSearchInput.activeFocus || extraDirsInput.activeFocus) return;
             if (picker.activeTab === 0) {
                 if (event.text === "/") {
                     localSearchInput.forceActiveFocus();
@@ -383,8 +386,12 @@ PanelWindow {
 
         Rectangle {
             anchors.centerIn: parent
-            width: 1152
-            height: (picker.activeTab === 0 && !picker.localGridMode) ? 392 : 542
+            width: Math.min(1152, Math.max(580, parent.width - 28))
+            height: Math.min(
+                parent.height - 24,
+                ((picker.activeTab === 0 && !picker.localGridMode) ? 402 : 542)
+                + (picker.wallColorOpen && (picker.activeTab === 0 || picker.activeTab === 2) ? 86 : 0)
+            )
             radius: Theme.rXl
             color: Theme.panelBg
 
@@ -451,10 +458,12 @@ PanelWindow {
                     Rectangle {
                         visible: picker.activeTab === 0
                         Layout.fillWidth: true
-                        Layout.maximumWidth: 310
+                        Layout.minimumWidth: 175
+                        Layout.maximumWidth: 320
                         implicitHeight: 34
                         radius: Theme.rSm
                         color: Theme.tonalMid
+                        clip: true
                         border.width: localSearchInput.activeFocus ? 2 : 0
                         border.color: Theme.primary
 
@@ -533,35 +542,16 @@ PanelWindow {
                         }
                     }
 
-                    // Active wallpaper filename pill (Local 3D tab)
-                    Rectangle {
-                        visible: picker.activeTab === 0 && !picker.localGridMode && picker.filteredWallpapers.length > 0
-                        implicitWidth: Math.min(220, nameLbl.implicitWidth + 20)
-                        implicitHeight: 30
-                        radius: Theme.rSm
-                        color: Theme.tonalLow
-
-                        Text {
-                            id: nameLbl
-                            anchors.centerIn: parent
-                            width: Math.min(implicitWidth, parent.width - 16)
-                            readonly property string curPath: (picker.filteredWallpapers && picker.filteredWallpapers[carousel.currentIndex]) ? picker.filteredWallpapers[carousel.currentIndex] : ""
-                            text: curPath.split("/").pop()
-                            font.family: Theme.fontUi
-                            font.pixelSize: 11
-                            color: Theme.fgSurface
-                            elide: Text.ElideMiddle
-                        }
-                    }
-
                     // WALLHAVEN SEARCH BAR (Tab 1)
                     Rectangle {
                         visible: picker.activeTab === 1
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 180
                         Layout.maximumWidth: 380
                         implicitHeight: 34
                         radius: Theme.rSm
                         color: Theme.tonalMid
+                        clip: true
                         border.width: whSearchInput.activeFocus ? 2 : 0
                         border.color: Theme.primary
 
@@ -865,6 +855,46 @@ PanelWindow {
                         }
                     }
 
+                    // Wallpaper-Only Color Grading Toggle Pill (Saturation / Hue / Brightness)
+                    GlassPill {
+                        visible: picker.activeTab === 0 || picker.activeTab === 2
+                        implicitWidth: wcBtnRow.implicitWidth + 18
+                        implicitHeight: 30
+                        cornerRadius: 15
+                        interactive: true
+                        active: picker.wallColorOpen || ShellState.hasWallColorGrading
+
+                        RowLayout {
+                            id: wcBtnRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text {
+                                text: "󰏘"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 13
+                                color: (picker.wallColorOpen || ShellState.hasWallColorGrading) ? Theme.fgPrimaryContainer : Theme.primary
+                            }
+                            Text {
+                                text: I18n.t("wallColorTuneBtn")
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                                color: (picker.wallColorOpen || ShellState.hasWallColorGrading) ? Theme.fgPrimaryContainer : Theme.fgSurface
+                            }
+                            Rectangle {
+                                visible: ShellState.hasWallColorGrading
+                                width: 6; height: 6; radius: 3
+                                color: picker.wallColorOpen ? Theme.fgPrimaryContainer : Theme.tertiary
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: picker.wallColorOpen = !picker.wallColorOpen
+                        }
+                    }
+
                     // Close button
                     GlassPill {
                         implicitWidth: 30
@@ -888,13 +918,16 @@ PanelWindow {
                     }
                 }
 
-                // PER-MONITOR TARGET BAR (Gliding SegmentedControl on multi-monitor setups)
+                // PER-MONITOR TARGET & ACTIVE FILENAME BAR (zero overlap in top header!)
                 RowLayout {
-                    visible: Quickshell.screens.length > 1
+                    readonly property bool showMonitorBar: Quickshell.screens.length > 1
+                    readonly property bool showFilename: picker.activeTab === 0 && !picker.localGridMode && picker.filteredWallpapers.length > 0
+                    visible: showMonitorBar || showFilename
                     Layout.fillWidth: true
                     spacing: 10
 
                     Text {
+                        visible: parent.showMonitorBar
                         text: I18n.t("wallTargetMonitor")
                         font.family: Theme.fontUi
                         font.pixelSize: 11
@@ -903,6 +936,7 @@ PanelWindow {
                     }
 
                     SegmentedControl {
+                        visible: parent.showMonitorBar
                         Layout.fillWidth: false
                         implicitWidth: Math.min(460, picker.monitorTargetModel.length * 124)
                         compact: true
@@ -912,6 +946,130 @@ PanelWindow {
                     }
 
                     Item { Layout.fillWidth: true }
+
+                    // Active wallpaper filename pill (cleanly docked right with zero collision)
+                    Rectangle {
+                        visible: parent.showFilename
+                        implicitWidth: Math.min(340, nameLbl.implicitWidth + 38)
+                        implicitHeight: 28
+                        radius: Theme.rSm
+                        color: Theme.tonalLow
+                        clip: true
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+
+                            Text {
+                                text: "󰸉"
+                                font.family: Theme.fontIcon
+                                font.pixelSize: 12
+                                color: Theme.primary
+                            }
+
+                            Text {
+                                id: nameLbl
+                                Layout.fillWidth: true
+                                readonly property string curPath: (picker.filteredWallpapers && picker.filteredWallpapers[carousel.currentIndex]) ? picker.filteredWallpapers[carousel.currentIndex] : ""
+                                text: curPath.split("/").pop()
+                                font.family: Theme.fontUi
+                                font.pixelSize: 11
+                                color: Theme.fgSurface
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                    }
+                }
+
+                // COLLAPSIBLE WALLPAPER-ONLY COLOR GRADING BAR (Saturation / Hue / Brightness)
+                Rectangle {
+                    visible: picker.wallColorOpen && (picker.activeTab === 0 || picker.activeTab === 2)
+                    Layout.fillWidth: true
+                    implicitHeight: wcBarCol.implicitHeight + 18
+                    radius: Theme.rLg
+                    color: Theme.tonalMid
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24)
+
+                    ColumnLayout {
+                        id: wcBarCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 9
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            // 1. Saturation (-100 .. +100)
+                            SettingSlider {
+                                Layout.fillWidth: true
+                                icon: "󰏘"
+                                label: I18n.t("wallColorSat")
+                                from: -100; to: 100; step: 5; suffix: ""
+                                value: ShellState.liveWallSat
+                                onChangedValue: v => ShellState.setWallpaperColor(v, ShellState.liveWallHue, ShellState.liveWallBright)
+                            }
+
+                            // 2. Hue (-100 .. +100)
+                            SettingSlider {
+                                Layout.fillWidth: true
+                                icon: "󰔉"
+                                label: I18n.t("wallColorHue")
+                                from: -100; to: 100; step: 5; suffix: ""
+                                value: ShellState.liveWallHue
+                                onChangedValue: v => ShellState.setWallpaperColor(ShellState.liveWallSat, v, ShellState.liveWallBright)
+                            }
+
+                            // 3. Brightness (-100 .. +100)
+                            SettingSlider {
+                                Layout.fillWidth: true
+                                icon: "󰃠"
+                                label: I18n.t("wallColorBright")
+                                from: -100; to: 100; step: 5; suffix: ""
+                                value: ShellState.liveWallBright
+                                onChangedValue: v => ShellState.setWallpaperColor(ShellState.liveWallSat, ShellState.liveWallHue, v)
+                            }
+
+                            // Reset Button
+                            Rectangle {
+                                implicitWidth: wcRstLbl.implicitWidth + 18
+                                implicitHeight: 30
+                                radius: 15
+                                opacity: ShellState.hasWallColorGrading ? 1.0 : 0.45
+                                color: wcRstM.containsMouse && ShellState.hasWallColorGrading ? Theme.primaryContainer : Theme.tonalHigh
+                                Text {
+                                    id: wcRstLbl
+                                    anchors.centerIn: parent
+                                    text: "󰑐 " + I18n.t("wallColorReset")
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    color: wcRstM.containsMouse && ShellState.hasWallColorGrading ? Theme.fgPrimaryContainer : Theme.fgSurface
+                                }
+                                MouseArea {
+                                    id: wcRstM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: ShellState.hasWallColorGrading
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ShellState.resetWallpaperColor()
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: I18n.t("wallColorHint")
+                            font.family: Theme.fontMono
+                            font.pixelSize: 9
+                            color: Theme.fgSurfaceVariant
+                            opacity: 0.78
+                        }
+                    }
                 }
 
                 // ======================================================
@@ -928,7 +1086,7 @@ PanelWindow {
                         visible: picker.filteredWallpapers.length > 0
                         clip: true
 
-                        model: picker.filteredWallpapers
+                        model: (picker.activeTab === 0 && !picker.localGridMode) ? picker.filteredWallpapers : []
                         pathItemCount: Math.min(7, Math.max(1, picker.filteredWallpapers.length))
                         preferredHighlightBegin: 0.5
                         preferredHighlightEnd: 0.5
@@ -1112,7 +1270,7 @@ PanelWindow {
                         cellHeight: 174
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: picker.filteredWallpapers
+                        model: (picker.activeTab === 0 && picker.localGridMode) ? picker.filteredWallpapers : []
 
                         delegate: Item {
                             id: lCell

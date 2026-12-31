@@ -13,18 +13,123 @@ ColumnLayout {
     spacing: Theme.gapMd
 
     SettingsCard {
-        title: I18n.t("setCardPerf")
+        title: I18n.t("gamingHubTitle")
+        subtitle: I18n.t("gamingHubSub")
         icon: "󰊴"
         accentColor: Theme.tertiary
+
+        headerExtra: Rectangle {
+            implicitWidth: gbBtnRow.implicitWidth + 16
+            implicitHeight: 28
+            radius: 14
+            color: gbBtnM.containsMouse ? Theme.tertiary : Theme.primaryContainer
+            Behavior on color { ColorAnimation { duration: 110 } }
+
+            RowLayout {
+                id: gbBtnRow
+                anchors.centerIn: parent
+                spacing: 6
+                Text {
+                    text: "󰊴"
+                    font.family: Theme.fontIcon
+                    font.pixelSize: 13
+                    color: gbBtnM.containsMouse ? Theme.contrastInk(Theme.tertiary) : Theme.fgPrimaryContainer
+                }
+                Text {
+                    text: I18n.t("gameBarOpenBtn")
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    color: gbBtnM.containsMouse ? Theme.contrastInk(Theme.tertiary) : Theme.fgPrimaryContainer
+                }
+            }
+
+            MouseArea {
+                id: gbBtnM
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.toggleGameBar()
+            }
+        }
 
         VitrumToggle {
             icon: "󰊴"
             accentColor: Theme.tertiary
             title: I18n.t("setGameMode")
-            subtitle: ShellState.gameModeAutoTriggered ? "AUTO · ON" : ""
+            subtitle: ShellState.gameModeAutoTriggered
+                ? ("AUTO · ON" + (ShellState.gameModeTriggerApp ? (" (" + ShellState.gameModeTriggerApp + ")") : ""))
+                : ""
             checked: ShellState.gameMode
             onToggled: ShellState.toggleGameMode()
         }
+
+        Text {
+            text: I18n.t("gameWhilePlaying")
+            font.family: Theme.fontMono
+            font.pixelSize: 10
+            font.bold: true
+            font.letterSpacing: 1.0
+            color: Theme.tertiary
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            rowSpacing: Theme.gapSm
+            columnSpacing: Theme.gapSm
+
+            VitrumToggle {
+                Layout.fillWidth: true
+                compact: true
+                icon: "󰂵"
+                accentColor: Theme.tertiary
+                title: I18n.t("gameKeepBlurLbl")
+                checked: ShellState.gameKeepBlur
+                onToggled: {
+                    ShellState.setSetting("gameKeepBlur", !ShellState.gameKeepBlur);
+                    if (ShellState.gameMode) ShellState.applyGameModeHypr();
+                }
+            }
+
+            VitrumToggle {
+                Layout.fillWidth: true
+                compact: true
+                icon: "󱐋"
+                accentColor: Theme.tertiary
+                title: I18n.t("gameKeepAnimsLbl")
+                checked: ShellState.gameKeepAnims
+                onToggled: {
+                    ShellState.setSetting("gameKeepAnims", !ShellState.gameKeepAnims);
+                    if (ShellState.gameMode) ShellState.applyGameModeHypr();
+                }
+            }
+
+            VitrumToggle {
+                Layout.fillWidth: true
+                compact: true
+                icon: "󰆤"
+                accentColor: Theme.tertiary
+                title: I18n.t("gameKeepShadowsLbl")
+                checked: ShellState.gameKeepShadows
+                onToggled: {
+                    ShellState.setSetting("gameKeepShadows", !ShellState.gameKeepShadows);
+                    if (ShellState.gameMode) ShellState.applyGameModeHypr();
+                }
+            }
+
+            VitrumToggle {
+                Layout.fillWidth: true
+                compact: true
+                icon: "󰸉"
+                accentColor: Theme.tertiary
+                title: I18n.t("gamePauseLiveWallLbl")
+                checked: ShellState.gamePauseLiveWall
+                onToggled: ShellState.setSetting("gamePauseLiveWall", !ShellState.gamePauseLiveWall)
+            }
+        }
+
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.hairline; opacity: 0.55 }
 
         Text { text: I18n.t("setDeviceType"); font.family: Theme.fontUi; font.pixelSize: 11; color: Theme.fgSurfaceVariant }
 

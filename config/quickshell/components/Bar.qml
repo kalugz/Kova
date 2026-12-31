@@ -78,9 +78,10 @@ PanelWindow {
 
     Item {
         id: barHitMask
-        x: barWindow.isIsland ? Math.round((barWindow.width - islandNotch.width) * 0.5) : 0
+        readonly property real islandW: islandNotchLoader.item ? islandNotchLoader.item.width : barWindow.width
+        x: barWindow.isIsland ? Math.round((barWindow.width - islandW) * 0.5) : 0
         y: barWindow.isBottom ? (barWindow.height - height) : 0
-        width: barWindow.isIsland ? islandNotch.width : barWindow.width
+        width: barWindow.isIsland ? islandW : barWindow.width
         height: barWindow.isIsland ? barWindow.islandH : (barWindow.isCrown ? barWindow.crownH : (barWindow.barH + barWindow.topPad))
     }
 
@@ -100,6 +101,7 @@ PanelWindow {
     property bool peekCardHovered: false
     readonly property var peekWindows: peekWsId > 0 ? windowsForWorkspace(peekWsId) : []
     readonly property bool wsPeekShown: peekWsId > 0 && peekWindows.length > 0 && !hasActiveDrawer
+    onHasActiveDrawerChanged: if (hasActiveDrawer) { pendingPeekWsId = -1; peekWsId = -1; peekCardHovered = false; }
 
     function windowsForWorkspace(wsId) {
         if (!Hyprland.toplevels || wsId <= 0) return [];
@@ -190,7 +192,7 @@ PanelWindow {
     readonly property real activePopupCutStart: {
         if (!allowAttachedCutout) return 0;
         const w = width > 0 ? width : (screen ? screen.width : 1920);
-        if (ShellState.controlCenterOpen) return Math.max(0, w - 440);
+        if (ShellState.controlCenterOpen && !ShellState.useSideControlCenter) return Math.max(0, w - 440);
         if (ShellState.audioPopupOpen)    return Math.max(0, w - 478);
         if (ShellState.sysMonOpen)        return 0;
         if (ShellState.mediaPopupOpen) {
@@ -202,7 +204,7 @@ PanelWindow {
     readonly property real activePopupCutEnd: {
         if (!allowAttachedCutout) return 0;
         const w = width > 0 ? width : (screen ? screen.width : 1920);
-        if (ShellState.controlCenterOpen) return w;
+        if (ShellState.controlCenterOpen && !ShellState.useSideControlCenter) return w;
         if (ShellState.audioPopupOpen)    return w;
         if (ShellState.sysMonOpen)        return Math.min(w, 464);
         if (ShellState.mediaPopupOpen) {
@@ -235,20 +237,28 @@ PanelWindow {
         y: barWindow.isBottom ? (barWindow.height - height) : 0
         width: barWindow.width
         height: barWindow.baseBarH
+        opacity: ShellState.lockTransitioning ? 0.0 : 1.0
+        transform: Translate {
+            y: ShellState.lockTransitioning ? (barWindow.isBottom ? 12 : -12) : 0
+            Behavior on y { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
+        }
+        Behavior on opacity { NumberAnimation { duration: ShellState.animMs(135); easing.type: Easing.OutCubic } }
 
-        // 1. Monolithic Sculpted Edge Bar (zero-shader 2D Canvas over native Kawase blur or Solid)
-        CrownBarSurface {
+        // 1. Monolithic Sculpted Edge Bar (lazy-loaded 2D Canvas: 0 KB when non-Crown!)
+        Loader {
             anchors.fill: parent
-            visible: barWindow.isCrown
-            wingHeight: barWindow.wingH
-            crownHeight: barWindow.crownH
-            crownHalfWidth: Math.max(60, (centerSlotRow.width * 0.5) + 10)
-            flareWidth: 28
-            frameRadius: barWindow.frameR
-            hasCrown: barWindow.crownHasDip
-            cutoutStart: barWindow.activePopupCutStart
-            cutoutEnd: barWindow.activePopupCutEnd
-            flipY: barWindow.isBottom
+            active: barWindow.isCrown
+            sourceComponent: CrownBarSurface {
+                wingHeight: barWindow.wingH
+                crownHeight: barWindow.crownH
+                crownHalfWidth: Math.max(60, (centerSlotRow.width * 0.5) + 10)
+                flareWidth: 28
+                frameRadius: barWindow.frameR
+                hasCrown: barWindow.crownHasDip
+                cutoutStart: barWindow.activePopupCutStart
+                cutoutEnd: barWindow.activePopupCutEnd
+                flipY: barWindow.isBottom
+            }
         }
 
         // 2. Unified Bar Surface (Floating or Attached styles — borderless for seamless drawer fusion)
@@ -262,14 +272,18 @@ PanelWindow {
             borderless: barWindow.isAttached
         }
 
-        // 2b. Compact Centered Sculpted Island / Notch Bar (Concave CrownSurface wings matching Dynamic Island — 100% click-through on sides)
-        Item {
-            id: islandNotch
-            visible: barWindow.isIsland && !(ShellState.mediaPopupVisible && barWindow.isThisScreenActive)
+        // 2b. Compact Centered Sculpted Island / Notch Bar (strictly lazy-loaded when barStyle === "island")
+        Loader {
+            id: islandNotchLoader
+            active: barWindow.isIsland
+            visible: active && !(ShellState.mediaPopupVisible && barWindow.isThisScreenActive)
             anchors.horizontalCenter: parent.horizontalCenter
             y: barWindow.isBottom ? (parent.height - height) : 0
-            width: Math.min(Math.max(272, parent.width - 24), islandRow.implicitWidth + 56)
             height: barWindow.islandH
+            sourceComponent: Item {
+                id: islandNotch
+                width: Math.min(Math.max(272, barStrip.width - 24), islandRow.implicitWidth + 56)
+                height: barWindow.islandH
 
             onWidthChanged: {
                 if (barWindow.isIsland && width > 80 && barWindow.isThisScreenActive) {
@@ -613,23 +627,10 @@ PanelWindow {
                     }
                 }
 
-                // 5. Compact Battery Readout (Laptop only)
-                RowLayout {
+                // 5. Compact Battery Readout (Laptop only — supports 4 styles)
+                BatteryIndicator {
                     visible: PowerService.showBatteryOnBar
-                    spacing: 3
-                    Text {
-                        text: PowerService.batteryIcon
-                        font.family: Theme.fontIcon
-                        font.pixelSize: 13
-                        color: PowerService.charging ? Theme.primary : (PowerService.batteryPercent <= 18 ? Theme.errorColor : Theme.fgSurfaceVariant)
-                    }
-                    Text {
-                        text: PowerService.batteryPercent + "%"
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: PowerService.batteryPercent <= 18 ? Theme.errorColor : Theme.fgSurface
-                    }
+                    compact: true
                 }
 
                 // 6. Compact Volume Readout (Scroll adjusts, LMB Audio/EQ, RMB/MMB mute)
@@ -745,6 +746,7 @@ PanelWindow {
                         onClicked: ShellState.togglePowerMenu()
                     }
                 }
+            }
             }
         }
 
@@ -1060,6 +1062,7 @@ PanelWindow {
             LiquidWorkspaces {
                 id: wsInner
                 anchors.centerIn: parent
+                targetMonitor: barWindow.hyprMon
                 onWorkspaceHovered: (wsId, lx) => {
                     const pt = wsInner.mapToItem(barWindow.contentItem, lx, 0);
                     barWindow.requestWorkspacePeek(wsId, pt.x);
@@ -1276,19 +1279,22 @@ PanelWindow {
                     readonly property bool showingLyric: MediaService.hasPlayer && ShellState.showBarLyrics && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
                     visible: showingLyric
                     implicitWidth: 255
-                    implicitHeight: barKaraoke.implicitHeight
+                    implicitHeight: barKaraokeLoader.item ? barKaraokeLoader.item.implicitHeight : 16
                     clip: true
 
-                    KaraokeLine {
-                        id: barKaraoke
+                    Loader {
+                        id: barKaraokeLoader
                         anchors.centerIn: parent
-                        singleLine: true
-                        maxWidth: 255
-                        pixelSize: 12
-                        text: MediaService.currentLyricLine
-                        progress: MediaService.currentLineProgress
-                        activeColor: Theme.primary
-                        dimColor: Theme.fgSurface
+                        active: parent.showingLyric
+                        sourceComponent: KaraokeLine {
+                            singleLine: true
+                            maxWidth: 255
+                            pixelSize: 12
+                            text: MediaService.currentLyricLine
+                            progress: MediaService.currentLineProgress
+                            activeColor: Theme.primary
+                            dimColor: Theme.fgSurface
+                        }
                     }
                 }
 
@@ -1571,30 +1577,16 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 4
 
-                // Laptop Battery
+                // Laptop Battery (supports 4 visual styles: pill | ring | bar | icon)
                 Item {
                     id: batMod
                     visible: PowerService.showBatteryOnBar
-                    implicitWidth: batRow.implicitWidth + 14
+                    implicitWidth: batInd.implicitWidth + 10
                     implicitHeight: barWindow.subH
 
-                    RowLayout {
-                        id: batRow
+                    BatteryIndicator {
+                        id: batInd
                         anchors.centerIn: parent
-                        spacing: 4
-                        Text {
-                            text: PowerService.batteryIcon
-                            font.family: Theme.fontIcon
-                            font.pixelSize: 15
-                            color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : (PowerService.charging ? Theme.primary : Theme.tertiary)
-                        }
-                        Text {
-                            text: PowerService.batteryPercent + "%"
-                            font.family: Theme.fontMono
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: (!PowerService.charging && PowerService.batteryPercent <= 15) ? Theme.errorColor : Theme.fgSurface
-                        }
                     }
 
                     MouseArea {

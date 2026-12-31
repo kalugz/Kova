@@ -213,7 +213,7 @@ def build_partition(node: dict, parent_disk: dict, mounts: dict, labels: dict, p
         "avail": avail_b,
         "availLabel": fmt_bytes(avail_b) if mounted else "",
         "usePct": use_pct,
-        "canMount": (not mounted) and (not is_swap),
+        "canMount": (not mounted) and (not is_swap) and bool(fstype) and fstype != "crypto_LUKS",
         "canUnmount": mounted and (not is_sys),
     }
 
@@ -435,6 +435,8 @@ def cmd_eject(disk_dev: str) -> dict:
             if not u.get("ok"):
                 return u
     rc, out, err = _run_udisks(["power-off", "-b", disk_dev, "--no-user-interaction"], timeout=15)
+    if rc != 0 and "NotAuthorizedCanObtain" in (err + out):
+        rc, out, err = _run_udisks(["power-off", "-b", disk_dev], timeout=45)
     if rc != 0:
         return {"ok": False, "error": _last_err_line(out, err, "Power-off failed")}
     return {"ok": True, "message": f"Safely ejected {target['model']}"}
