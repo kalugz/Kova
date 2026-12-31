@@ -112,13 +112,14 @@
   };
 
   const SHOWCASE = [
-    { src: "./assets/kova-desktop.jpg", caption: "Sculpted Bar, Desktop Widgets & Material 3 Surfaces" },
-    { src: IS_STATIC_CDN ? "https://raw.githubusercontent.com/kalugz/Kova/main/screenshots/kova-demo.gif" : "./assets/kova-demo.gif", caption: "In Motion — Kova Hub, Radial Wheel, StandBy Lyrics & Studio" },
-    { src: "./assets/kova-control-center.jpg", caption: "Docked Control Center, Quick Toggles & Live Media Deck" },
-    { src: "./assets/kova-studio-v46.jpg?v=2", caption: "Modular Lazy-Loaded Kova Studio v4.8.0 (17 Visual Customization Tabs)" },
-    { src: "./assets/kova-hub.jpg", caption: "Kova Hub — Synced Karaoke Lyrics, Cava & Focus Pomodoro" },
-    { src: "./assets/kova-weather.jpg?v=2", caption: "Kova Solar Arc Weather — Celestial Dome & 24h Bezier Wave" },
-    { src: "./assets/kova-radial-wheel.jpg", caption: "8-Slice Radial Wheel Quick Launcher (SUPER + X)" },
+    { src: "./assets/kova-desktop.jpg?v=5", caption: "Desktop Depth Clock (iOS 26), Sculpted Bar & Floating Dock" },
+    { src: IS_STATIC_CDN ? "https://raw.githubusercontent.com/kalugz/Kova/main/screenshots/kova-demo.gif?v=5" : "./assets/kova-demo.gif", caption: "In Motion — Depth Clock, Kova Hub, Studio Canvas, Control Center & Game Bar" },
+    { src: "./assets/kova-control-center.jpg?v=5", caption: "Editable Control Center Tile Grid, Peripheral Batteries & Tiled Workflow" },
+    { src: "./assets/kova-studio-v46.jpg?v=5", caption: "Modular Lazy-Loaded Kova Studio v5.0 (17 Visual Customization Tabs)" },
+    { src: "./assets/kova-studio-canvas.jpg?v=5", caption: "Unified Studio Canvas — Live Desktop, Lockscreen & Dock Editor (SUPER + Alt + W)" },
+    { src: "./assets/kova-gamebar.jpg?v=5", caption: "Lazy-Loaded In-Game HUD Game Bar (SUPER + Shift + G)" },
+    { src: "./assets/kova-weather.jpg?v=5", caption: "Kova Solar Arc Weather — Moon Phase, UV Index, Pressure & 24h Wave" },
+    { src: "./assets/kova-hub.jpg?v=5", caption: "Kova Hub — Synced Karaoke Lyrics, Cava Visualizer & Wavy Progress Bar" },
   ];
 
   const DISTROS = {

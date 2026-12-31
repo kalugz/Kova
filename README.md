@@ -163,8 +163,8 @@ Then deploy configs with `./install.sh --skip-deps`.
 ## Gallery
 
 <div align="center">
-  <b>In Motion — Hub, Radial Wheel, Ambient StandBy Lyrics &amp; Kova Studio</b><br /><br />
-  <img src="screenshots/kova-demo.gif" width="100%" alt="Kova Live Demo" />
+  <b>In Motion — Depth Clock, Kova Hub, Studio Canvas, Control Center &amp; Game Bar</b><br /><br />
+  <img src="screenshots/kova-demo.gif" width="100%" alt="Kova v5.0 Live Demo" />
 </div>
 
 <br />
@@ -172,22 +172,32 @@ Then deploy configs with `./install.sh --skip-deps`.
 <table>
   <tr>
     <td width="50%" align="center">
-      <b>Sculpted Bar &amp; Docked Control Center</b><br /><br />
-      <img src="screenshots/kova-control-center.png" width="100%" alt="Kova Sculpted Bar and Control Center" />
+      <b>Workflow &amp; Editable Control Center</b><br /><br />
+      <img src="screenshots/kova-control-center.png" width="100%" alt="Kova Workflow and Control Center" />
     </td>
     <td width="50%" align="center">
-      <b>Kova Studio Settings</b><br /><br />
-      <img src="screenshots/kova-studio.png" width="100%" alt="Kova Studio Settings" />
+      <b>Kova Studio v5.0</b><br /><br />
+      <img src="screenshots/kova-studio.png" width="100%" alt="Kova Studio v5.0 Settings" />
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <b>Kova Hub (Media / Calendar / Focus)</b><br /><br />
-      <img src="screenshots/kova-hub.png" width="100%" alt="Kova Hub" />
+      <b>Kova Hub — Solar Arc Weather (Moon / UV / Pressure)</b><br /><br />
+      <img src="screenshots/kova-hub.png" width="100%" alt="Kova Hub Solar Arc Weather" />
     </td>
     <td width="50%" align="center">
-      <b>Radial Wheel (SUPER + X)</b><br /><br />
-      <img src="screenshots/kova-radial-wheel.png" width="100%" alt="Kova Radial Wheel" />
+      <b>Unified Studio Canvas (SUPER + Alt + W)</b><br /><br />
+      <img src="screenshots/kova-studio-canvas.png" width="100%" alt="Kova Studio Canvas" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Lazy-Loaded In-Game HUD Game Bar (SUPER + Shift + G)</b><br /><br />
+      <img src="screenshots/kova-gamebar.png" width="100%" alt="Kova Game Bar HUD" />
+    </td>
+    <td width="50%" align="center">
+      <b>3D Wallpaper Carousel &amp; Color Grading (SUPER + W)</b><br /><br />
+      <img src="screenshots/kova-wallpapers.png" width="100%" alt="Kova 3D Wallpaper Picker" />
     </td>
   </tr>
 </table>
