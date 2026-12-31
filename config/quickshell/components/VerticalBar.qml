@@ -13,7 +13,7 @@ PanelWindow {
     // Features Sculpted Screen-Frame Concave Corners, Morphing Vertical Workspace Capsules,
     // Micro-Meter Telemetry, Two-Tone Stacked Clock, and zero shaders.
     WlrLayershell.namespace: "quickshell-glass-bar"
-    WlrLayershell.keyboardFocus: hasActiveDrawer ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     readonly property bool isPills:    ShellState.barStyle === "pills"
     readonly property bool isCrown:    ShellState.barStyle === "crown"
@@ -33,7 +33,6 @@ PanelWindow {
 
     readonly property bool isThisScreenActive: ShellState.resolvedActiveScreen === "" || (screen && ShellState.resolvedActiveScreen === screen.name)
     readonly property bool hasActiveDrawer: isThisScreenActive && (ShellState.controlCenterVisible || ShellState.mediaPopupVisible || ShellState.audioPopupVisible || ShellState.sysMonVisible)
-    readonly property Item activeDrawerItem: ccDrawerLoader.item || mediaDrawerLoader.item || audioDrawerLoader.item || sysDrawerLoader.item
     readonly property bool showSidebarLyrics: ShellState.showBarLyrics && !ShellState.gameMode && MediaService.hasPlayer && MediaService.isPlaying && MediaService.currentLyricLine.length > 0
     readonly property int maxLyricH: Math.max(0, Math.min(220, Math.round(railInner.height - topSec.implicitHeight - botSec.implicitHeight - 196)))
 
@@ -52,17 +51,14 @@ PanelWindow {
         bottom: 0
     }
 
-    // Fixed PanelWindow width covers both the rail and docked drawers so opening/closing
-    // NEVER triggers a Wayland wl_egl_window_resize (0px bar jump, 240Hz silk, 100% click-through via mask).
-    implicitWidth: barW + 592
+    // Keep vertical rail strictly slim (baseBarW ~= 50..64px) so Hyprland Kawase blur never
+    // blurs an empty 638x1080 box! Drawers mount in a lazy PanelWindow only when open.
+    implicitWidth: baseBarW
     exclusiveZone: isEdgeBar ? barW : (barW + sidePad)
     color: "transparent"
 
     mask: Region {
         item: vbarHitMask
-        regions: [
-            Region { item: drawerMaskProxy }
-        ]
     }
 
     Item {
@@ -71,15 +67,6 @@ PanelWindow {
         y: 0
         width: vbar.isEdgeBar ? vbar.barW : (vbar.barW + vbar.sidePad)
         height: vbar.height
-    }
-
-    Item {
-        id: drawerMaskProxy
-        readonly property Item tgt: vbar.activeDrawerItem ? vbar.activeDrawerItem.hitTarget : null
-        x: tgt ? tgt.x : 0
-        y: tgt ? tgt.y : 0
-        width: tgt ? tgt.width : 0
-        height: tgt ? tgt.height : 0
     }
 
     readonly property var hyprMon: {
@@ -1161,31 +1148,68 @@ PanelWindow {
         IslandControlCenter { screen: vbar.screen }
     }
     Loader {
-        id: ccDrawerLoader
-        anchors.fill: parent
-        z: 5
-        active: vbar.isThisScreenActive && ShellState.controlCenterVisible
-        sourceComponent: ShellState.useSideControlCenter ? sideCcComp : stdCcComp
-    }
-    Loader {
-        id: mediaDrawerLoader
-        anchors.fill: parent
-        z: 5
-        active: vbar.isThisScreenActive && ShellState.mediaPopupVisible
-        sourceComponent: MediaPopup { screen: vbar.screen }
-    }
-    Loader {
-        id: audioDrawerLoader
-        anchors.fill: parent
-        z: 5
-        active: vbar.isThisScreenActive && ShellState.audioPopupVisible
-        sourceComponent: AudioPopup { screen: vbar.screen }
-    }
-    Loader {
-        id: sysDrawerLoader
-        anchors.fill: parent
-        z: 5
-        active: vbar.isThisScreenActive && ShellState.sysMonVisible
-        sourceComponent: SystemMonitorPopup { screen: vbar.screen }
+        id: vbarDrawerWinLoader
+        active: vbar.hasActiveDrawer
+        sourceComponent: PanelWindow {
+            id: vDrawerWin
+            screen: vbar.screen
+
+            WlrLayershell.namespace: "quickshell-glass-drawer"
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+            exclusionMode: ExclusionMode.Ignore
+
+            anchors {
+                top: true
+                bottom: true
+                left: true
+                right: true
+            }
+            color: "transparent"
+
+            readonly property Item activeDrawerItem: ccDrawerLoader.item || mediaDrawerLoader.item || audioDrawerLoader.item || sysDrawerLoader.item
+
+            mask: Region {
+                item: drawerMaskProxy
+            }
+
+            Item {
+                id: drawerMaskProxy
+                readonly property Item tgt: vDrawerWin.activeDrawerItem ? vDrawerWin.activeDrawerItem.hitTarget : null
+                x: tgt ? tgt.x : 0
+                y: tgt ? tgt.y : 0
+                width: tgt ? tgt.width : 0
+                height: tgt ? tgt.height : 0
+            }
+
+            Loader {
+                id: ccDrawerLoader
+                anchors.fill: parent
+                z: 5
+                active: vbar.isThisScreenActive && ShellState.controlCenterVisible
+                sourceComponent: ShellState.useSideControlCenter ? sideCcComp : stdCcComp
+            }
+            Loader {
+                id: mediaDrawerLoader
+                anchors.fill: parent
+                z: 5
+                active: vbar.isThisScreenActive && ShellState.mediaPopupVisible
+                sourceComponent: MediaPopup { screen: vbar.screen }
+            }
+            Loader {
+                id: audioDrawerLoader
+                anchors.fill: parent
+                z: 5
+                active: vbar.isThisScreenActive && ShellState.audioPopupVisible
+                sourceComponent: AudioPopup { screen: vbar.screen }
+            }
+            Loader {
+                id: sysDrawerLoader
+                anchors.fill: parent
+                z: 5
+                active: vbar.isThisScreenActive && ShellState.sysMonVisible
+                sourceComponent: SystemMonitorPopup { screen: vbar.screen }
+            }
+        }
     }
 }

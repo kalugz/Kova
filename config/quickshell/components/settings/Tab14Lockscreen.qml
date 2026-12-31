@@ -236,11 +236,13 @@ ColumnLayout {
                     }
 
                     // Mini Clock Preview
+                    readonly property string _prevClockFont: String(ShellState.lockClockFont || "").trim()
+                    readonly property string _prevClockFam: _prevClockFont.length > 0 ? _prevClockFont : (ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi)
                     Text {
                         visible: ShellState.lockClockStyle !== "stacked"
                         Layout.alignment: Qt.AlignHCenter
                         text: "12:48"
-                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.family: parent._prevClockFam
                         font.pixelSize: Math.round((ShellState.lockClockStyle === "minimal" ? 26 : 34) * parent.sc)
                         font.weight: ShellState.lockClockStyle === "minimal" ? Font.Medium : Font.Bold
                         color: Theme.fgSurface
@@ -249,8 +251,8 @@ ColumnLayout {
                         visible: ShellState.lockClockStyle === "stacked"
                         Layout.alignment: Qt.AlignHCenter
                         spacing: -8
-                        Text { Layout.alignment: Qt.AlignHCenter; text: "12"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.fgSurface }
-                        Text { Layout.alignment: Qt.AlignHCenter; text: "48"; font.family: Theme.fontUi; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.primary }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: "12"; font.family: parent.parent._prevClockFam; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.fgSurface }
+                        Text { Layout.alignment: Qt.AlignHCenter; text: "48"; font.family: parent.parent._prevClockFam; font.pixelSize: Math.round(30 * parent.parent.sc); font.weight: Font.Black; color: Theme.primary }
                     }
 
                     // Mini Media + Avatar + Password indicator
@@ -486,6 +488,79 @@ ColumnLayout {
                 ]
                 currentValue: ShellState.lockClockStyle
                 onSelected: id => ShellState.setSetting("lockClockStyle", id)
+            }
+        }
+
+        // Big Clock Font Picker (live typeface preview pills + custom family input)
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: I18n.t("lockClockFontLbl")
+                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.fgSurfaceVariant
+                    Layout.fillWidth: true
+                }
+                Text {
+                    visible: String(ShellState.lockClockFont || "").length > 0
+                    text: ShellState.lockClockFont
+                    font.family: Theme.fontMono; font.pixelSize: 10; color: Theme.primary
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: ShellState.clockFontPresets
+                    Rectangle {
+                        id: t14CfChip
+                        required property var modelData
+                        readonly property bool act: String(ShellState.lockClockFont || "") === modelData.id
+                        implicitWidth: t14CfLbl.implicitWidth + 18
+                        implicitHeight: 28
+                        radius: 14
+                        color: act ? Theme.primary : (t14CfM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                        Text {
+                            id: t14CfLbl
+                            anchors.centerIn: parent
+                            text: t14CfChip.modelData.id === "" ? I18n.t("lockClockFontAuto") : t14CfChip.modelData.label
+                            font.family: t14CfChip.modelData.id.length > 0 ? t14CfChip.modelData.id : Theme.fontUi
+                            font.pixelSize: 11
+                            font.weight: t14CfChip.act ? Font.Bold : Font.Medium
+                            color: t14CfChip.act ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                        }
+                        MouseArea {
+                            id: t14CfM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ShellState.setSetting("lockClockFont", t14CfChip.modelData.id)
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 34
+                radius: Theme.rSm
+                color: Theme.tonalMid
+                border.width: t14FontIn.activeFocus ? 1.5 : 0
+                border.color: Theme.primary
+                TextInput {
+                    id: t14FontIn
+                    anchors.fill: parent
+                    anchors.leftMargin: 12; anchors.rightMargin: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface; clip: true
+                    Binding on text { value: ShellState.lockClockFont; when: !t14FontIn.activeFocus }
+                    onEditingFinished: if (text.trim() !== ShellState.lockClockFont) ShellState.setSetting("lockClockFont", text.trim())
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.t("lockClockFontCustomPh"); font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.56
+                        visible: parent.text.length === 0
+                    }
+                }
             }
         }
 

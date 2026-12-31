@@ -410,6 +410,7 @@ QtObject {
     property alias notifPersistHistory: stateAdapter.notifPersistHistory
     property alias notifMutedAppsCsv: stateAdapter.notifMutedAppsCsv
     property alias lockClockStyle: stateAdapter.lockClockStyle
+    property alias lockClockFont: stateAdapter.lockClockFont
     property alias lockClockSize: stateAdapter.lockClockSize
     property alias lockClockPosition: stateAdapter.lockClockPosition
     property alias lockDateFormat: stateAdapter.lockDateFormat
@@ -438,6 +439,55 @@ QtObject {
     property bool _lockDepthForceNext: false
     property alias activeProfileId: stateAdapter.activeProfileId
     property string profileStatusMsg: ""
+
+    // Installed display/editorial/serif/mono font families for Big Clock Font Picker (0 subprocesses!)
+    readonly property var clockFontPresets: {
+        const installed = Qt.fontFamilies() || [];
+        const installedMap = {};
+        for (let i = 0; i < installed.length; i++) {
+            const nm = String(installed[i] || "").trim();
+            if (nm) installedMap[nm.toLowerCase()] = nm;
+        }
+        const curated = [
+            { label: "Inter Display", cands: ["Inter Display"] },
+            { label: "Inter",         cands: ["Inter", "Inter Variable"] },
+            { label: "Google Sans",   cands: ["Google Sans", "Google Sans Display", "Product Sans"] },
+            { label: "Outfit",        cands: ["Outfit"] },
+            { label: "Space Grotesk", cands: ["Space Grotesk"] },
+            { label: "Jakarta",       cands: ["Plus Jakarta Sans"] },
+            { label: "DM Sans",       cands: ["DM Sans"] },
+            { label: "SF Pro",        cands: ["SF Pro Display"] },
+            { label: "Geist",         cands: ["Geist"] },
+            { label: "Bebas Neue",    cands: ["Bebas Neue"] },
+            { label: "Oswald",        cands: ["Oswald"] },
+            { label: "Playfair",      cands: ["Playfair Display"] },
+            { label: "Narrow",        cands: ["Nimbus Sans Narrow"] },
+            { label: "Gothic",        cands: ["URW Gothic"] },
+            { label: "Bookman",       cands: ["URW Bookman"] },
+            { label: "Roman",         cands: ["Nimbus Roman"] },
+            { label: "Palatino",      cands: ["P052"] },
+            { label: "Century",       cands: ["C059"] },
+            { label: "Serif",         cands: ["Liberation Serif", "Noto Serif", "DejaVu Serif"] },
+            { label: "Script",        cands: ["Z003"] },
+            { label: "JetBrains",     cands: ["JetBrainsMono Nerd Font", "JetBrains Mono"] },
+            { label: "FiraCode",      cands: ["FiraCode Nerd Font", "Fira Code"] },
+            { label: "Iosevka",       cands: ["Iosevka Nerd Font", "Iosevka"] }
+        ];
+        const out = [{ id: "", label: "Auto" }];
+        const seen = {};
+        for (let j = 0; j < curated.length; j++) {
+            const c = curated[j];
+            for (let k = 0; k < c.cands.length; k++) {
+                const hit = installedMap[c.cands[k].toLowerCase()];
+                if (hit && !seen[hit.toLowerCase()]) {
+                    seen[hit.toLowerCase()] = true;
+                    out.push({ id: hit, label: c.label });
+                    break;
+                }
+            }
+        }
+        return out;
+    }
 
     readonly property var userKeybinds: {
         try {
@@ -2483,6 +2533,7 @@ QtObject {
                 lockDepthSensitivity: Number(stateAdapter.lockDepthSensitivity || 0.55),
                 lockDepthEngine: String(stateAdapter.lockDepthEngine || "auto"),
                 lockClockStyle: String(stateAdapter.lockClockStyle || "horizontal"),
+                lockClockFont: String(stateAdapter.lockClockFont || ""),
                 lockClockPosition: String(stateAdapter.lockClockPosition || "center"),
                 lockClockSize: Number(stateAdapter.lockClockSize || 96),
                 lockDateFormat: String(stateAdapter.lockDateFormat || "full"),
@@ -2732,6 +2783,7 @@ QtObject {
         pushDesktopUndo();
         if (studioEditTab === "lockscreen") {
             stateAdapter.lockClockStyle = "horizontal";
+            stateAdapter.lockClockFont = "";
             stateAdapter.lockClockSize = 96;
             stateAdapter.lockClockPosition = "center";
             stateAdapter.lockDateFormat = "full";
@@ -4452,6 +4504,7 @@ QtObject {
             property bool notifPersistHistory: true
             property string notifMutedAppsCsv: ""
             property string lockClockStyle: "horizontal"
+            property string lockClockFont: ""
             property int lockClockSize: 96
             property string lockClockPosition: "center"
             property string lockDateFormat: "full"

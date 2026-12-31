@@ -241,6 +241,9 @@ Singleton {
             // Lockscreen Studio
             lockCardLook: "Lockscreen Appearance & Clock",
             lockClockStyleLbl: "Clock Layout",
+            lockClockFontLbl: "Clock Font",
+            lockClockFontAuto: "Auto",
+            lockClockFontCustomPh: "Custom font family (e.g. Outfit, Georgia)...",
             lockClockHoriz: "Horizontal",
             lockClockStack: "Stacked",
             lockClockMin: "Minimal",
@@ -1376,6 +1379,9 @@ Singleton {
             // Lockscreen Studio
             lockCardLook: "Wygląd Ekranu Blokady i Zegara",
             lockClockStyleLbl: "Styl zegara",
+            lockClockFontLbl: "Czcionka zegara",
+            lockClockFontAuto: "Auto",
+            lockClockFontCustomPh: "Własna czcionka (np. Outfit, Georgia)...",
             lockClockHoriz: "Poziomy",
             lockClockStack: "Pionowy XXL",
             lockClockMin: "Minimal",

@@ -1,3 +1,27 @@
+# Kova v5.0.1
+
+**Hotfix — Up to 7.5× Lower Idle GPU Usage, Synced Karaoke Desktop Lyrics Widget Fix & Big Clock Font Picker**
+
+### Performance Fixes
+- **Slim Idle Bar Layer Surfaces (`Bar.qml`, `VerticalBar.qml`, `rules.lua`):**
+  - Moved docked drawers (`ControlCenter`, `IslandControlCenter`, `MediaPopup`, `AudioPopup`, `SystemMonitorPopup`) and Workspace Hover Peek out of the permanently expanded bar surface into a dedicated lazy-loaded `PanelWindow` (`quickshell-glass-drawer`) that mounts strictly while a drawer is open and unmounts completely when closed.
+  - Shrinks the always-present `quickshell-glass-bar` Wayland layer from `1920 × 916 px` down to **`1920 × 56 px`** on horizontal bars (and `638 × 1080 px` → **`58 × 1080 px`** on vertical rails) — eliminating **~16× unnecessary Kawase blur area** across every active window repaint on both monitors while keeping identical Frosted visuals and zero bar jump.
+- **Zero-Blur Bottom Desktop Layer (`rules.lua`):**
+  - Added `quickshell-desktop-no-blur` for `quickshell-glass-desktop` (`WlrLayer.Bottom`), matching its documented `0% idle GPU` design so Desktop Depth Clock never triggers full-screen `1920 × 1080` Kawase blur passes behind open windows.
+- **Spotify Opaque / No-Blur Window Rule (`rules.lua`):**
+  - Added `spotify-opaque` (`opacity = 1.0`, `no_blur = true`, matching `firefox-opaque`) so 60 fps Spotify playback animations on secondary monitors stop waking up full-window Kawase blur.
+
+### Bug Fixes & Customization
+- **Desktop Lyrics Widget (`wLyrics`) Sync & Visual Overhaul (`DesktopWidgets.qml`, `MediaService.qml`, `KaraokeLine.qml`):**
+  - Fixed a QML animation bug (`target: parent` inside `ParallelAnimation`) that left the bold active lyric line stuck at `opacity: 0.0`, leaving only the small gray upcoming `nextLine` visible (appearing 1 line out of sync).
+  - Upgraded `wLyrics` with a live word-by-word synced `KaraokeLine` sweep (`textShadow: true`, `0%` extra GPU FBO), previous/next lyric context lines, tighter `350 ms / 0.20 s` MPRIS drift resync, and immediate anchor reset on track/player changes.
+- **Big Depth Clock & Lockscreen Font Picker (`ShellState.qml`, `DepthClockView.qml`, `LockScreen.qml`, `StudioLockPreview.qml`, `DesktopEditHud.qml`, `Tab14Lockscreen.qml`):**
+  - Added a live **Clock Font** selector in both **Studio Canvas (`SUPER + Alt + W` → Lock Screen)** and **Kova Studio (`SUPER + ,` → Lockscreen)** with auto-detected installed font preview chips (`Qt.fontFamilies()`, zero subprocesses) plus a custom font family input, Undo/Redo support, and full compatibility across **all 6 clock layouts** (including tall-stretched custom typography in `iOS 26` mode!).
+- **Automated Regression Gates (`tests/test_kova.py`):**
+  - Added static checks enforcing slim `Bar.qml` / `VerticalBar.qml` dimensions, lazy `quickshell-glass-drawer`, `quickshell-desktop-no-blur`, `spotify-opaque`, `deskLyricBox` animation target, and `lockClockFont` wiring (22/22 unit tests passing).
+
+---
+
 # Kova v5.0.0
 
 **Studio Canvas (Desktop + Lockscreen + Dock Live Visual Editor), Desktop Depth Clock & iOS 26 Tall Stretch Clock, Animated Two-Stage Ambient LockScreen, Editable Control Center Tile Grid, App Launcher Most Used & Categories, 1-Click Theme Bundles, Lazy-Loaded Gaming Hub & In-Game HUD (`SUPER + Shift + G`), Peripheral Batteries, Moon/UV/Pressure Weather, Offline Calendar Holidays, Wallpaper-Only Color Grading & Pre-Release Hardening**

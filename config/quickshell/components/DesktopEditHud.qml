@@ -1123,6 +1123,68 @@ FocusScope {
                         }
                     }
 
+                    // Big Clock Font Picker (live typeface preview chips + custom family input)
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 5
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: I18n.t("lockClockFontLbl")
+                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Medium; color: Theme.fgSurfaceVariant
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                visible: String(ShellState.lockClockFont || "").length > 0
+                                text: ShellState.lockClockFont
+                                font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.primary
+                                elide: Text.ElideRight; Layout.maximumWidth: 130
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 5
+                            Repeater {
+                                model: hud.activeTab === "lockscreen" ? ShellState.clockFontPresets : []
+                                Rectangle {
+                                    id: cfChip
+                                    required property var modelData
+                                    readonly property bool act: String(ShellState.lockClockFont || "") === modelData.id
+                                    implicitWidth: cfLbl.implicitWidth + 14; implicitHeight: 25; radius: 12
+                                    color: act ? Theme.primary : (cfM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                    Text {
+                                        id: cfLbl; anchors.centerIn: parent
+                                        text: cfChip.modelData.id === "" ? I18n.t("lockClockFontAuto") : cfChip.modelData.label
+                                        font.family: cfChip.modelData.id.length > 0 ? cfChip.modelData.id : Theme.fontUi
+                                        font.pixelSize: 10; font.weight: cfChip.act ? Font.Bold : Font.Medium
+                                        color: cfChip.act ? Theme.contrastInk(Theme.primary) : Theme.fgSurface
+                                    }
+                                    MouseArea {
+                                        id: cfM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.setStudioSetting("lockClockFont", cfChip.modelData.id, true)
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true; implicitHeight: 28; radius: 10; color: Theme.tonalMid
+                            border.width: lkFontIn.activeFocus ? 1.5 : 0; border.color: Theme.primary
+                            TextInput {
+                                id: lkFontIn
+                                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurface; clip: true
+                                Binding on text { value: ShellState.lockClockFont; when: !lkFontIn.activeFocus }
+                                onEditingFinished: if (text.trim() !== ShellState.lockClockFont) ShellState.setStudioSetting("lockClockFont", text.trim(), true)
+                                Keys.onReturnPressed: hud.forceActiveFocus()
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: I18n.t("lockClockFontCustomPh"); font: parent.font; color: Theme.fgSurfaceVariant; opacity: 0.56
+                                    visible: parent.text.length === 0
+                                }
+                            }
+                        }
+                    }
+
                     // Depth Mode Sliders (Clock Y, Size, Sensitivity)
                     ColumnLayout {
                         visible: ShellState.lockDepthEnabled

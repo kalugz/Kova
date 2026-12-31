@@ -541,8 +541,11 @@ Scope {
                 }
 
                 // Huge Hero Clock (Horizontal / Minimal Mono / Hairline / Poster OR Stacked OR iOS 26 Stretch)
+                readonly property string _customClockFont: String(ShellState.lockClockFont || "").trim()
+                readonly property string _clockFam: _customClockFont.length > 0 ? _customClockFont : (ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi)
+
                 Loader {
-                    active: ShellState.lockClockStyle === "ios26"
+                    active: ShellState.lockClockStyle === "ios26" && mainLockCol._customClockFont.length === 0
                     visible: active
                     Layout.alignment: Qt.AlignHCenter
                     sourceComponent: StretchClockCanvas {
@@ -557,6 +560,24 @@ Scope {
                     }
                 }
 
+                Item {
+                    id: classicCustomIosWrap
+                    visible: ShellState.lockClockStyle === "ios26" && mainLockCol._customClockFont.length > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    readonly property real st: lockRoot.authStageOpen ? 1.25 : Math.min(2.2, ShellState.lockDepthStretch || 2.05)
+                    readonly property real ys: Math.max(1.05, Math.min(2.2, st / 1.12))
+                    implicitWidth: classicCustomIosRow.implicitWidth
+                    implicitHeight: Math.round(classicCustomIosRow.implicitHeight * ys)
+                    RowLayout {
+                        id: classicCustomIosRow
+                        spacing: 3
+                        transform: Scale { yScale: classicCustomIosWrap.ys; origin.x: classicCustomIosRow.width * 0.5; origin.y: 0 }
+                        Text { text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: mainLockCol._customClockFont; font.pixelSize: mainLockCol.clockPx; font.weight: Font.Bold; color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)) }
+                        Text { text: ":"; font.family: mainLockCol._customClockFont; font.pixelSize: Math.round(mainLockCol.clockPx * 0.86); font.weight: Font.Medium; color: Theme.primary; Layout.bottomMargin: 6 }
+                        Text { text: Qt.formatDateTime(lockClock.date, "mm"); font.family: mainLockCol._customClockFont; font.pixelSize: mainLockCol.clockPx; font.weight: Font.Bold; color: Theme.fgSurface }
+                    }
+                }
+
                 RowLayout {
                     visible: ShellState.lockClockStyle !== "stacked" && ShellState.lockClockStyle !== "ios26"
                     Layout.alignment: Qt.AlignHCenter
@@ -564,7 +585,7 @@ Scope {
 
                     Text {
                         text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
-                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.family: mainLockCol._clockFam
                         font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(mainLockCol.clockPx * 0.78) : mainLockCol.clockPx
                         font.weight: ShellState.lockClockStyle === "hairline"
                             ? Font.Thin
@@ -575,7 +596,7 @@ Scope {
 
                     Text {
                         text: ":"
-                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.family: mainLockCol._clockFam
                         font.pixelSize: Math.round((ShellState.lockClockStyle === "minimal" ? mainLockCol.clockPx * 0.72 : mainLockCol.clockPx) * 0.88)
                         font.weight: ShellState.lockClockStyle === "hairline" ? Font.Thin : Font.Bold
                         color: Theme.primary
@@ -584,7 +605,7 @@ Scope {
 
                     Text {
                         text: Qt.formatDateTime(lockClock.date, "mm")
-                        font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                        font.family: mainLockCol._clockFam
                         font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(mainLockCol.clockPx * 0.78) : mainLockCol.clockPx
                         font.weight: ShellState.lockClockStyle === "hairline"
                             ? Font.ExtraLight
@@ -602,7 +623,7 @@ Scope {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(lockClock.date, ShellState.use12hClock ? "hh" : "HH")
-                        font.family: Theme.fontUi
+                        font.family: mainLockCol._clockFam
                         font.pixelSize: Math.round(mainLockCol.clockPx * 1.12)
                         font.weight: Font.Black
                         color: Theme.fgSurface
@@ -611,7 +632,7 @@ Scope {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(lockClock.date, "mm")
-                        font.family: Theme.fontUi
+                        font.family: mainLockCol._clockFam
                         font.pixelSize: Math.round(mainLockCol.clockPx * 1.12)
                         font.weight: Font.Black
                         color: Theme.primary

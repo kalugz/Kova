@@ -139,7 +139,21 @@ QtObject {
     }
 
     onRawArtUrlChanged: syncArt()
-    onActivePlayerChanged: syncArt()
+    onActivePlayerChanged: {
+        syncArt();
+        syncAnchorPos = 0;
+        syncAnchorMs = 0;
+        if (activePlayer) {
+            const p = activePlayer.position || 0;
+            currentPosition = p;
+            smoothPosition = p;
+            syncAnchorPos = p;
+            syncAnchorMs = Date.now();
+        } else {
+            currentPosition = 0;
+            smoothPosition = 0;
+        }
+    }
     Component.onCompleted: syncArt()
     readonly property string playerName: activePlayer ? (activePlayer.identity || activePlayer.dbusName || "Media") : ""
     readonly property real length: activePlayer ? (activePlayer.length || 0) : 0
@@ -153,7 +167,7 @@ QtObject {
 
     readonly property int currentLyricIndex: {
         if (!lyricsSynced || !lyricsLines || lyricsLines.length === 0) return -1;
-        const pos = smoothPosition + 0.18;
+        const pos = smoothPosition + 0.14;
         let idx = -1;
         for (let i = 0; i < lyricsLines.length; i++) {
             if (lyricsLines[i].time <= pos) idx = i;
@@ -175,8 +189,8 @@ QtObject {
             ? lyricsLines[currentLyricIndex + 1].time
             : (length > startT ? length : startT + 4.0);
         const dur = Math.max(0.75, Math.min(8.5, endT - startT));
-        const elapsed = (smoothPosition + 0.18) - startT;
-        return Math.max(0.0, Math.min(1.0, elapsed / (dur * 0.90)));
+        const elapsed = (smoothPosition + 0.14) - startT;
+        return Math.max(0.0, Math.min(1.0, elapsed / (dur * 0.92)));
     }
 
     readonly property bool needsLyricsFetch: !ShellState.lockScreenOpen && !ShellState.gameMode
@@ -204,6 +218,10 @@ QtObject {
             lyricsLines = [];
             lyricsSynced = false;
             lyricsFound = false;
+            syncAnchorPos = 0;
+            syncAnchorMs = 0;
+            smoothPosition = activePlayer ? (activePlayer.position || 0) : 0;
+            if (posTimer.running) posTimer.restart();
             if (needsLyricsFetch) {
                 lyricsLoading = true;
                 lyricsDebounce.restart();
@@ -262,12 +280,12 @@ QtObject {
         return m + ":" + (s < 10 ? "0" + s : s);
     }
 
-    // Sync MPRIS position every 500ms (paused on lockscreen, Game Mode, and Zen Mode)
+    // Sync MPRIS position every 350ms (paused on lockscreen, Game Mode, and Zen Mode)
     property Timer posTimer: Timer {
-        interval: 500
+        interval: 350
         repeat: true
         running: root.hasPlayer && !ShellState.lockScreenOpen && !ShellState.gameMode && !ShellState.zenMode
-            && (root.isPlaying || ShellState.mediaPopupOpen || ShellState.ambientOpen || ShellState.dashboardOpen)
+            && (root.isPlaying || ShellState.mediaPopupOpen || ShellState.ambientOpen || ShellState.dashboardOpen || (ShellState.showDesktopWidgets && ShellState.wLyrics))
         triggeredOnStart: true
         onTriggered: {
             if (root.activePlayer) {
@@ -275,8 +293,8 @@ QtObject {
                 root.currentPosition = p;
                 const now = Date.now();
                 const predicted = root.syncAnchorPos + (root.isPlaying ? (now - root.syncAnchorMs) / 1000.0 : 0);
-                // Resync anchor on seek, pause, track change, or >350ms drift
-                if (!root.isPlaying || root.syncAnchorMs === 0 || Math.abs(p - predicted) > 0.35) {
+                // Tight resync anchor on seek, pause, track change, or >200ms drift
+                if (!root.isPlaying || root.syncAnchorMs === 0 || Math.abs(p - predicted) > 0.20) {
                     root.syncAnchorPos = p;
                     root.syncAnchorMs = now;
                     root.smoothPosition = p;

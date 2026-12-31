@@ -185,8 +185,11 @@ Item {
             }
         }
 
+        readonly property string _customClockFont: String(ShellState.lockClockFont || "").trim()
+        readonly property string _clockFam: _customClockFont.length > 0 ? _customClockFont : (ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi)
+
         Loader {
-            active: ShellState.lockClockStyle === "ios26"
+            active: ShellState.lockClockStyle === "ios26" && lpClassicCol._customClockFont.length === 0
             visible: active
             Layout.alignment: Qt.AlignHCenter
             sourceComponent: StretchClockCanvas {
@@ -199,13 +202,31 @@ Item {
             }
         }
 
+        Item {
+            id: lpCustomIosWrap
+            visible: ShellState.lockClockStyle === "ios26" && lpClassicCol._customClockFont.length > 0
+            Layout.alignment: Qt.AlignHCenter
+            readonly property real st: lpStage.authPreview ? 1.25 : Math.min(2.2, ShellState.lockDepthStretch || 2.05)
+            readonly property real ys: Math.max(1.05, Math.min(2.2, st / 1.12))
+            implicitWidth: lpCustomIosRow.implicitWidth
+            implicitHeight: Math.round(lpCustomIosRow.implicitHeight * ys)
+            RowLayout {
+                id: lpCustomIosRow
+                spacing: 2
+                transform: Scale { yScale: lpCustomIosWrap.ys; origin.x: lpCustomIosRow.width * 0.5; origin.y: 0 }
+                Text { text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: lpClassicCol._customClockFont; font.pixelSize: lpClassicCol.cPx; font.weight: Font.Bold; color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)) }
+                Text { text: ":"; font.family: lpClassicCol._customClockFont; font.pixelSize: Math.round(lpClassicCol.cPx * 0.84); font.weight: Font.Medium; color: Theme.primary }
+                Text { text: Qt.formatDateTime(prevClock.date, "mm"); font.family: lpClassicCol._customClockFont; font.pixelSize: lpClassicCol.cPx; font.weight: Font.Bold; color: Theme.fgSurface }
+            }
+        }
+
         RowLayout {
             visible: ShellState.lockClockStyle !== "stacked" && ShellState.lockClockStyle !== "ios26"
             Layout.alignment: Qt.AlignHCenter
             spacing: 2
             Text {
                 text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH")
-                font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                font.family: lpClassicCol._clockFam
                 font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(lpClassicCol.cPx * 0.80) : lpClassicCol.cPx
                 font.weight: ShellState.lockClockStyle === "hairline" ? Font.Thin : (ShellState.lockClockStyle === "poster" ? Font.Black : Font.Bold)
                 font.italic: ShellState.lockClockStyle === "poster"
@@ -213,14 +234,14 @@ Item {
             }
             Text {
                 text: ":"
-                font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                font.family: lpClassicCol._clockFam
                 font.pixelSize: Math.round(lpClassicCol.cPx * 0.84)
                 font.weight: ShellState.lockClockStyle === "hairline" ? Font.Thin : Font.Bold
                 color: Theme.primary
             }
             Text {
                 text: Qt.formatDateTime(prevClock.date, "mm")
-                font.family: ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi
+                font.family: lpClassicCol._clockFam
                 font.pixelSize: ShellState.lockClockStyle === "minimal" ? Math.round(lpClassicCol.cPx * 0.80) : lpClassicCol.cPx
                 font.weight: ShellState.lockClockStyle === "hairline" ? Font.ExtraLight : (ShellState.lockClockStyle === "poster" ? Font.Black : Font.Light)
                 font.italic: ShellState.lockClockStyle === "poster"
@@ -232,8 +253,8 @@ Item {
             visible: ShellState.lockClockStyle === "stacked"
             Layout.alignment: Qt.AlignHCenter
             spacing: -Math.round(lpClassicCol.cPx * 0.22)
-            Text { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: Theme.fontUi; font.pixelSize: Math.round(lpClassicCol.cPx * 1.08); font.weight: Font.Black; color: Theme.fgSurface }
-            Text { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDateTime(prevClock.date, "mm"); font.family: Theme.fontUi; font.pixelSize: Math.round(lpClassicCol.cPx * 1.08); font.weight: Font.Black; color: Theme.primary }
+            Text { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: lpClassicCol._clockFam; font.pixelSize: Math.round(lpClassicCol.cPx * 1.08); font.weight: Font.Black; color: Theme.fgSurface }
+            Text { Layout.alignment: Qt.AlignHCenter; text: Qt.formatDateTime(prevClock.date, "mm"); font.family: lpClassicCol._clockFam; font.pixelSize: Math.round(lpClassicCol.cPx * 1.08); font.weight: Font.Black; color: Theme.primary }
         }
 
         Rectangle {

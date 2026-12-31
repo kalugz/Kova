@@ -28,6 +28,14 @@ hl.window_rule({
     opacity = "1.0 override 0.96 override",
 })
 
+-- Keep Spotify sharp and skip constant 60fps Kawase blur on animated playback views
+hl.window_rule({
+    name    = "spotify-opaque",
+    match   = { class = "^([Ss]potify|com\\.spotify\\.Client)$" },
+    opacity = "1.0 override 1.0 override",
+    no_blur = true,
+})
+
 -- Float and pin Firefox Picture-in-Picture
 hl.window_rule({
     name  = "firefox-pip",
@@ -62,10 +70,17 @@ hl.layer_rule({
     ignore_alpha = 0.30,
 })
 
+-- Never run full-screen 1920x1080 Kawase blur on the bottom desktop layer (keeps Depth Clock & idle GPU at ~0%)
+hl.layer_rule({
+    name  = "quickshell-desktop-no-blur",
+    match = { namespace = "^quickshell-glass-desktop$" },
+    blur  = false,
+})
+
 -- Disable Hyprland layer animations on surfaces driven by custom 240Hz QML springs
 hl.layer_rule({
     name    = "quickshell-custom-morph-no-anim",
-    match   = { namespace = "^(quickshell-glass-(bar|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|disks|desktop|overview|capture|capture-preview|capture-pin|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe|dashboard|gamebar|clipboard|ambient)|quickshell-desktop-catcher)$" },
+    match   = { namespace = "^(quickshell-glass-(bar|drawer|launcher|media|control-center|audio-popup|osd|notifications|power|cheatsheet|wallpapers|dock|about|settings|disks|desktop|overview|capture|capture-preview|capture-pin|notes|welcome|alttab|sysmon|desktop-menu|prism-wheel|loupe|dashboard|gamebar|clipboard|ambient)|quickshell-desktop-catcher)$" },
     no_anim = true,
 })
 

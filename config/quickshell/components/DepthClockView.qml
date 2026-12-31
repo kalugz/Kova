@@ -20,6 +20,9 @@ ColumnLayout {
     spacing: Math.max(1, Math.round(2 * scaleFactor))
 
     readonly property string effStyle: ShellState.lockClockStyle || "horizontal"
+    readonly property string customFont: String(ShellState.lockClockFont || "").trim()
+    readonly property string clockFont: customFont.length > 0 ? customFont : Theme.fontUi
+    readonly property string monoClockFont: customFont.length > 0 ? customFont : Theme.fontMono
     readonly property real effStretch: stretchOverride > 0 ? stretchOverride : (ShellState.lockDepthStretch || 2.05)
     readonly property real _dp: Math.max(0.0, Math.min(1.0, drawProgress))
     readonly property real hourReveal: _dp >= 0.999 ? 1.0 : (function(t){ return t * t * (3 - 2 * t); })(Math.max(0.0, Math.min(1.0, _dp / 0.62)))
@@ -141,7 +144,7 @@ ColumnLayout {
 
         Text {
             text: dClock.hoursStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: dClock.depthPx
             font.weight: Font.Medium
             font.letterSpacing: -Math.round(dClock.depthPx * 0.025)
@@ -156,7 +159,7 @@ ColumnLayout {
 
         Text {
             text: dClock.minsStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: dClock.depthPx
             font.weight: Font.Medium
             font.letterSpacing: -Math.round(dClock.depthPx * 0.025)
@@ -180,7 +183,7 @@ ColumnLayout {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: dClock.hoursStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.88)
             font.weight: Font.Black
             leftPadding: dClock.safePadX
@@ -195,7 +198,7 @@ ColumnLayout {
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: dClock.minsStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.88)
             font.weight: Font.Black
             leftPadding: dClock.safePadX
@@ -217,7 +220,7 @@ ColumnLayout {
 
         Text {
             text: dClock.hoursStr
-            font.family: Theme.fontMono
+            font.family: dClock.monoClockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.78)
             font.weight: Font.Medium
             leftPadding: dClock.safePadX
@@ -231,7 +234,7 @@ ColumnLayout {
 
         Text {
             text: ":"
-            font.family: Theme.fontMono
+            font.family: dClock.monoClockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.68)
             font.weight: Font.Light
             color: Theme.primary
@@ -241,7 +244,7 @@ ColumnLayout {
 
         Text {
             text: dClock.minsStr
-            font.family: Theme.fontMono
+            font.family: dClock.monoClockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.78)
             font.weight: Font.Light
             leftPadding: 2
@@ -263,7 +266,7 @@ ColumnLayout {
 
         Text {
             text: dClock.hoursStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 1.04)
             font.weight: Font.Thin
             font.letterSpacing: Math.round(dClock.depthPx * 0.02)
@@ -278,7 +281,7 @@ ColumnLayout {
 
         Text {
             text: dClock.minsStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 1.04)
             font.weight: Font.ExtraLight
             font.letterSpacing: Math.round(dClock.depthPx * 0.02)
@@ -301,7 +304,7 @@ ColumnLayout {
 
         Text {
             text: dClock.hoursStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.96)
             font.weight: Font.Black
             font.italic: true
@@ -316,7 +319,7 @@ ColumnLayout {
 
         Text {
             text: dClock.minsStr
-            font.family: Theme.fontUi
+            font.family: dClock.clockFont
             font.pixelSize: Math.round(dClock.depthPx * 0.96)
             font.weight: Font.Black
             font.italic: true
@@ -330,9 +333,11 @@ ColumnLayout {
         }
     }
 
-    // Style 6: iOS 26 Adaptive Tall Stretch Clock (uniform-stroke vector numerals with live stroke-by-stroke draw-in!)
+    // Style 6: iOS 26 Adaptive Tall Stretch Clock
+    // - Auto font: uniform-stroke vector StretchClockCanvas with stroke-by-stroke draw-in!
+    // - Custom font: tall-stretched typography in the user's chosen typeface!
     Loader {
-        active: dClock.effStyle === "ios26"
+        active: dClock.effStyle === "ios26" && dClock.customFont.length === 0
         visible: active
         Layout.alignment: Qt.AlignHCenter
         sourceComponent: StretchClockCanvas {
@@ -343,6 +348,64 @@ ColumnLayout {
             hourColor: dClock.hourTint
             minColor: dClock.minTint
             colonColor: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22))
+        }
+    }
+
+    Item {
+        id: customIosWrap
+        visible: dClock.effStyle === "ios26" && dClock.customFont.length > 0
+        Layout.alignment: Qt.AlignHCenter
+        readonly property real ys: Math.max(1.05, Math.min(2.40, dClock.effStretch / 1.12))
+        readonly property int px: Math.max(24, Math.round(dClock.depthPx * 0.88))
+        implicitWidth: customIosRow.implicitWidth
+        implicitHeight: Math.round(customIosRow.implicitHeight * ys)
+
+        RowLayout {
+            id: customIosRow
+            spacing: Math.max(1, Math.round(customIosWrap.px * 0.02))
+            transform: Scale {
+                yScale: customIosWrap.ys
+                origin.x: customIosRow.width * 0.5
+                origin.y: 0
+            }
+
+            Text {
+                text: dClock.hoursStr
+                font.family: dClock.customFont
+                font.pixelSize: customIosWrap.px
+                font.weight: Font.Bold
+                leftPadding: dClock.safePadX
+                rightPadding: 2
+                color: dClock.hourTint
+                style: Text.Raised
+                styleColor: Qt.rgba(0, 0, 0, 0.24)
+                opacity: dClock.hourReveal
+                transform: Translate { y: (1.0 - dClock.hourReveal) * 14 }
+            }
+
+            Text {
+                text: ":"
+                font.family: dClock.customFont
+                font.pixelSize: Math.round(customIosWrap.px * 0.86)
+                font.weight: Font.Medium
+                color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22))
+                Layout.bottomMargin: Math.round(customIosWrap.px * 0.06)
+                opacity: dClock.hourReveal
+            }
+
+            Text {
+                text: dClock.minsStr
+                font.family: dClock.customFont
+                font.pixelSize: customIosWrap.px
+                font.weight: Font.Bold
+                leftPadding: 2
+                rightPadding: dClock.safePadX
+                color: dClock.minTint
+                style: Text.Raised
+                styleColor: Qt.rgba(0, 0, 0, 0.24)
+                opacity: dClock.minReveal
+                transform: Translate { y: (1.0 - dClock.minReveal) * 14 }
+            }
         }
     }
 

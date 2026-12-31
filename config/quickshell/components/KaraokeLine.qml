@@ -16,6 +16,7 @@ Item {
     property color dimColor: Theme.fgSurface
     property bool glowEnabled: false
     property real glowStrength: 0.85
+    property bool textShadow: false
 
     readonly property bool glowActive: root.visible && glowEnabled && text.length > 0 && !ShellState.gameMode && ShellState.glassMode !== "solid"
 
@@ -197,7 +198,9 @@ Item {
                     font.pixelSize: root.pixelSize
                     font.weight: Font.Bold
                     color: root.dimColor
-                    opacity: 0.34
+                    opacity: root.textShadow ? 0.48 : 0.34
+                    style: root.textShadow ? Text.Raised : Text.Normal
+                    styleColor: Qt.rgba(0, 0, 0, 0.52)
                 }
             }
         }
@@ -251,6 +254,8 @@ Item {
                         font.pixelSize: root.pixelSize
                         font.weight: Font.Bold
                         color: root.activeColor
+                        style: root.textShadow ? Text.Raised : Text.Normal
+                        styleColor: Qt.rgba(0, 0, 0, 0.56)
                     }
                 }
             }

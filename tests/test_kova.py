@@ -483,12 +483,33 @@ class TestRepoStaticGates(unittest.TestCase):
             bar = f.read()
         self.assertIn("id: islandNotchLoader", bar)
         self.assertIn("CrownBarSurface {", bar)
+        self.assertIn("implicitHeight: baseBarH", bar)
+        self.assertIn('WlrLayershell.namespace: "quickshell-glass-drawer"', bar)
+
+        with open(os.path.join(qs_root, "components", "VerticalBar.qml"), "r", encoding="utf-8") as f:
+            vbar = f.read()
+        self.assertIn("implicitWidth: baseBarW", vbar)
+        self.assertIn('WlrLayershell.namespace: "quickshell-glass-drawer"', vbar)
+
+        with open(os.path.join(REPO_ROOT, "config", "hypr", "modules", "rules.lua"), "r", encoding="utf-8") as f:
+            rl = f.read()
+        self.assertIn("quickshell-desktop-no-blur", rl)
+        self.assertIn("spotify-opaque", rl)
+
+        # Desktop lyrics animation target fix + big clock font picker wiring
+        self.assertIn("target: deskLyricBox", dw)
+        self.assertIn("KaraokeLine {", dw)
+        with open(os.path.join(qs_root, "components", "DepthClockView.qml"), "r", encoding="utf-8") as f:
+            dcv = f.read()
+        self.assertIn("ShellState.lockClockFont", dcv)
 
         # 7. ShellState monitor fallback helper + lockTransitioning IPC guard
         with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
             ss = f.read()
         self.assertIn("function resolveScreenName(", ss)
         self.assertIn("function reopenLauncher(", ss)
+        self.assertIn("lockClockFont", ss)
+        self.assertIn("clockFontPresets", ss)
         with open(os.path.join(qs_root, "shell.qml"), "r", encoding="utf-8") as f:
             sh = f.read()
         self.assertIn("ShellState.lockTransitioning", sh)

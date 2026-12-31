@@ -1459,7 +1459,7 @@ PanelWindow {
         }
 
         // ======================================================
-        // 9. BIG DESKTOP LYRICS WIDGET (Lazy-loaded, frameless editorial typography)
+        // 9. BIG DESKTOP LYRICS WIDGET (Lazy-loaded, live synced karaoke typography, 0% extra GPU!)
         // ======================================================
         Loader {
             active: ShellState.wLyrics
@@ -1477,10 +1477,15 @@ PanelWindow {
                     frameless: true
                     normX: ShellState.wLyricsX
                     normY: ShellState.wLyricsY
-                    width: 460
-                    height: 132
+                    width: 520
+                    height: 156
                     cornerRadius: 22
                     readonly property bool hasLive: MediaService.hasPlayer && MediaService.lyricsSynced && MediaService.currentLyricLine.length > 0
+                    readonly property string prevLine: {
+                        const idx = MediaService.currentLyricIndex;
+                        if (!MediaService.lyricsSynced || idx <= 0 || !MediaService.lyricsLines) return "";
+                        return MediaService.lyricsLines[idx - 1].text || "";
+                    }
                     readonly property string nextLine: {
                         const idx = MediaService.currentLyricIndex;
                         if (!MediaService.lyricsSynced || idx < 0 || !MediaService.lyricsLines || idx + 1 >= MediaService.lyricsLines.length) return "";
@@ -1490,10 +1495,11 @@ PanelWindow {
                     onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
 
                     Item {
+                        id: deskLyricBox
                         anchors.fill: parent
                         anchors.leftMargin: 16
                         anchors.rightMargin: 16
-                        anchors.topMargin: 22
+                        anchors.topMargin: 16
                         anchors.bottomMargin: 12
                         clip: true
 
@@ -1502,18 +1508,21 @@ PanelWindow {
                         readonly property string curLineText: lyricsCard.hasLive ? MediaService.currentLyricLine : "We drive until the colors last"
 
                         onCurLineTextChanged: {
-                            if (lyricsCard.hasLive && curLineText.length > 0) {
-                                deskLyricAnim.stop();
-                                lineSlideY = 7;
-                                lineOpacity = 0.0;
+                            deskLyricAnim.stop();
+                            if (lyricsCard.hasLive && curLineText.length > 0 && ShellState.animMs(1) > 0) {
+                                deskLyricBox.lineSlideY = 7;
+                                deskLyricBox.lineOpacity = 0.0;
                                 deskLyricAnim.start();
+                            } else {
+                                deskLyricBox.lineSlideY = 0;
+                                deskLyricBox.lineOpacity = 1.0;
                             }
                         }
 
                         ParallelAnimation {
                             id: deskLyricAnim
-                            NumberAnimation { target: parent; property: "lineSlideY"; from: 7; to: 0; duration: ShellState.animMs(210); easing.type: Easing.OutCubic }
-                            NumberAnimation { target: parent; property: "lineOpacity"; from: 0.0; to: 1.0; duration: ShellState.animMs(190); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: deskLyricBox; property: "lineSlideY"; from: 7; to: 0; duration: ShellState.animMs(210); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: deskLyricBox; property: "lineOpacity"; from: 0.0; to: 1.0; duration: ShellState.animMs(190); easing.type: Easing.OutCubic }
                         }
 
                         ColumnLayout {
@@ -1522,36 +1531,53 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 6
 
+                            // Subtle previous line context
                             Text {
+                                visible: lyricsCard.hasLive && lyricsCard.prevLine.length > 0
                                 Layout.fillWidth: true
-                                text: parent.parent.curLineText
-                                font.family: Theme.fontUi
-                                font.pixelSize: 24
-                                font.weight: Font.Bold
-                                color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24))
-                                wrapMode: Text.WordWrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                                style: Text.Raised
-                                styleColor: Qt.rgba(0, 0, 0, 0.48)
-                                opacity: parent.parent.lineOpacity
-                                transform: Translate { y: parent.parent.lineSlideY }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: lyricsCard.hasLive
-                                    ? (lyricsCard.nextLine.length > 0 ? lyricsCard.nextLine : (MediaService.artist + "  ·  " + MediaService.title))
-                                    : "Hold the quiet, let it glow"
+                                text: lyricsCard.prevLine
                                 font.family: Theme.fontUi
                                 font.pixelSize: 13
                                 font.weight: Font.Medium
-                                color: Qt.rgba(1.0, 1.0, 1.0, 0.72)
+                                color: Qt.rgba(1.0, 1.0, 1.0, 0.46)
                                 wrapMode: Text.NoWrap
                                 maximumLineCount: 1
                                 elide: Text.ElideRight
                                 style: Text.Raised
-                                styleColor: Qt.rgba(0, 0, 0, 0.42)
+                                styleColor: Qt.rgba(0, 0, 0, 0.48)
+                            }
+
+                            // Active synced karaoke line (word-by-word sweep, crisp shadow, 0% extra GPU FBO!)
+                            KaraokeLine {
+                                Layout.fillWidth: true
+                                width: deskLyricBox.width
+                                singleLine: false
+                                pixelSize: 25
+                                text: deskLyricBox.curLineText
+                                progress: lyricsCard.hasLive ? MediaService.currentLineProgress : 0.62
+                                activeColor: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16))
+                                dimColor: "#ffffff"
+                                glowEnabled: false
+                                textShadow: true
+                                opacity: deskLyricBox.lineOpacity
+                                transform: Translate { y: deskLyricBox.lineSlideY }
+                            }
+
+                            // Upcoming next line (or track meta at end of song)
+                            Text {
+                                Layout.fillWidth: true
+                                text: lyricsCard.hasLive
+                                    ? (lyricsCard.nextLine.length > 0 ? lyricsCard.nextLine : ("󰝚  " + MediaService.artist + "  ·  " + MediaService.title))
+                                    : "Hold the quiet, let it glow"
+                                font.family: Theme.fontUi
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                color: Qt.rgba(1.0, 1.0, 1.0, 0.68)
+                                wrapMode: Text.NoWrap
+                                maximumLineCount: 1
+                                elide: Text.ElideRight
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.48)
                             }
                         }
                     }
