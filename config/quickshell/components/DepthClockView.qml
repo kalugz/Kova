@@ -20,9 +20,28 @@ ColumnLayout {
     spacing: Math.max(1, Math.round(2 * scaleFactor))
 
     readonly property string effStyle: ShellState.lockClockStyle || "horizontal"
-    readonly property string customFont: String(ShellState.lockClockFont || "").trim()
+    readonly property string rawClockFont: String(ShellState.lockClockFont || "").trim()
+    readonly property bool isPresetFont: rawClockFont === "" || rawClockFont.startsWith("preset:")
+    readonly property string vectorPreset: {
+        if (rawClockFont === "" || rawClockFont === "preset:modern") return "modern";
+        if (rawClockFont === "preset:rounded") return "rounded";
+        if (rawClockFont === "preset:stencil") return "stencil";
+        if (rawClockFont === "preset:slab") return "slab";
+        if (rawClockFont === "preset:outline") return "outline";
+        return "";
+    }
+    readonly property bool useVectorIos: effStyle === "ios26" && vectorPreset.length > 0
+    readonly property string customFont: {
+        if (rawClockFont === "preset:serif") return ShellState.resolvedSerifFont;
+        if (rawClockFont === "preset:rounded") return ShellState.resolvedRoundedFont;
+        if (rawClockFont === "preset:slab") return ShellState.resolvedSerifFont;
+        if (rawClockFont.startsWith("preset:")) return "";
+        return rawClockFont;
+    }
     readonly property string clockFont: customFont.length > 0 ? customFont : Theme.fontUi
     readonly property string monoClockFont: customFont.length > 0 ? customFont : Theme.fontMono
+    readonly property real effWeight: Math.max(0.0, Math.min(1.0, ShellState.lockClockWeight !== undefined ? ShellState.lockClockWeight : 0.45))
+    readonly property int qtWeight: ShellState.clockQtWeight(effWeight)
     readonly property real effStretch: stretchOverride > 0 ? stretchOverride : (ShellState.lockDepthStretch || 2.05)
     readonly property real _dp: Math.max(0.0, Math.min(1.0, drawProgress))
     readonly property real hourReveal: _dp >= 0.999 ? 1.0 : (function(t){ return t * t * (3 - 2 * t); })(Math.max(0.0, Math.min(1.0, _dp / 0.62)))
@@ -146,7 +165,7 @@ ColumnLayout {
             text: dClock.hoursStr
             font.family: dClock.clockFont
             font.pixelSize: dClock.depthPx
-            font.weight: Font.Medium
+            font.weight: dClock.qtWeight
             font.letterSpacing: -Math.round(dClock.depthPx * 0.025)
             leftPadding: dClock.safePadX
             rightPadding: dClock.safePadX
@@ -161,7 +180,7 @@ ColumnLayout {
             text: dClock.minsStr
             font.family: dClock.clockFont
             font.pixelSize: dClock.depthPx
-            font.weight: Font.Medium
+            font.weight: dClock.qtWeight
             font.letterSpacing: -Math.round(dClock.depthPx * 0.025)
             leftPadding: dClock.safePadX
             rightPadding: dClock.safePadX
@@ -334,16 +353,18 @@ ColumnLayout {
     }
 
     // Style 6: iOS 26 Adaptive Tall Stretch Clock
-    // - Auto font: uniform-stroke vector StretchClockCanvas with stroke-by-stroke draw-in!
-    // - Custom font: tall-stretched typography in the user's chosen typeface!
+    // - Vector presets (Modern / Rounded / Stencil / Slab / Outline): uniform-stroke StretchClockCanvas with variable weight & stroke-by-stroke draw-in!
+    // - Serif or custom system font: tall-stretched typography in the chosen typeface & weight!
     Loader {
-        active: dClock.effStyle === "ios26" && dClock.customFont.length === 0
+        active: dClock.useVectorIos
         visible: active
         Layout.alignment: Qt.AlignHCenter
         sourceComponent: StretchClockCanvas {
             timeText: dClock.hoursStr + ":" + dClock.minsStr
             baseSize: Math.max(24, Math.round(dClock.depthPx * 0.86))
             stretch: dClock.effStretch
+            fontPreset: dClock.vectorPreset
+            weight: dClock.effWeight
             drawProgress: dClock.drawProgress
             hourColor: dClock.hourTint
             minColor: dClock.minTint
@@ -353,7 +374,7 @@ ColumnLayout {
 
     Item {
         id: customIosWrap
-        visible: dClock.effStyle === "ios26" && dClock.customFont.length > 0
+        visible: dClock.effStyle === "ios26" && !dClock.useVectorIos
         Layout.alignment: Qt.AlignHCenter
         readonly property real ys: Math.max(1.05, Math.min(2.40, dClock.effStretch / 1.12))
         readonly property int px: Math.max(24, Math.round(dClock.depthPx * 0.88))
@@ -371,9 +392,9 @@ ColumnLayout {
 
             Text {
                 text: dClock.hoursStr
-                font.family: dClock.customFont
+                font.family: dClock.clockFont
                 font.pixelSize: customIosWrap.px
-                font.weight: Font.Bold
+                font.weight: dClock.qtWeight
                 leftPadding: dClock.safePadX
                 rightPadding: 2
                 color: dClock.hourTint
@@ -385,9 +406,9 @@ ColumnLayout {
 
             Text {
                 text: ":"
-                font.family: dClock.customFont
+                font.family: dClock.clockFont
                 font.pixelSize: Math.round(customIosWrap.px * 0.86)
-                font.weight: Font.Medium
+                font.weight: dClock.qtWeight
                 color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22))
                 Layout.bottomMargin: Math.round(customIosWrap.px * 0.06)
                 opacity: dClock.hourReveal
@@ -395,9 +416,9 @@ ColumnLayout {
 
             Text {
                 text: dClock.minsStr
-                font.family: dClock.customFont
+                font.family: dClock.clockFont
                 font.pixelSize: customIosWrap.px
-                font.weight: Font.Bold
+                font.weight: dClock.qtWeight
                 leftPadding: 2
                 rightPadding: dClock.safePadX
                 color: dClock.minTint

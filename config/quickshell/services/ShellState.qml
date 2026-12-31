@@ -411,6 +411,7 @@ QtObject {
     property alias notifMutedAppsCsv: stateAdapter.notifMutedAppsCsv
     property alias lockClockStyle: stateAdapter.lockClockStyle
     property alias lockClockFont: stateAdapter.lockClockFont
+    property alias lockClockWeight: stateAdapter.lockClockWeight
     property alias lockClockSize: stateAdapter.lockClockSize
     property alias lockClockPosition: stateAdapter.lockClockPosition
     property alias lockDateFormat: stateAdapter.lockDateFormat
@@ -439,6 +440,45 @@ QtObject {
     property bool _lockDepthForceNext: false
     property alias activeProfileId: stateAdapter.activeProfileId
     property string profileStatusMsg: ""
+
+    // Best installed editorial Serif font for the iOS 26 Serif clock preset (0 subprocesses!)
+    readonly property string resolvedSerifFont: {
+        const installed = Qt.fontFamilies() || [];
+        const map = {};
+        for (let i = 0; i < installed.length; i++) {
+            const nm = String(installed[i] || "").trim();
+            if (nm) map[nm.toLowerCase()] = nm;
+        }
+        const cands = ["Playfair Display", "Nimbus Roman", "P052", "URW Bookman", "C059", "Georgia", "Liberation Serif", "Noto Serif", "DejaVu Serif", "serif"];
+        for (let j = 0; j < cands.length; j++) {
+            const hit = map[cands[j].toLowerCase()];
+            if (hit) return hit;
+        }
+        return "serif";
+    }
+
+    // Best installed Rounded/Geometric sans font fallback for non-Canvas clock modes
+    readonly property string resolvedRoundedFont: {
+        const installed = Qt.fontFamilies() || [];
+        const map = {};
+        for (let i = 0; i < installed.length; i++) {
+            const nm = String(installed[i] || "").trim();
+            if (nm) map[nm.toLowerCase()] = nm;
+        }
+        const cands = ["Outfit", "Rubik", "Quicksand", "Nunito", "URW Gothic", "Inter Display", "Inter"];
+        for (let j = 0; j < cands.length; j++) {
+            const hit = map[cands[j].toLowerCase()];
+            if (hit) return hit;
+        }
+        return Theme.fontUi;
+    }
+
+    // Map 0.0..1.0 weight slider cleanly to Qt Font.Weight enum
+    function clockQtWeight(w) {
+        const levels = [Font.Thin, Font.ExtraLight, Font.Light, Font.Normal, Font.Medium, Font.DemiBold, Font.Bold, Font.ExtraBold, Font.Black];
+        const idx = Math.max(0, Math.min(levels.length - 1, Math.round(Math.max(0.0, Math.min(1.0, Number(w))) * (levels.length - 1))));
+        return levels[idx];
+    }
 
     // Installed display/editorial/serif/mono font families for Big Clock Font Picker (0 subprocesses!)
     readonly property var clockFontPresets: {
@@ -2534,6 +2574,7 @@ QtObject {
                 lockDepthEngine: String(stateAdapter.lockDepthEngine || "auto"),
                 lockClockStyle: String(stateAdapter.lockClockStyle || "horizontal"),
                 lockClockFont: String(stateAdapter.lockClockFont || ""),
+                lockClockWeight: Number(stateAdapter.lockClockWeight !== undefined ? stateAdapter.lockClockWeight : 0.45),
                 lockClockPosition: String(stateAdapter.lockClockPosition || "center"),
                 lockClockSize: Number(stateAdapter.lockClockSize || 96),
                 lockDateFormat: String(stateAdapter.lockDateFormat || "full"),
@@ -2784,6 +2825,7 @@ QtObject {
         if (studioEditTab === "lockscreen") {
             stateAdapter.lockClockStyle = "horizontal";
             stateAdapter.lockClockFont = "";
+            stateAdapter.lockClockWeight = 0.45;
             stateAdapter.lockClockSize = 96;
             stateAdapter.lockClockPosition = "center";
             stateAdapter.lockDateFormat = "full";
@@ -4505,6 +4547,7 @@ QtObject {
             property string notifMutedAppsCsv: ""
             property string lockClockStyle: "horizontal"
             property string lockClockFont: ""
+            property real lockClockWeight: 0.45
             property int lockClockSize: 96
             property string lockClockPosition: "center"
             property string lockDateFormat: "full"

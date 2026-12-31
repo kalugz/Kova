@@ -185,17 +185,35 @@ Item {
             }
         }
 
-        readonly property string _customClockFont: String(ShellState.lockClockFont || "").trim()
+        readonly property string _rawClockFont: String(ShellState.lockClockFont || "").trim()
+        readonly property string _vecPreset: {
+            if (_rawClockFont === "" || _rawClockFont === "preset:modern") return "modern";
+            if (_rawClockFont === "preset:rounded") return "rounded";
+            if (_rawClockFont === "preset:stencil") return "stencil";
+            if (_rawClockFont === "preset:slab") return "slab";
+            if (_rawClockFont === "preset:outline") return "outline";
+            return "";
+        }
+        readonly property string _customClockFont: {
+            if (_rawClockFont === "preset:serif") return ShellState.resolvedSerifFont;
+            if (_rawClockFont === "preset:rounded") return ShellState.resolvedRoundedFont;
+            if (_rawClockFont === "preset:slab") return ShellState.resolvedSerifFont;
+            if (_rawClockFont.startsWith("preset:")) return "";
+            return _rawClockFont;
+        }
         readonly property string _clockFam: _customClockFont.length > 0 ? _customClockFont : (ShellState.lockClockStyle === "minimal" ? Theme.fontMono : Theme.fontUi)
+        readonly property int _clockQtWeight: ShellState.clockQtWeight(ShellState.lockClockWeight)
 
         Loader {
-            active: ShellState.lockClockStyle === "ios26" && lpClassicCol._customClockFont.length === 0
+            active: ShellState.lockClockStyle === "ios26" && lpClassicCol._vecPreset.length > 0
             visible: active
             Layout.alignment: Qt.AlignHCenter
             sourceComponent: StretchClockCanvas {
                 timeText: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh:mm" : "HH:mm")
                 baseSize: Math.max(24, Math.round(lpClassicCol.cPx * 0.92))
                 stretch: lpStage.authPreview ? 1.25 : Math.min(2.2, ShellState.lockDepthStretch || 2.05)
+                fontPreset: lpClassicCol._vecPreset
+                weight: ShellState.lockClockWeight
                 hourColor: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32))
                 minColor: Theme.fgSurface
                 colonColor: Theme.primary
@@ -204,7 +222,7 @@ Item {
 
         Item {
             id: lpCustomIosWrap
-            visible: ShellState.lockClockStyle === "ios26" && lpClassicCol._customClockFont.length > 0
+            visible: ShellState.lockClockStyle === "ios26" && lpClassicCol._vecPreset.length === 0
             Layout.alignment: Qt.AlignHCenter
             readonly property real st: lpStage.authPreview ? 1.25 : Math.min(2.2, ShellState.lockDepthStretch || 2.05)
             readonly property real ys: Math.max(1.05, Math.min(2.2, st / 1.12))
@@ -214,9 +232,9 @@ Item {
                 id: lpCustomIosRow
                 spacing: 2
                 transform: Scale { yScale: lpCustomIosWrap.ys; origin.x: lpCustomIosRow.width * 0.5; origin.y: 0 }
-                Text { text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: lpClassicCol._customClockFont; font.pixelSize: lpClassicCol.cPx; font.weight: Font.Bold; color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)) }
-                Text { text: ":"; font.family: lpClassicCol._customClockFont; font.pixelSize: Math.round(lpClassicCol.cPx * 0.84); font.weight: Font.Medium; color: Theme.primary }
-                Text { text: Qt.formatDateTime(prevClock.date, "mm"); font.family: lpClassicCol._customClockFont; font.pixelSize: lpClassicCol.cPx; font.weight: Font.Bold; color: Theme.fgSurface }
+                Text { text: Qt.formatDateTime(prevClock.date, ShellState.use12hClock ? "hh" : "HH"); font.family: lpClassicCol._clockFam; font.pixelSize: lpClassicCol.cPx; font.weight: lpClassicCol._clockQtWeight; color: Qt.tint("#ffffff", Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)) }
+                Text { text: ":"; font.family: lpClassicCol._clockFam; font.pixelSize: Math.round(lpClassicCol.cPx * 0.84); font.weight: lpClassicCol._clockQtWeight; color: Theme.primary }
+                Text { text: Qt.formatDateTime(prevClock.date, "mm"); font.family: lpClassicCol._clockFam; font.pixelSize: lpClassicCol.cPx; font.weight: lpClassicCol._clockQtWeight; color: Theme.fgSurface }
             }
         }
 

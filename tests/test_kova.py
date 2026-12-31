@@ -508,7 +508,16 @@ class TestRepoStaticGates(unittest.TestCase):
         self.assertIn("function resolveScreenName(", ss)
         self.assertIn("function reopenLauncher(", ss)
         self.assertIn("lockClockFont", ss)
+        self.assertIn("lockClockWeight", ss)
         self.assertIn("clockFontPresets", ss)
+        with open(os.path.join(qs_root, "components", "ClockFontPicker.qml"), "r", encoding="utf-8") as f:
+            cfp = f.read()
+        self.assertIn("preset:stencil", cfp)
+        self.assertIn("wedgeCanvas", cfp)
+        with open(os.path.join(qs_root, "components", "StretchClockCanvas.qml"), "r", encoding="utf-8") as f:
+            scc = f.read()
+        self.assertIn("carveStencilCuts", scc)
+        self.assertIn("property real weight:", scc)
         with open(os.path.join(qs_root, "shell.qml"), "r", encoding="utf-8") as f:
             sh = f.read()
         self.assertIn("ShellState.lockTransitioning", sh)

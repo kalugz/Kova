@@ -14,8 +14,8 @@
 - **Desktop Lyrics Widget (`wLyrics`) Sync & Visual Overhaul (`DesktopWidgets.qml`, `MediaService.qml`, `KaraokeLine.qml`):**
   - Fixed a QML animation bug (`target: parent` inside `ParallelAnimation`) that left the bold active lyric line stuck at `opacity: 0.0`, leaving only the small gray upcoming `nextLine` visible (appearing 1 line out of sync).
   - Upgraded `wLyrics` with a live word-by-word synced `KaraokeLine` sweep (`textShadow: true`, `0%` extra GPU FBO), previous/next lyric context lines, tighter `350 ms / 0.20 s` MPRIS drift resync, and immediate anchor reset on track/player changes.
-- **Big Depth Clock & Lockscreen Font Picker (`ShellState.qml`, `DepthClockView.qml`, `LockScreen.qml`, `StudioLockPreview.qml`, `DesktopEditHud.qml`, `Tab14Lockscreen.qml`):**
-  - Added a live **Clock Font** selector in both **Studio Canvas (`SUPER + Alt + W` → Lock Screen)** and **Kova Studio (`SUPER + ,` → Lockscreen)** with auto-detected installed font preview chips (`Qt.fontFamilies()`, zero subprocesses) plus a custom font family input, Undo/Redo support, and full compatibility across **all 6 clock layouts** (including tall-stretched custom typography in `iOS 26` mode!).
+- **iOS 26-Style Visual Big Clock Font & Weight Picker (`ClockFontPicker.qml`, `StretchClockCanvas.qml`, `ShellState.qml`, `DepthClockView.qml`, `LockScreen.qml`, `StudioLockPreview.qml`, `DesktopEditHud.qml`, `Tab14Lockscreen.qml`):**
+  - Added 6 live visual `"12"` numeral style cards (**Modern, Rounded, Stencil, Serif, Slab, Outline**) + the iconic **tapered thin-to-bold Weight Slider** (`lockClockWeight`, ultra-thin hairline → chunky bold) + optional custom system font family input in both **Studio Canvas (`SUPER + Alt + W` → Lock Screen)** and **Kova Studio (`SUPER + ,` → Lockscreen)** — with full Undo/Redo and live support across all 6 clock layouts.
 - **Automated Regression Gates (`tests/test_kova.py`):**
   - Added static checks enforcing slim `Bar.qml` / `VerticalBar.qml` dimensions, lazy `quickshell-glass-drawer`, `quickshell-desktop-no-blur`, `spotify-opaque`, `deskLyricBox` animation target, and `lockClockFont` wiring (22/22 unit tests passing).
 
