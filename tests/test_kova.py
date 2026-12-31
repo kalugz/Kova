@@ -483,13 +483,12 @@ class TestRepoStaticGates(unittest.TestCase):
             bar = f.read()
         self.assertIn("id: islandNotchLoader", bar)
         self.assertIn("CrownBarSurface {", bar)
-        self.assertIn("implicitHeight: baseBarH", bar)
-        self.assertIn('WlrLayershell.namespace: "quickshell-glass-drawer"', bar)
+        self.assertIn("implicitHeight: expandedSurface", bar)
+        self.assertIn(": baseBarH", bar)
 
         with open(os.path.join(qs_root, "components", "VerticalBar.qml"), "r", encoding="utf-8") as f:
             vbar = f.read()
-        self.assertIn("implicitWidth: baseBarW", vbar)
-        self.assertIn('WlrLayershell.namespace: "quickshell-glass-drawer"', vbar)
+        self.assertIn("implicitWidth: hasActiveDrawer ? (barW + 592) : baseBarW", vbar)
 
         with open(os.path.join(REPO_ROOT, "config", "hypr", "modules", "rules.lua"), "r", encoding="utf-8") as f:
             rl = f.read()

@@ -4,8 +4,7 @@
 
 ### Performance Fixes
 - **Slim Idle Bar Layer Surfaces (`Bar.qml`, `VerticalBar.qml`, `rules.lua`):**
-  - Moved docked drawers (`ControlCenter`, `IslandControlCenter`, `MediaPopup`, `AudioPopup`, `SystemMonitorPopup`) and Workspace Hover Peek out of the permanently expanded bar surface into a dedicated lazy-loaded `PanelWindow` (`quickshell-glass-drawer`) that mounts strictly while a drawer is open and unmounts completely when closed.
-  - Shrinks the always-present `quickshell-glass-bar` Wayland layer from `1920 × 916 px` down to **`1920 × 56 px`** on horizontal bars (and `638 × 1080 px` → **`58 × 1080 px`** on vertical rails) — eliminating **~16× unnecessary Kawase blur area** across every active window repaint on both monitors while keeping identical Frosted visuals and zero bar jump.
+  - Dynamically shrinks the idle `quickshell-glass-bar` Wayland layer from `1920 × 916 px` down to **`1920 × 56 px`** on horizontal bars (and `638 × 1080 px` → **`58 × 1080 px`** on vertical rails) whenever drawers/peek are closed, expanding on-demand ONLY while a drawer is open so Bar + Drawer continue sharing **one single Wayland surface & one Kawase blur pass** (`0.00 px` seam, identical shade, **~16× less idle blur area**).
 - **Zero-Blur Bottom Desktop Layer (`rules.lua`):**
   - Added `quickshell-desktop-no-blur` for `quickshell-glass-desktop` (`WlrLayer.Bottom`), matching its documented `0% idle GPU` design so Desktop Depth Clock never triggers full-screen `1920 × 1080` Kawase blur passes behind open windows.
 - **Spotify Opaque / No-Blur Window Rule (`rules.lua`):**
