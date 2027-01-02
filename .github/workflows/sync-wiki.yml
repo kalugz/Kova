@@ -1,0 +1,50 @@
+name: Sync Kova Wiki to GitHub Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wiki/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-wiki:
+    name: Publish wiki/ to GitHub Wiki
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync wiki/ directory to Kova.wiki.git
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          WIKI_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.wiki.git"
+
+          if ! git clone "$WIKI_URL" /tmp/kova-wiki 2>/dev/null; then
+            echo "::warning::GitHub Wiki repository (${REPO}.wiki.git) is not initialized yet."
+            echo "Enable Wiki in Repository Settings -> Features -> Wikis and create one initial page once, then re-run this workflow."
+            exit 0
+          fi
+
+          # Replace markdown pages cleanly while preserving .git
+          find /tmp/kova-wiki -maxdepth 1 -type f -name '*.md' -delete
+          cp -a wiki/*.md /tmp/kova-wiki/
+
+          cd /tmp/kova-wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Wiki is already up to date."
+            exit 0
+          fi
+
+          git add -A
+          git commit -m "docs(wiki): sync from main ($(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD))"
+          git push origin HEAD

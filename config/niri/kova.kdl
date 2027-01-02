@@ -1,0 +1,55 @@
+// Kova Shell integration snippet for Niri (~/.config/niri/kova.kdl)
+// Add this single line to your ~/.config/niri/config.kdl:
+//     include "kova.kdl"
+
+// Autostart Kova Shell, wallpaper daemon, and clipboard history
+spawn-at-startup "kova-shell"
+spawn-at-startup "awww-daemon"
+spawn-at-startup "sh" "-c" "command -v wl-paste >/dev/null && command -v cliphist >/dev/null && exec wl-paste --type text --watch cliphist store"
+spawn-at-startup "sh" "-c" "command -v wl-paste >/dev/null && command -v cliphist >/dev/null && exec wl-paste --type image --watch cliphist store"
+spawn-at-startup "sh" "-c" "command -v qs-eq >/dev/null && qs-eq restore"
+
+binds {
+    // Kova Overlays & Studio
+    Mod+R             { spawn "qs" "ipc" "call" "shell" "toggleLauncher"; }
+    Mod+D             { spawn "qs" "ipc" "call" "shell" "toggleLauncher"; }
+    Mod+Space         { spawn "qs" "ipc" "call" "shell" "toggleControlCenter"; }
+    Mod+A             { spawn "qs" "ipc" "call" "shell" "toggleMediaPopup"; }
+    Mod+Shift+A       { spawn "qs" "ipc" "call" "shell" "toggleAmbient"; }
+    Mod+H             { spawn "qs" "ipc" "call" "shell" "toggleDashboard"; }
+    Mod+Comma         { spawn "qs" "ipc" "call" "shell" "toggleSettings"; }
+    Mod+W             { spawn "qs" "ipc" "call" "shell" "toggleWallpaperPicker"; }
+    Mod+Alt+W         { spawn "qs" "ipc" "call" "shell" "toggleDesktopEdit"; }
+    Mod+Shift+N       { spawn "qs" "ipc" "call" "shell" "toggleNotifications"; }
+    Mod+Shift+V       { spawn "qs" "ipc" "call" "shell" "toggleClipboard"; }
+    Mod+Escape        { spawn "qs" "ipc" "call" "shell" "togglePowerMenu"; }
+    Mod+Slash         { spawn "qs" "ipc" "call" "shell" "toggleCheatSheet"; }
+    Mod+I             { spawn "qs" "ipc" "call" "shell" "toggleAbout"; }
+    Mod+G             { spawn "qs" "ipc" "call" "shell" "toggleNotes"; }
+    Mod+O             { spawn "qs" "ipc" "call" "shell" "openFocusPopup"; }
+    Mod+Period        { spawn "qs" "ipc" "call" "shell" "toggleEmojiPicker"; }
+    Mod+X             { spawn "qs" "ipc" "call" "shell" "togglePrismWheel"; }
+    Mod+Z             { spawn "qs" "ipc" "call" "shell" "toggleOpticalLoupe"; }
+    Mod+Shift+Z       { spawn "qs" "ipc" "call" "shell" "toggleZenMode"; }
+    Mod+Shift+T       { spawn "qs" "ipc" "call" "shell" "toggleMode"; }
+    Mod+Shift+G       { spawn "qs" "ipc" "call" "shell" "toggleGameBar"; }
+    Mod+L             { spawn "qs" "ipc" "call" "shell" "lockScreen"; }
+
+    // Capture Studio & Screen Recording
+    Print             { spawn "qs" "ipc" "call" "shell" "toggleCaptureHub"; }
+    Mod+Shift+P       { spawn "qs" "ipc" "call" "shell" "toggleCaptureHub"; }
+    Mod+Shift+S       { spawn "qs-capture" "region" "annotate"; }
+    Mod+Shift+R       { spawn "qs-record" "start-screen"; }
+    Mod+Alt+R         { spawn "qs-record" "start-region"; }
+
+    // Audio & Brightness
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "-l" "1" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
+    XF86MonBrightnessUp  allow-when-locked=true { spawn "qs" "ipc" "call" "shell" "stepBrightness" "5"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "qs" "ipc" "call" "shell" "stepBrightness" "-5"; }
+    XF86AudioPlay        allow-when-locked=true { spawn "playerctl" "play-pause"; }
+    XF86AudioNext        allow-when-locked=true { spawn "playerctl" "next"; }
+    XF86AudioPrev        allow-when-locked=true { spawn "playerctl" "previous"; }
+}

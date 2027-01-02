@@ -24,6 +24,7 @@
 
 <p>
   <a href="https://kalugz.github.io/Kova">Website</a> &middot;
+  <a href="https://github.com/kalugz/Kova/wiki">Wiki</a> &middot;
   <a href="#installation">Installation</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#gallery">Gallery</a> &middot;
@@ -59,7 +60,7 @@
 
 | Distro / Family | Status | Installation Method |
 | :--- | :---: | :--- |
-| **Arch / CachyOS / EndeavourOS / Garuda / Manjaro / Artix** | Tested | AUR (`kova-shell` / `kova-shell-git`) or automatic (`pacman` + `paru` / `yay`) |
+| **Arch / CachyOS / EndeavourOS / Garuda / Manjaro / Artix** | Tested | Official `[kova]` pacman repo, local `makepkg -si`, or automatic (`get.sh`) |
 | **Gentoo Linux (OpenRC + elogind & systemd)** | Tested | Automatic (`emerge` + `guru` / `hyproverlay`, optional `--binpkg`) |
 | **Fedora** | Tested | Automatic (`dnf` + COPR) |
 | **openSUSE Tumbleweed / Slowroll** | Tested | Automatic (`zypper` + OBS) |
@@ -79,6 +80,7 @@ Pass flags after `--` (for example, safe preview or Gentoo binary packages):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash -s -- --wm niri
 curl -fsSL https://raw.githubusercontent.com/kalugz/Kova/main/get.sh | bash -s -- --binpkg
 ```
 
@@ -101,24 +103,28 @@ Existing configs are automatically backed up to `~/.local/share/kova/backups/` b
 ./uninstall.sh                         # remove symlinks and optionally restore the latest backup
 ```
 
-### Arch Linux (AUR / `makepkg`)
+### Arch Linux & CachyOS (Official `[kova]` Pacman Repo / `makepkg`)
 
-PKGBUILDs for **`kova-shell`** (tagged releases) and **`kova-shell-git`** (`main`) are included under [`packaging/aur/`](packaging/aur/):
+Add the automated `[kova]` pacman repository to `/etc/pacman.conf` (built directly from `packaging/aur/kova-shell` via GitHub Actions):
+
+```ini
+[kova]
+SigLevel = Optional TrustAll
+Server = https://github.com/kalugz/Kova/releases/download/arch-repo
+```
+
+Then install via `pacman` (install `quickshell` first via CachyOS repos or `paru`/`yay`):
 
 ```bash
-# Build & install locally via makepkg (or once published to AUR: paru -S kova-shell)
-cd ~/Kova/packaging/aur/kova-shell && makepkg -si
+paru -S --needed quickshell matugen awww python-pillow
+sudo pacman -Syu kova-shell
 
 # Initialize your ~/.config files (with automatic timestamped backup) & launch
-kova-init                # or: kova-init --quickshell-only
+kova-init                # Hyprland full setup (or: kova-init --wm niri / --quickshell-only)
 kova-shell               # uses ~/.config/quickshell first, falls back to /usr/share/kova
 ```
 
-After upgrading the package, refresh your user configs while preserving `state.json`, monitors, notes, todos, and profiles:
-
-```bash
-kova-init --merge && kova-ctl restart
-```
+*(Prefer building locally? Run `cd ~/Kova/packaging/aur/kova-shell && makepkg -si`. After future `pacman -Syu` upgrades, run `kova-init --merge && kova-ctl restart` to sync defaults while preserving `state.json`, monitors, notes, todos, and profiles.)*
 
 <details>
 <summary>Gentoo Linux notes (OpenRC + elogind &amp; systemd)</summary>

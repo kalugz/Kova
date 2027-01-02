@@ -12,6 +12,7 @@ AUTO_YES=false
 GENTOO_BINPKG=false
 DEVICE_TYPE="auto"
 GPU_MODE="auto"
+WM_CHOICE="auto"
 
 C_CYAN='\033[1;36m'
 C_BOLD='\033[1m'
@@ -39,6 +40,7 @@ Options:
   -y, --yes      Non-interactive mode (accept prompts automatically)
   --desktop      Desktop PC profile (skip laptop brightness/power-profile packages)
   --laptop       Laptop profile (include brightnessctl and power-profiles-daemon)
+  --wm <choice>  Window manager: hyprland (default) or niri
   --gpu <mode>   GPU driver setup: auto (default), nvidia, amd, intel, none
   --skip-gpu     Skip automatic GPU driver detection and installation
   --binpkg       Gentoo only: pass --getbinpkg to emerge (use configured binhost)
@@ -67,10 +69,30 @@ while [[ $# -gt 0 ]]; do
             esac
             shift 2
             ;;
+        --wm|--compositor)
+            if [[ $# -lt 2 ]]; then
+                err "--wm requires an argument: hyprland or niri"
+                exit 1
+            fi
+            WM_CHOICE="${2,,}"
+            case "$WM_CHOICE" in
+                auto|hyprland|niri) ;;
+                *) err "Invalid --wm value: $2 (expected hyprland|niri)"; exit 1 ;;
+            esac
+            shift 2
+            ;;
         -h|--help)      usage; exit 0 ;;
         *)              err "Unknown option: $1"; usage; exit 1 ;;
     esac
 done
+
+if [[ "$WM_CHOICE" == "auto" ]]; then
+    if [[ -n "${NIRI_SOCKET:-}" && -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+        WM_CHOICE="niri"
+    else
+        WM_CHOICE="hyprland"
+    fi
+fi
 
 if [[ "$DEVICE_TYPE" == "auto" ]]; then
     if compgen -G "/sys/class/power_supply/BAT*" >/dev/null 2>&1; then
@@ -890,15 +912,21 @@ install_deps() {
     local priv
     priv="$(detect_priv_esc)"
 
-    info "Detected distro family: $family (init: $(detect_init_system), device profile: $DEVICE_TYPE)"
+    info "Detected distro family: $family (init: $(detect_init_system), WM: $WM_CHOICE, device profile: $DEVICE_TYPE)"
 
     case "$family" in
         arch)
             # Core compositor, Quickshell, Matugen v4, wallpaper daemon, PipeWire DSP EQ,
             # media/cava, capture/recording, clipboard, Wi-Fi/BT, terminal/shell & fonts.
-            local official_pkgs=(
+            local wm_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
                 xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+            )
+            if [[ "$WM_CHOICE" == "niri" ]]; then
+                wm_pkgs=(niri xdg-desktop-portal-gnome xdg-desktop-portal-gtk)
+            fi
+            local official_pkgs=(
+                "${wm_pkgs[@]}"
                 quickshell matugen awww
                 lua python python-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-pulse wireplumber playerctl cava
@@ -1029,9 +1057,15 @@ install_deps() {
                 warn "DNF 'copr' plugin is unavailable; Hyprland/Quickshell/Matugen require COPR repos on Fedora."
             fi
 
-            local fed_pkgs=(
+            local fed_wm_pkgs=(
                 hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
                 xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+            )
+            if [[ "$WM_CHOICE" == "niri" ]]; then
+                fed_wm_pkgs=(niri xdg-desktop-portal-gnome xdg-desktop-portal-gtk)
+            fi
+            local fed_pkgs=(
+                "${fed_wm_pkgs[@]}"
                 quickshell matugen awww
                 lua python3 python3-pillow git curl jq xdg-utils libnotify
                 pipewire pipewire-utils pipewire-pulseaudio wireplumber playerctl cava
@@ -1080,8 +1114,12 @@ install_deps() {
                 run ${priv:+$priv} zypper --non-interactive --gpg-auto-import-keys refresh || true
             fi
 
+            local suse_wm_pkgs=(hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent)
+            if [[ "$WM_CHOICE" == "niri" ]]; then
+                suse_wm_pkgs=(niri xdg-desktop-portal-gnome)
+            fi
             local suse_core_pkgs=(
-                hyprland hyprlock hypridle hyprsunset hyprpicker hyprpolkitagent
+                "${suse_wm_pkgs[@]}"
                 awww lua54 python3 python3-Pillow git curl jq xdg-utils libnotify-tools opi
                 pipewire pipewire-tools pipewire-pulseaudio wireplumber playerctl cava
                 grim slurp wf-recorder cliphist wl-clipboard
@@ -1124,9 +1162,15 @@ install_deps() {
             mapfile -t eflags < <(gentoo_emerge_flags)
 
             # Step 2: Core Gentoo tree packages (avoid compiling Firefox from source; use firefox-bin if absent)
-            local gentoo_base_candidates=(
+            local gentoo_wm_pkgs=(
                 gui-wm/hyprland gui-apps/hyprlock gui-apps/hypridle
-                gui-apps/hyprsunset gui-apps/hyprpicker
+                gui-apps/hyprsunset gui-apps/hyprpicker gui-libs/xdg-desktop-portal-hyprland
+            )
+            if [[ "$WM_CHOICE" == "niri" ]]; then
+                gentoo_wm_pkgs=(gui-wm/niri)
+            fi
+            local gentoo_base_candidates=(
+                "${gentoo_wm_pkgs[@]}"
                 dev-lang/lua dev-lang/python dev-python/pillow dev-vcs/git net-misc/curl app-misc/jq
                 x11-misc/xdg-utils x11-libs/libnotify
                 media-video/pipewire media-video/wireplumber media-sound/playerctl media-sound/cava
@@ -1136,7 +1180,6 @@ install_deps() {
                 app-shells/zsh app-shells/starship app-shells/zsh-autosuggestions app-shells/zsh-syntax-highlighting
                 app-misc/fastfetch sys-apps/eza app-shells/zoxide app-shells/fzf sys-apps/fd sys-apps/ripgrep
                 dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtwayland dev-qt/qtimageformats x11-themes/adw-gtk3
-                gui-libs/xdg-desktop-portal-hyprland
                 media-fonts/inter media-fonts/jetbrains-mono media-libs/fontconfig
             )
             # Polkit GUI agent: prefer hyprpolkitagent if an overlay provides it, else lightweight Qt6 lxqt-policykit
@@ -1328,8 +1371,17 @@ verify_runtime() {
     info "Verifying runtime binaries, DSP modules, and fonts..."
     local missing=0
 
-    # 1. Core compositor: Hyprland (>= 0.57 required for native Lua config)
-    if command -v Hyprland >/dev/null 2>&1 || command -v hyprland >/dev/null 2>&1; then
+    # 1. Core compositor: Hyprland (>= 0.57 Lua) or Niri
+    if [[ "$WM_CHOICE" == "niri" ]]; then
+        if command -v niri >/dev/null 2>&1; then
+            local niri_ver
+            niri_ver="$(niri --version 2>/dev/null | head -n1 || echo "niri")"
+            ok "Niri found ($niri_ver)"
+        else
+            err "Niri is NOT installed (selected --wm niri)"
+            missing=1
+        fi
+    elif command -v Hyprland >/dev/null 2>&1 || command -v hyprland >/dev/null 2>&1; then
         local hypr_raw hypr_ver
         hypr_raw="$(Hyprland --version 2>/dev/null || hyprland --version 2>/dev/null || hyprctl version 2>/dev/null || true)"
         hypr_ver="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$hypr_raw" | head -n1 || true)"

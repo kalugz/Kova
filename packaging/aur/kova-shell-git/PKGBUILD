@@ -3,12 +3,11 @@ _pkgname=kova-shell
 pkgname="${_pkgname}-git"
 pkgver=5.0.1.r0.gb3d5a40
 pkgrel=1
-pkgdesc="Material 3 Expressive Wayland desktop shell for Hyprland (Lua) and Quickshell (Qt6/QML) (git main)"
+pkgdesc="Material 3 Expressive Wayland desktop shell for Hyprland (Lua), Niri and Quickshell (Qt6/QML) (git main)"
 arch=('any')
 url="https://github.com/kalugz/Kova"
 license=('MIT')
 depends=(
-    'hyprland>=0.57'
     'quickshell'
     'qt6-base'
     'qt6-declarative'
@@ -28,6 +27,8 @@ depends=(
 )
 makedepends=('git')
 optdepends=(
+    'hyprland: Hyprland 0.57+ Lua compositor backend (full Kawase blur, GPU shaders & Display Studio)'
+    'niri: Niri scrollable-tiling Wayland compositor backend (Multi-WM event-stream)'
     'matugen: Material You v4 dynamic color generation from wallpapers'
     'awww: smooth animated Wayland wallpaper transitions (swww successor)'
     'python-pillow: Depth Lockscreen subject cutout, color grading and wallpaper thumbnails'

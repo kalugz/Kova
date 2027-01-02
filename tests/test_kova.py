@@ -721,6 +721,27 @@ class TestRepoStaticGates(unittest.TestCase):
         self.assertIn("kova.theme", w_qml)
         self.assertIn("kova.compositor", w_qml)
 
+        # 8. Installer --wm niri support, Arch pacman [kova] repo workflow & GitHub Wiki sources
+        self.assertTrue(os.path.isfile(os.path.join(REPO_ROOT, "config", "niri", "kova.kdl")))
+        for script_rel in ("install.sh", "deps.sh", "local/bin/kova-init", "scripts/kova-tui-installer.py"):
+            with open(os.path.join(REPO_ROOT, script_rel), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("--wm", txt, f"Missing --wm option in {script_rel}")
+            self.assertIn("niri", txt, f"Missing niri handling in {script_rel}")
+
+        for wf in (".github/workflows/arch-repo.yml", ".github/workflows/sync-wiki.yml"):
+            self.assertTrue(os.path.isfile(os.path.join(REPO_ROOT, wf)), f"Missing workflow {wf}")
+        with open(os.path.join(REPO_ROOT, "packaging", "aur", "kova-shell", "PKGBUILD"), "r", encoding="utf-8") as f:
+            pb = f.read()
+        self.assertIn("'niri:", pb)
+        self.assertIn("'hyprland:", pb)
+        for page in (
+            "Home.md", "_Sidebar.md", "Installation.md",
+            "Multi-WM-Hyprland-and-Niri.md", "Custom-Widgets-and-Plugins.md",
+            "Kova-Studio-and-Canvas.md", "CLI-and-Troubleshooting.md",
+        ):
+            self.assertTrue(os.path.isfile(os.path.join(REPO_ROOT, "wiki", page)), f"Missing wiki/{page}")
+
     def test_bash_and_python_syntax_all_scripts(self):
         for rel in (
             "install.sh", "deps.sh", "get.sh", "uninstall.sh", "sync-from-system.sh",

@@ -90,6 +90,10 @@ I18N = {
         "surface_frosted": "Frosted (Silk Frost · Kawase Blur)",
         "surface_solid": "Pure Solid (Matowy · 0% GPU)",
         "gpu_label": "Sterowniki GPU",
+        "wm_label": "Kompozytor Wayland",
+        "wm_hypr_desc": "Hyprland 0.57+ (Lua) — pełny Kawase blur, GPU shadery i Display Studio.",
+        "wm_niri_desc": "Niri (scrollable tiling) — natywny event-stream (0% pollingu) + ~/.config/niri/kova.kdl.",
+        "sum_wm": "Kompozytor (WM)",
         "binpkg_title": "Gentoo Portage --binpkg",
         "binpkg_desc": "Użyj pakietów binarnych (--getbinpkg) dla znacznie szybszej instalacji na Gentoo.",
         "lang_pl_desc": "Interfejs kreatora oraz domyślny język Kova Studio po polsku.",
@@ -165,6 +169,10 @@ I18N = {
         "surface_frosted": "Frosted (Silk Frost · Kawase Blur)",
         "surface_solid": "Pure Solid (Matte · 0% GPU)",
         "gpu_label": "GPU Drivers",
+        "wm_label": "Wayland Compositor",
+        "wm_hypr_desc": "Hyprland 0.57+ (Lua) — full Kawase blur, GPU shaders & Display Studio.",
+        "wm_niri_desc": "Niri (scrollable tiling) — native event-stream (0% polling) + ~/.config/niri/kova.kdl.",
+        "sum_wm": "Compositor (WM)",
         "binpkg_title": "Gentoo Portage --binpkg",
         "binpkg_desc": "Prefer Portage binary packages (--getbinpkg) for much faster Gentoo installs.",
         "lang_pl_desc": "Interfejs kreatora oraz domyślny język Kova Studio po polsku.",
@@ -267,7 +275,10 @@ def probe_system():
         gpus.append("Intel")
     gpu_label = " + ".join(gpus) if gpus else "Auto"
 
-    has_core_deps = all(shutil.which(b) for b in ("Hyprland", "quickshell", "matugen"))
+    has_hyprland = bool(shutil.which("Hyprland") or shutil.which("hyprland"))
+    has_niri = bool(shutil.which("niri"))
+    detected_wm = "niri" if (os.environ.get("NIRI_SOCKET") or (has_niri and not has_hyprland)) else "hyprland"
+    has_core_deps = all(shutil.which(b) for b in ("quickshell", "matugen")) and (has_hyprland or has_niri)
     cur_shell = os.path.basename(os.environ.get("SHELL", ""))
     is_zsh = cur_shell == "zsh"
     sddm_installed = os.path.isfile("/usr/share/sddm/themes/kova/Main.qml")
@@ -284,6 +295,9 @@ def probe_system():
         "init": init_sys,
         "is_laptop": is_laptop,
         "gpu_label": gpu_label,
+        "has_hyprland": has_hyprland,
+        "has_niri": has_niri,
+        "detected_wm": detected_wm,
         "has_core_deps": has_core_deps,
         "is_zsh": is_zsh,
         "sddm_installed": sddm_installed,
@@ -664,6 +678,9 @@ class KovaInstallerApp:
         self.anim_frame = 0
 
         self.device = args.device or ("laptop" if self.sys["is_laptop"] else "desktop")
+        self.wm_modes = ["hyprland", "niri"]
+        req_wm = (args.wm or "").lower()
+        self.wm = req_wm if req_wm in self.wm_modes else self.sys["detected_wm"]
         self.gpu_modes = ["auto", "amd", "intel", "nvidia", "none"]
         self.gpu_mode = args.gpu if args.gpu in self.gpu_modes else "auto"
         self.gentoo_binpkg = bool(args.binpkg or self.sys["is_gentoo"])
@@ -842,7 +859,7 @@ class KovaInstallerApp:
         if self.step == 0:
             return ["pl", "en"]
         if self.step == 1:
-            items = ["desktop", "laptop", "gpu"]
+            items = ["desktop", "laptop", "wm", "gpu"]
             if self.sys["is_gentoo"]:
                 items.append("binpkg")
             return items
@@ -918,17 +935,21 @@ class KovaInstallerApp:
             body.append("")
             pc_badge = self.t("detected") if not self.sys["is_laptop"] else ""
             lap_badge = self.t("detected") if self.sys["is_laptop"] else ""
+            wm_lbl = "Hyprland (Lua)" if self.wm == "hyprland" else "Niri"
+            wm_badge = self.t("detected") if self.wm == self.sys["detected_wm"] else "Space / ← →"
+            wm_desc = self.t("wm_hypr_desc") if self.wm == "hyprland" else self.t("wm_niri_desc")
             gpu_desc = f"Space / ← → :  auto ({self.sys['gpu_label']})  ·  amd  ·  intel  ·  nvidia  ·  none"
             blocks = [
                 self.render_card(w, self.t("pc_title"), pc_badge, C_CYAN, self.t("pc_desc"), self.cursor == 0, self.device == "desktop", thumb_bar("desktop", self.cursor == 0)),
                 self.render_card(w, self.t("lap_title"), lap_badge, C_CYAN, self.t("lap_desc"), self.cursor == 1, self.device == "laptop", thumb_bar("laptop", self.cursor == 1)),
-                self.render_card(w, f"{self.t('gpu_label')}: {self.gpu_mode.upper()}", self.sys["gpu_label"] if self.gpu_mode == "auto" else "", C_AMBER, gpu_desc, self.cursor == 2, self.gpu_mode != "none", None),
+                self.render_card(w, f"{self.t('wm_label')}: {wm_lbl}", wm_badge, C_CYAN, wm_desc, self.cursor == 2, True, None),
+                self.render_card(w, f"{self.t('gpu_label')}: {self.gpu_mode.upper()}", self.sys["gpu_label"] if self.gpu_mode == "auto" else "", C_AMBER, gpu_desc, self.cursor == 3, self.gpu_mode != "none", None),
             ]
             if self.sys["is_gentoo"]:
                 blocks.append(self.render_card(
                     w, self.t("binpkg_title"), self.t("recommended"), C_AMBER,
-                    self.t("binpkg_desc"), self.cursor == 3, self.gentoo_binpkg,
-                    thumb_bar("gentoo", self.cursor == 3)
+                    self.t("binpkg_desc"), self.cursor == 4, self.gentoo_binpkg,
+                    thumb_bar("gentoo", self.cursor == 4)
                 ))
             body.extend(self._fit_cards(blocks, avail_cards))
             return self.build_frame(body, self.t("footer_wizard"))
@@ -1008,6 +1029,7 @@ class KovaInstallerApp:
 
         rows_info = [
             (self.t("sum_os"), f"{self.sys['os_name']} ({self.sys['init']})"),
+            (self.t("sum_wm"), "Hyprland (0.57+ Lua)" if self.wm == "hyprland" else "Niri (Multi-WM)"),
             (self.t("sum_hw"), f"{self.device.upper()}  ·  GPU: {self.gpu_mode.upper()} ({self.sys['gpu_label']})"),
             (self.t("sum_style"), f"{bar_lbl}  ·  {surf_lbl}"),
             (self.t("sum_lang"), "Polski (pl)" if self.lang == "pl" else "English (en)"),
@@ -1059,6 +1081,10 @@ class KovaInstallerApp:
                     self.device = "desktop"
                 elif cur_id == "laptop":
                     self.device = "laptop"
+                elif cur_id == "wm":
+                    idx = self.wm_modes.index(self.wm)
+                    delta = -1 if key == "LEFT" else 1
+                    self.wm = self.wm_modes[(idx + delta) % len(self.wm_modes)]
                 elif cur_id == "gpu":
                     idx = self.gpu_modes.index(self.gpu_mode)
                     delta = -1 if key == "LEFT" else 1
@@ -1398,7 +1424,7 @@ class KovaInstallerApp:
 
             # Stage 1: Dependencies (deps.sh) (10 -> 45%) — streams LIVE inside the TUI!
             if self.do_deps and os.path.isfile(DEPS_SH):
-                deps_cmd = ["bash", DEPS_SH, "--yes", f"--{self.device}", "--gpu", self.gpu_mode]
+                deps_cmd = ["bash", DEPS_SH, "--yes", f"--{self.device}", "--wm", self.wm, "--gpu", self.gpu_mode]
                 if self.sys["is_gentoo"] and self.gentoo_binpkg:
                     deps_cmd.append("--binpkg")
                 if self.dry_run:
@@ -1422,7 +1448,7 @@ class KovaInstallerApp:
 
             # Stage 2: Symlinks, backups & Zsh default shell via install.sh --no-tui --yes --skip-deps (45 -> 72%)
             if self.do_links:
-                inst_cmd = ["bash", INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--gpu", self.gpu_mode]
+                inst_cmd = ["bash", INSTALL_SH, "--no-tui", "--yes", "--skip-deps", f"--{self.device}", "--wm", self.wm, "--gpu", self.gpu_mode]
                 if not self.do_zsh:
                     inst_cmd.append("--no-chsh")
                 if self.dry_run:
@@ -1463,7 +1489,7 @@ class KovaInstallerApp:
 
             # Stage 5: Final Runtime Verification via deps.sh --check-only (92 -> 100%)
             if os.path.isfile(DEPS_SH):
-                self._run_streamed_stage(["bash", DEPS_SH, "--check-only", f"--{self.device}"], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
+                self._run_streamed_stage(["bash", DEPS_SH, "--check-only", f"--{self.device}", "--wm", self.wm], env, stages, 5, 92, 100, logs, start_ts, "deps.sh --check-only")
             else:
                 stages[5]["state"] = "done"
         finally:
@@ -1516,6 +1542,7 @@ def parse_args():
     p.add_argument("--desktop", "--pc", dest="device", action="store_const", const="desktop")
     p.add_argument("--laptop", dest="device", action="store_const", const="laptop")
     p.add_argument("--gpu", default="auto")
+    p.add_argument("--wm", "--compositor", dest="wm", default="")
     p.add_argument("--skip-gpu", dest="gpu", action="store_const", const="none")
     p.add_argument("--binpkg", "--gentoo-binpkg", dest="binpkg", action="store_true")
     p.add_argument("--dm", "--login-manager", dest="dm", default="none")

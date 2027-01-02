@@ -11,6 +11,7 @@ BACKUP_DIR="$BACKUP_ROOT/init-$TIMESTAMP"
 
 MODE="init" # init | merge
 QUICKSHELL_ONLY=0
+WM_CHOICE="hyprland"
 WITH_ZSHRC=0
 DRY_RUN=0
 AUTO_YES=0
@@ -43,6 +44,7 @@ Options:
                      notes, todos, profiles, and user_*.lua rules/keybinds
   --quickshell-only  Install/update only Quickshell and Matugen configs (leaves
                      existing Hyprland, Kitty, Neovim, btop, etc. untouched)
+  --wm <choice>      Window manager config: hyprland (default) or niri
   --with-zshrc       Also copy Kova's default zshrc to ~/.zshrc (with backup)
   -n, --dry-run      Preview actions without modifying any files
   -y, --yes          Skip interactive confirmation prompt
@@ -54,6 +56,18 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --merge|--upgrade)  MODE="merge"; shift ;;
         --quickshell-only)  QUICKSHELL_ONLY=1; shift ;;
+        --wm|--compositor)
+            if [[ $# -lt 2 ]]; then
+                err "--wm requires an argument: hyprland or niri"
+                exit 1
+            fi
+            WM_CHOICE="${2,,}"
+            case "$WM_CHOICE" in
+                hyprland|niri) ;;
+                *) err "Invalid --wm value '$2' (use: hyprland or niri)"; exit 1 ;;
+            esac
+            shift 2
+            ;;
         --with-zshrc)       WITH_ZSHRC=1; shift ;;
         -n|--dry-run)       DRY_RUN=1; shift ;;
         -y|--yes)           AUTO_YES=1; shift ;;
@@ -101,6 +115,9 @@ KOVA_VER="5.1.0"
 if [[ "$QUICKSHELL_ONLY" == "1" ]]; then
     CONFIG_DIRS=(quickshell matugen)
     COPY_STARSHIP=0
+elif [[ "$WM_CHOICE" == "niri" ]]; then
+    CONFIG_DIRS=(niri quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0)
+    COPY_STARSHIP=1
 else
     CONFIG_DIRS=(hypr quickshell matugen kitty nvim fastfetch btop qt6ct gtk-3.0 gtk-4.0)
     COPY_STARSHIP=1
@@ -192,6 +209,19 @@ for dir in "${CONFIG_DIRS[@]}"; do
     dst_real="$(readlink -f "$dst" 2>/dev/null || true)"
     if [[ -n "$src_real" && "$src_real" == "$dst_real" ]]; then
         info "Skipping $dir (already symlinked to $src_real)"
+        continue
+    fi
+
+    # For Niri, only install kova.kdl so we never overwrite the user's existing ~/.config/niri/config.kdl
+    if [[ "$dir" == "niri" && -f "$src/kova.kdl" ]]; then
+        run mkdir -p "$dst"
+        if [[ -e "$dst/kova.kdl" || -L "$dst/kova.kdl" ]]; then
+            backup_path "$dst/kova.kdl" "config/niri/kova.kdl"
+            run rm -f "$dst/kova.kdl"
+        fi
+        run cp -aL "$src/kova.kdl" "$dst/kova.kdl"
+        run chmod u+w "$dst/kova.kdl"
+        ok "Installed $dst/kova.kdl (add 'include \"kova.kdl\"' to ~/.config/niri/config.kdl)"
         continue
     fi
 

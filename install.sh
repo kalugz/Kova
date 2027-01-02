@@ -74,6 +74,7 @@ GENTOO_BINPKG=false
 ORIG_ARGS=("$@")
 DEVICE_TYPE=""
 GPU_MODE=""
+WM_CHOICE="hyprland"
 LOGIN_MANAGER="none"
 ONLY_DM=false
 BACKUP_CREATED=false
@@ -104,6 +105,7 @@ Options:
   -y, --yes      Non-interactive mode (accept prompts automatically)
   --desktop      Pass Desktop PC profile to deps.sh
   --laptop       Pass Laptop profile to deps.sh
+  --wm <choice>  Window manager backend: hyprland (default, Lua) or niri
   --gpu <mode>   Pass GPU driver mode to deps.sh (auto|nvidia|amd|intel|none)
   --skip-gpu     Skip automatic GPU driver detection/installation in deps.sh
   --binpkg       Gentoo only: pass --getbinpkg to emerge in deps.sh
@@ -130,6 +132,18 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             GPU_MODE="${2,,}"
+            shift 2
+            ;;
+        --wm|--compositor)
+            if [[ $# -lt 2 ]]; then
+                err "--wm requires an argument: hyprland or niri"
+                exit 1
+            fi
+            WM_CHOICE="${2,,}"
+            case "$WM_CHOICE" in
+                hyprland|niri) ;;
+                *) err "Invalid --wm value '$2' (use: hyprland or niri)"; exit 1 ;;
+            esac
             shift 2
             ;;
         --dm|--login-manager)
@@ -259,6 +273,7 @@ print_banner_and_confirm() {
     printf "${C_CYAN}  ║${C_RESET}  ${C_BOLD}KOVA${C_RESET} ${C_DIM}v%-5s — Material 3 Expressive Shell Installer${C_RESET}    ${C_CYAN}║${C_RESET}\n" "$kova_ver"
     printf "${C_CYAN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
     printf "  ${C_DIM}OS      :${C_RESET} %s (${C_DIM}init:${C_RESET} %s)\n" "$os_name" "$init_name"
+    printf "  ${C_DIM}WM      :${C_RESET} %s\n" "$WM_CHOICE"
     printf "  ${C_DIM}Profile :${C_RESET} %s\n" "$profile_name"
     printf "  ${C_DIM}GPU     :${C_RESET} %s\n" "$gpu_name"
     printf "  ${C_DIM}Repo    :${C_RESET} %s\n" "$REPO_DIR_CANON"
@@ -312,6 +327,10 @@ link_configs() {
     local entry rel_src dst src current_target expected_target
     for entry in "${LINKS[@]}"; do
         IFS='|' read -r rel_src dst <<< "$entry"
+        if [[ "$WM_CHOICE" == "niri" && "$rel_src" == "config/hypr" ]]; then
+            rel_src="config/niri/kova.kdl"
+            dst="$CONFIG_DIR/niri/kova.kdl"
+        fi
         src="$REPO_DIR/$rel_src"
 
         if [[ ! -e "$src" ]]; then
@@ -339,6 +358,16 @@ link_configs() {
 }
 
 patch_hyprland() {
+    if [[ "$WM_CHOICE" == "niri" ]]; then
+        local niri_cfg="$CONFIG_DIR/niri/config.kdl"
+        if [[ -f "$niri_cfg" ]] && grep -Fq 'kova.kdl' "$niri_cfg"; then
+            ok "Niri config already includes kova.kdl ($niri_cfg)."
+        else
+            info "Niri selected: add 'include \"kova.kdl\"' to $niri_cfg to autostart Kova Shell & binds."
+        fi
+        return
+    fi
+
     local hypr_dir="$CONFIG_DIR/hypr"
     local repo_hypr="$REPO_DIR_CANON/config/hypr"
 
@@ -732,7 +761,11 @@ print_quickstart() {
     printf "${C_GREEN}  ╔══════════════════════════════════════════════════════════╗${C_RESET}\n"
     printf "${C_GREEN}  ║${C_RESET}  ${C_BOLD}Kova installation complete!${C_RESET}                             ${C_GREEN}║${C_RESET}\n"
     printf "${C_GREEN}  ╚══════════════════════════════════════════════════════════╝${C_RESET}\n"
-    printf "  ${C_BOLD}Next step:${C_RESET} Log out and select Hyprland (or run ${C_CYAN}hyprctl reload${C_RESET})\n"
+    if [[ "$WM_CHOICE" == "niri" ]]; then
+        printf "  ${C_BOLD}Next step:${C_RESET} Add ${C_CYAN}include \"kova.kdl\"${C_RESET} to ${C_CYAN}~/.config/niri/config.kdl${C_RESET} and start ${C_CYAN}niri-session${C_RESET} (or ${C_CYAN}kova-shell${C_RESET})\n"
+    else
+        printf "  ${C_BOLD}Next step:${C_RESET} Log out and select Hyprland (or run ${C_CYAN}hyprctl reload${C_RESET})\n"
+    fi
 
     if is_gentoo && [[ "$(detect_init_system)" == "openrc" ]]; then
         printf "\n  ${C_YELLOW}${C_BOLD}Gentoo OpenRC Tips:${C_RESET}\n"
@@ -765,6 +798,7 @@ main() {
             $DRY_RUN && deps_args+=(--dry-run)
             $AUTO_YES && deps_args+=(--yes)
             $GENTOO_BINPKG && deps_args+=(--binpkg)
+            deps_args+=(--wm "$WM_CHOICE")
             [[ -n "$DEVICE_TYPE" ]] && deps_args+=("--$DEVICE_TYPE")
             [[ -n "$GPU_MODE" ]] && deps_args+=(--gpu "$GPU_MODE")
             KOVA_FROM_INSTALLER=1 "$REPO_DIR/deps.sh" "${deps_args[@]}" || warn "Dependency check reported issues; continuing with config setup."
