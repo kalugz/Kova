@@ -101,15 +101,20 @@ Existing configs are automatically backed up to `~/.local/share/kova/backups/` b
 ./uninstall.sh                         # remove symlinks and optionally restore the latest backup
 ```
 
-### Arch Linux (AUR)
+### Arch Linux (AUR / `makepkg`)
+
+PKGBUILDs for **`kova-shell`** (tagged releases) and **`kova-shell-git`** (`main`) are included under [`packaging/aur/`](packaging/aur/):
 
 ```bash
-paru -S kova-shell       # tagged release (or: paru -S kova-shell-git for main)
-kova-init                # copy default configs to ~/.config (with automatic backup)
-kova-shell               # start Quickshell (or run `kova-init --quickshell-only` first)
+# Build & install locally via makepkg (or once published to AUR: paru -S kova-shell)
+cd ~/Kova/packaging/aur/kova-shell && makepkg -si
+
+# Initialize your ~/.config files (with automatic timestamped backup) & launch
+kova-init                # or: kova-init --quickshell-only
+kova-shell               # uses ~/.config/quickshell first, falls back to /usr/share/kova
 ```
 
-After upgrading the AUR package (`paru -Syu`), refresh your user configs while preserving `state.json`, monitors, notes, todos, and profiles:
+After upgrading the package, refresh your user configs while preserving `state.json`, monitors, notes, todos, and profiles:
 
 ```bash
 kova-init --merge && kova-ctl restart
@@ -163,7 +168,7 @@ Then deploy configs with `./install.sh --skip-deps`.
 - **Kova Hub (`SUPER + A`), Solar Arc Weather (Moon / UV / Pressure), Offline Calendar Holidays & Ambient StandBy (`SUPER + Shift + A`):** MPRIS media deck with Android 13 wavy progress bar, LRCLIB synced karaoke lyrics, 16-bar `cava` visualizer, offline **PL/EN holiday calendar**, **Kova Solar Arc Weather** (5-day forecast, Sun/Moon horizon arc, Moon phase, UV index, atmospheric pressure & 3-hour scrubbable slots), Pomodoro + Quick Todo, full lazy-loaded Bento Dashboard (`SUPER + H`), and a **multi-monitor full-screen Ambient / Music StandBy Mode** (*Lyrics*, *StandBy Clock*, *Spinning Vinyl*, OLED Night Dim).
 - **1-Click Theme Bundles, Frosted Kawase Blur / Solid Matte (`SUPER + F2`) & Per-App Opaque (`SUPER + F3`):** apply curated full-desktop **Theme Bundles** with 1-click **Revert** and optional wallpaper-color lock, or customize 6 surface presets (**Airy, Silk, Velvet, Smoked, Vivid, Solid**) with live Kawase controls — plus instant one-key **100% Opaque / No-Blur** rules for the active app window.
 - **Color Studio & 18-App Live Auto-Theming:** Matugen v4 wallpaper extraction, 9 built-in palettes, custom accent HEX & vibrancy (`65–135%`), **7-mode `awww`/`swww` Wallpaper Transition Studio** (*Cursor-Origin Ripple, Wave, Wipe, Outer, Fade, Random, 0 ms* up to **240 Hz**), and auto-detected `.bak`-protected live theming for **Discord (Vesktop / Vencord / Equibop / BetterDiscord), VS Code / VSCodium, Zed Editor, Obsidian, Firefox, Zen Browser, Spicetify (Spotify), Kitty, Ghostty, Alacritty, WezTerm, Foot, Neovim, Fastfetch, GTK, Qt6, Hyprland, btop, and Cava**.
-- **Desktop Depth Clock, Animated Ambient LockScreen & Depth SDDM:** iOS 26-inspired **Tall Stretch & Depth Effect Clock** layered behind your wallpaper's foreground subject right on the live desktop and seamlessly matched on the **Two-Stage Ambient LockScreen** & **SDDM** (**0% extra GPU** via fast `qs-depth` v4 trimap cutouts), plus Physics Springs / **Cubic Bézier** curves (`user_animations.lua`), **Live Cursor Color Studio**, **Expressive Font Studio**, **System Icon** picker, and **Fastfetch Studio**.
+- **Desktop Depth Clock, Animated Ambient LockScreen & Depth SDDM:** iOS 26-inspired **Tall Stretch & Depth Effect Clock** layered behind your wallpaper's foreground subject right on the live desktop and seamlessly matched on the **Two-Stage Ambient LockScreen** & **SDDM** (**0% extra GPU** via fast `qs-depth` v4 trimap cutouts), complete with **6 visual numeral presets** (*Modern, Rounded, Stencil, Serif, Slab, Outline*) and a tapered **Weight Slider**, plus Physics Springs / **Cubic Bézier** curves (`user_animations.lua`), **Live Cursor Color Studio**, **Expressive Font Studio**, **System Icon** picker, and **Fastfetch Studio**.
 - **Unified Studio Canvas (`SUPER + ALT + W`):** full-screen visual editor covering **Desktop Widgets**, **Lockscreen**, and **Dock** with 32 px dot grid, center alignment guides, corner scaling (`70–165%`), per-widget shapes/opacity/locks, 30-step `Ctrl+Z` Undo/Redo, and **13 lazy-loaded draggable widgets**.
 - **Gaming Hub & Lazy-Loaded In-Game HUD Game Bar (`SUPER + Shift + G`):** granular Game Mode toggles (*Keep Blur/Anims/Shadows*, *Pause Live Wallpaper*) plus an on-demand (`0 MB` idle RAM) top HUD bar with live CPU/GPU/VRAM/Temp/RAM/Ping telemetry, Digital Vibrance slider, Gaming EQ, instant Screenshot, Screen Recorder with live timer, Mic mute, and Master Volume.
 - **Display Studio v2, Color Calibration & GPU Screen Shaders:** native Hyprland monitor Hz / scale / VRR / `ddcutil` controls, **1-click Monitor Profiles** (disconnect-safe), graphical **Workspace-to-Monitor Pinning** (`WS 1–10` → `user_workspaces.lua`), **Display Color Calibration Studio** (unified 7-param GLES 3.00 shader for live Brightness, Contrast, Gamma, Digital Vibrance & RGB Gain + 6 presets with automatic **0% GPU** shutoff at Neutral), and **8 native Hyprland GPU Screen Shaders** (*Digital Vibrance*, *Grayscale Focus*, *Warm Paper*, *Retro CRT*, *High Contrast*, *Protanopia / Deuteranopia / Tritanopia*).
@@ -224,7 +229,7 @@ Press **`SUPER + ,`** to open the **Material 3 Expressive Kova Studio** — feat
 
 | Section | Included Tabs & Capabilities |
 | :--- | :--- |
-| **Personal** | **Appearance** (Visual Frosted/Solid surface cards, Kawase controls, density, corners, **Expressive Font Studio**, **Live Cursor Color Studio**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, **18-app live theming**, **`awww` 240 Hz Transition Studio**, wallpaper scheduler) · **Lockscreen & SDDM** (**Depth Effect** clock-behind-wallpaper + live 16:9 preview, 3 clock styles, blur/dim, battery, `~/.face` avatar + **Depth SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Kova coffee art, Matugen ANSI sync, live preview, `.bak` restore) |
+| **Personal** | **Appearance** (Visual Frosted/Solid surface cards, Kawase controls, density, corners, **Expressive Font Studio**, **Live Cursor Color Studio**, **System Icon Theme Picker**, **Physics Springs & Custom Cubic Bézier Editor**) · **Profiles** (Visual look snapshots + full `.json` Studio backup/import) · **Colors** (Matugen v4, 9 palettes, custom HEX, **18-app live theming**, **`awww` 240 Hz Transition Studio**, wallpaper scheduler) · **Lockscreen & SDDM** (**Depth Effect** clock-behind-wallpaper + live 16:9 preview, 6 clock layouts, **iOS 26 Big Clock Font & Weight Picker**, blur/dim, battery, `~/.face` avatar + **Depth SDDM Qt6 Theme** preview/sync) · **Fastfetch** (5 presets, Kova coffee art, Matugen ANSI sync, live preview, `.bak` restore) |
 | **Desktop** | **Panel & Dock** (Visual 5-style Bar picker, 4 edges, Kova Cup / Distro emblem, slot order, workspace style, live sidebar lyrics, Control Center layout, Dock app manager) · **Windows** (borders, shadows, Dwindle/Master, input, graphical Per-App Window Rules + `No Blur` chip) · **Notifications** (position, timeout, compact/privacy modes, muted apps) · **Keybinds** (graphical `user_binds.lua` editor) · **Desktop Widgets** (13 draggable & scalable Frosted widgets + **`SUPER + ALT + W` Visual Edit Mode**) |
 | **Hardware** | **Audio & Mixer** (PipeWire streams & outputs) · **Equalizer** (10-band DSP EQ + per-device auto-profiles) · **Display & Night** (Hyprland monitors, Hz, scale, VRR, `monitors.lua`, **1-Click Monitor Profiles**, **Workspace-to-Monitor Pinning**, **Display Color Calibration Studio** + **8 GPU Screen Shaders**, `ddcutil`, `hyprsunset`) · **Wi-Fi & Bluetooth** (scan, connect, battery telemetry) · **Disks & Storage** (**Kova Disks** standalone app & Studio tab: NVMe/SSD/HDD/USB drives, live temps, 1-click `udisksctl` mount/unmount/eject) |
 | **System** | **Weather & Region** (Open-Meteo location, `EN/PL/FR/DE/ES`, live XKB layouts) · **System** (Game Mode, **Kova Smart Routines**, Desktop/Laptop profile, GitHub Release notifications & changelog preview, one-click update, restart, doctor) |
