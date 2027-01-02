@@ -161,10 +161,15 @@ def resolve_repo_dir(user_home):
         except OSError:
             pass
 
-    # 3. ~/Kova fallback
+    # 3. ~/Kova git checkout fallback
     fallback = os.path.join(user_home, "Kova")
     if os.path.isfile(os.path.join(fallback, "sddm", "kova", "Main.qml")):
         return fallback
+
+    # 4. System package install (/usr/share/kova on AUR / system packages)
+    sys_share = os.environ.get("KOVA_SYSTEM_DATA_DIR") or "/usr/share/kova"
+    if os.path.isfile(os.path.join(sys_share, "sddm", "kova", "Main.qml")):
+        return sys_share
     return cand
 
 
@@ -370,10 +375,17 @@ def stage_theme(user_home, repo_dir, dest_dir, inv_uid=None, inv_gid=None):
         # Sync foreground depth cutout PNG into SDDM theme when Depth Lockscreen is enabled
         # Always drop privileges to the invoking user so qs-depth NEVER runs as root!
         if wall_filename and bool(state.get("lockDepthEnabled", False)):
-            depth_bin = os.path.join(repo_dir, "local/bin/qs-depth")
-            if not os.path.isfile(depth_bin):
-                depth_bin = os.path.join(user_home, ".local/bin/qs-depth")
-            if os.path.isfile(depth_bin):
+            depth_bin = ""
+            for _cand in (
+                os.path.join(repo_dir, "local/bin/qs-depth"),
+                os.path.join(user_home, ".local/bin/qs-depth"),
+                shutil.which("qs-depth") or "",
+                "/usr/bin/qs-depth",
+            ):
+                if _cand and os.path.isfile(_cand):
+                    depth_bin = _cand
+                    break
+            if depth_bin:
                 try:
                     sens = float(state.get("lockDepthSensitivity", 0.55))
                 except Exception:
@@ -461,7 +473,7 @@ def cmd_status(user_home, repo_dir, as_json=False):
     wall = resolve_wallpaper(user_home, state)
     self_path = os.path.join(user_home, ".local/bin/kova-sddm")
     if not os.path.exists(self_path):
-        self_path = os.path.realpath(__file__)
+        self_path = shutil.which("kova-sddm") or os.path.realpath(__file__)
 
     prefix = f"{priv} " if priv else ""
     install_cmd = f"{prefix}{self_path} install"

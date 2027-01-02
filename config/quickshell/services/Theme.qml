@@ -202,7 +202,7 @@ QtObject {
 
     property FileView colorsFile: FileView {
         id: fileView
-        path: Qt.resolvedUrl("../colors.json")
+        path: ShellState.userDataPath("colors.json")
         blockLoading: true
         watchChanges: true
         onFileChanged: colorsReloadDebounce.restart()

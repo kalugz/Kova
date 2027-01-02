@@ -114,7 +114,7 @@ PanelWindow {
                     MouseArea {
                         id: cpM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "copy-file", prevWin.filePath]);
+                            Quickshell.execDetached([ShellState.bin("qs-capture"), "copy-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();
                         }
                     }
@@ -134,7 +134,7 @@ PanelWindow {
                     MouseArea {
                         id: edM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "edit-file", prevWin.filePath]);
+                            Quickshell.execDetached([ShellState.bin("qs-capture"), "edit-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();
                         }
                     }
@@ -164,7 +164,7 @@ PanelWindow {
                     MouseArea {
                         id: dlM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "delete-file", prevWin.filePath]);
+                            Quickshell.execDetached([ShellState.bin("qs-capture"), "delete-file", prevWin.filePath]);
                             ShellState.dismissCapturePreview();
                         }
                     }

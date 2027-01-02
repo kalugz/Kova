@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+kova_bin() {
+    local name="$1"
+    if [[ -x "$HOME/.local/bin/$name" ]]; then
+        printf '%s\n' "$HOME/.local/bin/$name"
+    elif command -v "$name" >/dev/null 2>&1; then
+        command -v "$name"
+    elif [[ -x "/usr/bin/$name" ]]; then
+        printf '/usr/bin/%s\n' "$name"
+    fi
+}
+
 STATE_FILE="$HOME/.config/quickshell/state.json"
 WALLPAPER=""
 MODE=""
@@ -237,8 +248,9 @@ if [[ ! -f "$WALLPAPER" ]]; then
 fi
 
 # 0. When setting a normal static wallpaper, stop any running video/scene live wallpaper so it doesn't cover awww!
-if [[ "$KEEP_LIVE" != "1" ]] && [[ -x "$HOME/.local/bin/qs-livewall" ]]; then
-    "$HOME/.local/bin/qs-livewall" stop >/dev/null 2>&1 || true
+QS_LIVEWALL="$(kova_bin qs-livewall)"
+if [[ "$KEEP_LIVE" != "1" && -n "$QS_LIVEWALL" && -x "$QS_LIVEWALL" ]]; then
+    "$QS_LIVEWALL" stop >/dev/null 2>&1 || true
 fi
 
 # 1. Set wallpaper with smooth transition (skip when --colors-only so low-res previews never cover live scenes)
@@ -263,7 +275,7 @@ fi
 
 # 2. Generate system-wide Material You palette (Matugen v4), respecting per-app theme toggles
 if [[ "$SHOULD_MATUGEN" == "1" ]]; then
-    QS_THEME="$HOME/.local/bin/qs-theme"
+    QS_THEME="$(kova_bin qs-theme)"
     if command -v matugen >/dev/null 2>&1; then
         TMP_MATUGEN="$(mktemp --tmpdir="${XDG_RUNTIME_DIR:-/tmp}" kova-matugen-XXXXXX.toml)"
         trap 'rm -f "$TMP_MATUGEN"' EXIT
@@ -301,9 +313,11 @@ if [[ "$KEEP_LIVE" != "1" ]]; then
 fi
 if [[ -f "$STATE_FILE" ]]; then
     python3 - "$STATE_FILE" "$WALLPAPER" "$MODE" "$SCHEME" "$FORCE_MATUGEN" "$OUTPUT" "$KEEP_LIVE" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
-import json, sys
+import json, os, sys
 path, wall, mode, scheme, forced, out, keep_live, bindir = sys.argv[1:9]
 sys.path.insert(0, bindir)
+if os.path.isdir("/usr/share/kova/lib") and "/usr/share/kova/lib" not in sys.path:
+    sys.path.append("/usr/share/kova/lib")
 from kova_common import read_json_safe, patch_state
 data = read_json_safe(path, {})
 raw_mw = data.get("monitorWallpapersJson", "{}")

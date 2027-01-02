@@ -7,6 +7,20 @@ local browser  = "bash -lc 'for b in \"${BROWSER:-}\" firefox firefox-bin firefo
 local files    = "nemo"
 local editor   = "kitty -e nvim"
 
+-- Resolve Kova helper executables: user ~/.local/bin first, then system PATH (/usr/bin)
+local function kbin(name)
+    local home = os.getenv("HOME") or ""
+    if home ~= "" then
+        local user_path = home .. "/.local/bin/" .. name
+        local f = io.open(user_path, "r")
+        if f then
+            f:close()
+            return user_path
+        end
+    end
+    return name
+end
+
 -- Applications
 hl.bind(mainMod .. " + Q",      hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
@@ -56,10 +70,10 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 -- Utilities (Capture & Color Studio HUD, instant region shot, screen recording, color picker)
 hl.bind("Print",                   hl.dsp.exec_cmd("qs ipc call shell toggleCaptureHub"))
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("qs ipc call shell toggleCaptureHub"))
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.local/bin/qs-capture region annotate"))
-hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("~/.local/bin/qs-record start-screen"))
-hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd("~/.local/bin/qs-record start-region"))
-hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("~/.local/bin/qs-capture pick"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(kbin("qs-capture") .. " region annotate"))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd(kbin("qs-record") .. " start-screen"))
+hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd(kbin("qs-record") .. " start-region"))
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd(kbin("qs-capture") .. " pick"))
 
 -- Game Mode toggle & In-Game HUD Game Bar (lazy-loaded 0 MB idle!)
 hl.bind(mainMod .. " + F1",        hl.dsp.exec_cmd("qs ipc call shell toggleGameMode"))
@@ -87,9 +101,9 @@ end
 -- Scratchpad workspaces (generic magic + Named Drop-Down Quake Scratchpads)
 hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + ALT + S",   hl.dsp.window.move({ workspace = "special:magic" }))
-hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle terminal"))
-hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle monitor"))
-hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("~/.local/bin/qs-scratchpad toggle music"))
+hl.bind(mainMod .. " + grave",     hl.dsp.exec_cmd(kbin("qs-scratchpad") .. " toggle terminal"))
+hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd(kbin("qs-scratchpad") .. " toggle monitor"))
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd(kbin("qs-scratchpad") .. " toggle music"))
 
 -- Scroll through workspaces
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))

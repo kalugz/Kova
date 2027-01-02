@@ -21,6 +21,7 @@ ACTIVE_LINK = os.path.join(CACHE_DIR, "active-shader.glsl")
 SHADER_SEARCH_DIRS = (
     os.path.join(HOME, ".config/hypr/shaders"),
     os.path.join(HOME, "Kova/config/hypr/shaders"),
+    "/usr/share/kova/config/hypr/shaders",
 )
 
 SHADERS = [
@@ -122,7 +123,9 @@ SHADERS = [
     },
 ]
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
 from kova_common import patch_state, read_json_safe
 
 SHADER_BY_ID = {s["id"]: s for s in SHADERS}

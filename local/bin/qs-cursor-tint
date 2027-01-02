@@ -24,10 +24,15 @@ try:
 except ImportError:
     HAS_PIL = False
 
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
+from kova_common import resolve_bin
+
 HOME = os.path.expanduser("~")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
 COLORS_JSON = os.path.join(HOME, ".config/quickshell/colors.json")
-HYPR_SYNC = os.path.join(HOME, ".local/bin/qs-hypr-sync")
+HYPR_SYNC = resolve_bin("qs-hypr-sync", __file__)
 THEME_NAME = "Kova-Tinted"
 THEME_DIR = os.path.join(HOME, ".local/share/icons", THEME_NAME)
 ICONS_LINK = os.path.join(HOME, ".icons", THEME_NAME)

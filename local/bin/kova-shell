@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# kova-shell — Kova Quickshell launcher with low-RAM tuning and system-path fallback.
+# Checks user ~/.config/quickshell first, falling back to /usr/share/kova/config/quickshell.
+set -euo pipefail
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
+USER_QS_DIR="$CONFIG_DIR/quickshell"
+SYSTEM_QS_DIR="/usr/share/kova/config/quickshell"
+FORCE_SYSTEM=0
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --system)
+            FORCE_SYSTEM=1
+            shift
+            ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: kova-shell [--system] [quickshell args...]
+
+Launch Kova Shell (Quickshell) with low-RAM/GPU defaults.
+Resolves ~/.config/quickshell first, falling back to /usr/share/kova/config/quickshell.
+
+Options:
+  --system    Launch directly from /usr/share/kova/config/quickshell (mutable state still saved to ~/.config/quickshell)
+  -h, --help  Show this help message
+EOF
+            exit 0
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Prepend ~/.local/bin to PATH so user overrides always take priority over /usr/bin
+if [[ -d "$HOME/.local/bin" && ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
+# Ensure Flatpak exported desktop entries & icons resolve cleanly
+CUR_XDG="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+for _fp in "/var/lib/flatpak/exports/share" "$HOME/.local/share/flatpak/exports/share"; do
+    if [[ ":$CUR_XDG:" != *":$_fp:"* ]]; then
+        CUR_XDG="$_fp:$CUR_XDG"
+    fi
+done
+export XDG_DATA_DIRS="$CUR_XDG"
+
+# Low-RAM tuning (respects any explicit user overrides in environment)
+export mesa_glthread="${mesa_glthread:-false}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export QSG_ATLAS_WIDTH="${QSG_ATLAS_WIDTH:-1024}"
+export QSG_ATLAS_HEIGHT="${QSG_ATLAS_HEIGHT:-1024}"
+
+if ! command -v quickshell >/dev/null 2>&1; then
+    echo "Error: 'quickshell' was not found in PATH." >&2
+    exit 1
+fi
+
+if [[ "$FORCE_SYSTEM" == "0" && -f "$USER_QS_DIR/shell.qml" ]]; then
+    exec quickshell "$@"
+elif [[ -f "$SYSTEM_QS_DIR/shell.qml" ]]; then
+    # Ensure writable user state dir exists when running read-only system QML
+    mkdir -p "$USER_QS_DIR"
+    exec quickshell -p "$SYSTEM_QS_DIR" "$@"
+else
+    echo "Error: Kova Quickshell files not found in '$USER_QS_DIR' or '$SYSTEM_QS_DIR'." >&2
+    echo "Run 'kova-init' to initialize your user configuration." >&2
+    exit 1
+fi

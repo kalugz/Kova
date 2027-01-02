@@ -6,7 +6,14 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property string helper: Quickshell.env("HOME") + "/.local/bin/qs-netbt"
+    readonly property string helper: ShellState.bin("qs-netbt")
+
+    Connections {
+        target: ShellState
+        function onBinDirChanged() {
+            root.refreshStatus();
+        }
+    }
 
     property bool wifiEnabled: true
     property string wifiSsid: ""

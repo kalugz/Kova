@@ -719,7 +719,7 @@ ColumnLayout {
                     hoverEnabled: true
                     enabled: !!win.sddmStatus.hasGreeterQt6
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-sddm", "preview"])
+                    onClicked: Quickshell.execDetached([ShellState.bin("kova-sddm"), "preview"])
                 }
             }
 

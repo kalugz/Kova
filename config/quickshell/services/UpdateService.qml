@@ -17,7 +17,7 @@ QtObject {
     readonly property bool visibleOnBar: ShellState.barShowUpdates && updateCount > 0
 
     // --- Kova Shell GitHub release notifications ---
-    property string kovaCurrentVersion: "5.0.0"
+    property string kovaCurrentVersion: "5.0.2"
     property string kovaLatestVersion: ""
     property string kovaReleaseName: ""
     property string kovaReleaseNotes: ""
@@ -78,7 +78,7 @@ QtObject {
     }
 
     function launchUpgrade() {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-updates", "upgrade"]);
+        Quickshell.execDetached([ShellState.bin("qs-updates"), "upgrade"]);
         // Refresh update count shortly after user finishes upgrading
         postUpgradeTimer.restart();
     }
@@ -90,11 +90,16 @@ QtObject {
         Quickshell.execDetached(["xdg-open", safeUrl]);
     }
 
-    // Read local VERSION file (symlinked at config/quickshell/VERSION -> ../../VERSION)
+    // Read local VERSION file (user ~/.config/quickshell/VERSION first, fallback to /usr/share/kova/VERSION)
     property FileView versionFile: FileView {
         id: versionFile
         path: Qt.resolvedUrl("../VERSION")
         blockLoading: true
+        onLoadFailed: {
+            if (String(versionFile.path) !== "/usr/share/kova/VERSION") {
+                versionFile.path = "/usr/share/kova/VERSION";
+            }
+        }
         onLoaded: {
             const v = root.normalizeVersion(text());
             if (v) {
@@ -172,7 +177,7 @@ QtObject {
     }
 
     property Process checkProc: Process {
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-updates", "check"]
+        command: [ShellState.bin("qs-updates"), "check"]
         stdout: StdioCollector {
             id: updatesCollector
             waitForEnd: true

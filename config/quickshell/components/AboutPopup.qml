@@ -407,7 +407,7 @@ PanelWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/kova-ctl --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'"])
+                            onClicked: Quickshell.execDetached(["bash", "-c", "\"$1\" --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'", "_", ShellState.bin("kova-ctl")])
                         }
                     }
 

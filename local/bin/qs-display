@@ -11,11 +11,16 @@ import sys
 import time
 from datetime import datetime
 
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
+from kova_common import resolve_bin
+
 ENV = {**os.environ, "LC_ALL": "C"}
 MONITORS_LUA = os.path.expanduser("~/.config/hypr/monitors.lua")
 WORKSPACES_LUA = os.path.expanduser("~/.config/hypr/modules/user_workspaces.lua")
 STORE_FILE = os.path.expanduser("~/.config/quickshell/display_profiles.json")
-RICE_THEME = os.path.expanduser("~/.local/bin/rice-theme")
+RICE_THEME = resolve_bin("rice-theme", __file__)
 
 
 def run(cmd, timeout=5):
@@ -137,7 +142,7 @@ def parse_modes(raw_modes, cur_w, cur_h):
 
 
 def restore_wallpapers_async():
-    live_bin = os.path.expanduser("~/.local/bin/qs-livewall")
+    live_bin = resolve_bin("qs-livewall", __file__)
     cmds = []
     if os.path.isfile(RICE_THEME) and os.access(RICE_THEME, os.X_OK):
         cmds.append(f'"{RICE_THEME}" --restore-monitors')

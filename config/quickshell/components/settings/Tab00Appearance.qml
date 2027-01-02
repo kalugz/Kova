@@ -1740,7 +1740,7 @@ ColumnLayout {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-ctl", "restart"])
+                    onClicked: Quickshell.execDetached([ShellState.bin("kova-ctl"), "restart"])
                 }
             }
 

@@ -31,6 +31,11 @@ import shutil
 import subprocess
 import sys
 
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
+from kova_common import resolve_bin, resolve_data_file
+
 ENV = {**os.environ, "LC_ALL": "C"}
 BIN_DIR = os.path.expanduser("~/.local/bin")
 STATE_FILE = os.path.expanduser("~/.config/quickshell/state.json")
@@ -208,8 +213,9 @@ def cmd_doctor(copy_clip=False):
         for p in glob.glob("/usr/lib*/pipewire-*/libpipewire-module-filter-chain.so")
         + glob.glob("/usr/lib*/spa-*/**/libpipewire-module-filter-chain.so", recursive=True)
     )
-    eq_status = run([os.path.join(BIN_DIR, "qs-eq"), "status"]).stdout.strip() or "unknown"
-    eq_target = run([os.path.join(BIN_DIR, "qs-eq"), "target"]).stdout.strip() or "none"
+    eq_bin = resolve_bin("qs-eq", __file__)
+    eq_status = run([eq_bin, "status"]).stdout.strip() or "unknown"
+    eq_target = run([eq_bin, "target"]).stdout.strip() or "none"
 
     state_summary = "missing"
     if os.path.exists(STATE_FILE):
@@ -325,8 +331,8 @@ def cmd_export_profile(out_path=None, as_json=False):
     keybinds = _load_json_safe(os.path.join(qs_dir, "user_keybinds.json"), {})
     rules = _load_json_safe(os.path.join(qs_dir, "user_rules.json"), {})
 
-    ver_file = os.path.join(qs_dir, "VERSION")
-    kova_ver = "5.0.0"
+    ver_file = resolve_data_file("VERSION", user_config_rel=("quickshell", "VERSION"))
+    kova_ver = "5.0.2"
     if os.path.isfile(ver_file):
         try:
             with open(ver_file, encoding="utf-8", errors="ignore") as f:
@@ -407,7 +413,7 @@ def cmd_import_profile(in_path=None, as_json=False):
         if isinstance(val, dict) and val:
             _write_json_atomic(os.path.join(qs_dir, fname), val, make_bak=True)
 
-    sync_bin = os.path.join(BIN_DIR, "qs-hypr-sync")
+    sync_bin = resolve_bin("qs-hypr-sync", __file__)
     if os.path.isfile(sync_bin) and os.access(sync_bin, os.X_OK):
         run([sync_bin, "cursor", "--no-apply"], timeout=4)
         run([sync_bin, "all"], timeout=5)
@@ -445,11 +451,8 @@ def cmd_restart():
 
 
 def _exec_sibling(tool_name, extra_args):
-    sibling_dir = os.path.dirname(os.path.realpath(__file__))
-    cand = os.path.join(sibling_dir, tool_name)
-    if not os.path.isfile(cand):
-        cand = os.path.join(BIN_DIR, tool_name)
-    if not os.path.isfile(cand):
+    cand = resolve_bin(tool_name, __file__)
+    if not os.path.isfile(cand) or not os.access(cand, os.X_OK):
         print(f"Error: helper '{tool_name}' not found.", file=sys.stderr)
         sys.exit(1)
     os.execv(cand, [tool_name, *extra_args])
@@ -515,7 +518,7 @@ def main():
         if sub == "toggle":
             qs_ipc("toggleMode")
         elif sub in ("dark", "light"):
-            subprocess.run([os.path.join(BIN_DIR, "rice-theme"), "--mode", sub], env=ENV)
+            subprocess.run([resolve_bin("rice-theme", __file__), "--mode", sub], env=ENV)
         else:
             print("Use: kova-ctl mode <dark|light|toggle>", file=sys.stderr)
             sys.exit(1)

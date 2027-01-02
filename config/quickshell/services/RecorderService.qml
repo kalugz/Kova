@@ -28,19 +28,19 @@ Singleton {
     }
 
     function startScreen() {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-record", "start-screen"]);
+        Quickshell.execDetached([ShellState.bin("qs-record"), "start-screen"]);
         probeGraceTicks = 5;
         pollNow();
     }
 
     function startRegion() {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-record", "start-region"]);
+        Quickshell.execDetached([ShellState.bin("qs-record"), "start-region"]);
         probeGraceTicks = 12; // Allow time for slurp region selection
         pollNow();
     }
 
     function stop() {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-record", "stop"]);
+        Quickshell.execDetached([ShellState.bin("qs-record"), "stop"]);
         isRecording = false;
         elapsedSeconds = 0;
         startTimeMs = 0;

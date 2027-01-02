@@ -1,0 +1,28 @@
+post_install() {
+    cat <<'EOF'
+==> Kova Shell installed to /usr/share/kova and /usr/bin.
+==> Pacman does NOT touch your ~/.config directory automatically.
+
+  Next steps (run as your normal user, never as root):
+    1. Copy default Kova configs to ~/.config (with automatic timestamped backup):
+         kova-init
+       (Or install only Quickshell + Matugen if you keep your own Hyprland config:)
+         kova-init --quickshell-only
+    2. Start the shell (uses ~/.config/quickshell first, falls back to /usr/share/kova):
+         kova-shell
+    3. Verify optional dependencies and environment:
+         kova-ctl --doctor
+    4. Optional — install the Kova Qt6 SDDM login theme:
+         sudo kova-sddm install
+EOF
+}
+
+post_upgrade() {
+    cat <<'EOF'
+==> Kova Shell upgraded in /usr/share/kova and /usr/bin.
+==> To update your ~/.config files while preserving state.json, monitors, notes,
+    todos, profiles, and custom user_*.lua rules, run as your normal user:
+      kova-init --merge
+      kova-ctl restart
+EOF
+}

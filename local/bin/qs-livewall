@@ -25,19 +25,22 @@ import time
 import urllib.parse
 import urllib.request
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
 from kova_common import (
     atomic_write_json,
     get_runtime_dir,
     is_path_within,
     patch_state,
     pid_matches_cmdline,
+    resolve_bin,
     safe_notify,
 )
 
 HOME = os.path.expanduser("~")
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
-RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
+RICE_THEME = resolve_bin("rice-theme", __file__)
 THUMB_DIR = os.path.join(HOME, ".cache/kova/live-thumbs")
 _LIVE_RT = get_runtime_dir("livewall")
 MPV_SOCK = os.path.join(_LIVE_RT, "mpvpaper.sock")

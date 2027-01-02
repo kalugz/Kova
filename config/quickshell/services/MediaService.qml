@@ -19,7 +19,7 @@ QtObject {
     property real syncAnchorPos: 0
     property double syncAnchorMs: 0
 
-    // Live synced lyrics state (powered by LRCLIB via ~/.local/bin/qs-lyrics)
+    // Live synced lyrics state (powered by LRCLIB via qs-lyrics)
     property var lyricsLines: []
     property bool lyricsSynced: false
     property bool lyricsFound: false
@@ -127,7 +127,7 @@ QtObject {
             "f=\"$dir/$h.jpg\"; " +
             "if [ ! -s \"$f\" ]; then " +
             "  tmp=$(mktemp \"$dir/.art-XXXXXX\") || exit 1; " +
-            "  if curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-filesize 10485760 --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/4.9' -o \"$tmp\" \"$1\" && [ -s \"$tmp\" ]; then " +
+            "  if curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-filesize 10485760 --retry 2 --retry-delay 0 --max-time 8 -A 'KovaShell/5.0' -o \"$tmp\" \"$1\" && [ -s \"$tmp\" ]; then " +
             "    mv -f \"$tmp\" \"$f\"; " +
             "  else rm -f \"$tmp\"; fi; " +
             "  ls -1t \"$dir\"/*.jpg 2>/dev/null | tail -n +61 | while IFS= read -r old; do rm -f \"$old\"; done; " +
@@ -341,7 +341,7 @@ QtObject {
             root.lastLyricsKey = root.trackKey;
             lyricsProc.targetKey = root.trackKey;
             lyricsProc.command = [
-                Quickshell.env("HOME") + "/.local/bin/qs-lyrics",
+                ShellState.bin("qs-lyrics"),
                 root.artist,
                 root.title,
                 root.album,
@@ -420,7 +420,7 @@ QtObject {
     property Process cavaProc: Process {
         id: cavaProc
         running: root.needsCava
-        command: ["cava", "-p", Quickshell.env("HOME") + "/.config/quickshell/cava.conf"]
+        command: ["sh", "-c", "cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/cava.conf\"; [ -f \"$cfg\" ] || cfg=/usr/share/kova/config/quickshell/cava.conf; exec cava -p \"$cfg\""]
 
         stdout: SplitParser {
             onRead: line => {

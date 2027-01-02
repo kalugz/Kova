@@ -43,7 +43,7 @@ PanelWindow {
 
     Process {
         id: gpuMonProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-sysmon", "cpu"]
+        command: [ShellState.bin("qs-sysmon"), "cpu"]
         stdout: StdioCollector {
             id: gpuCollector
             waitForEnd: true
@@ -292,7 +292,7 @@ PanelWindow {
                             id: shM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 ShellState.gameBarOpen = false;
-                                Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "full", "copy"]);
+                                Quickshell.execDetached([ShellState.bin("qs-capture"), "full", "copy"]);
                             }
                         }
                     }

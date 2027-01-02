@@ -220,7 +220,7 @@ def read_version():
                 return "v" + v.lstrip("vV")
     except OSError:
         pass
-    return "v5.0.0"
+    return "v5.0.2"
 
 
 def probe_system():

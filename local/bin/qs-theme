@@ -10,13 +10,15 @@ import subprocess
 import sys
 import tomllib
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from kova_common import atomic_write_text, patch_state
+for _p in (os.path.dirname(os.path.realpath(__file__)), "/usr/share/kova/lib"):
+    if _p not in sys.path and os.path.isdir(_p):
+        sys.path.insert(0, _p)
+from kova_common import atomic_write_text, patch_state, resolve_bin, resolve_data_file
 
 HOME = os.path.expanduser("~")
-CONFIG_TOML = os.path.join(HOME, ".config/matugen/config.toml")
+CONFIG_TOML = resolve_data_file("config", "matugen", "config.toml", user_config_rel=("matugen", "config.toml"))
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
-RICE_THEME = os.path.join(HOME, ".local/bin/rice-theme")
+RICE_THEME = resolve_bin("rice-theme", __file__)
 
 DEFAULT_THEME_APPS = {
     "hyprland": True,
@@ -1592,7 +1594,7 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
     _sync_obsidian_theme(active_colors, bool(apps.get("obsidian", True)))
 
     # 5. Fastfetch Studio (re-sync truecolor Matugen palette when enabled in Kova Studio)
-    ff_sync = os.path.join(HOME, ".local/bin/qs-fastfetch")
+    ff_sync = resolve_bin("qs-fastfetch", __file__)
     if os.path.isfile(ff_sync) and os.access(ff_sync, os.X_OK):
         try:
             subprocess.run([ff_sync, "sync-matugen"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
@@ -1600,7 +1602,7 @@ def sync_app_hooks(apps: dict[str, bool] | None = None) -> int:
             pass
 
     # 6. Live Cursor Color Studio (re-tint Kova-Tinted cursor to new wallpaper Matugen primary if active)
-    cur_sync = os.path.join(HOME, ".local/bin/qs-cursor-tint")
+    cur_sync = resolve_bin("qs-cursor-tint", __file__)
     if os.path.isfile(cur_sync) and os.access(cur_sync, os.X_OK):
         try:
             subprocess.run([cur_sync, "sync-matugen"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
@@ -1639,6 +1641,12 @@ def write_matugen_config(out_path: str) -> int:
                 out_lines.append(f"{k} = {v}")
             else:
                 val = str(v).replace("/home/kalugz", HOME)
+                if k == "input_path":
+                    exp = os.path.expanduser(val)
+                    if not os.path.exists(exp):
+                        sys_tpl = os.path.join("/usr/share/kova/config/matugen/templates", os.path.basename(exp))
+                        if os.path.exists(sys_tpl):
+                            val = sys_tpl
                 out_lines.append(f"{k} = {json.dumps(val)}")
         out_lines.append("")
 
@@ -1701,6 +1709,10 @@ def apply_preset(preset_id: str) -> int:
         if not is_template_enabled(name, apps):
             continue
         in_path = os.path.expanduser(spec.get("input_path", "").replace("/home/kalugz", HOME))
+        if in_path and not os.path.exists(in_path):
+            sys_tpl = os.path.join("/usr/share/kova/config/matugen/templates", os.path.basename(in_path))
+            if os.path.exists(sys_tpl):
+                in_path = sys_tpl
         out_path = os.path.expanduser(spec.get("output_path", "").replace("/home/kalugz", HOME))
         if not in_path or not out_path or not os.path.exists(in_path):
             continue

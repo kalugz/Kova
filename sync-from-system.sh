@@ -102,7 +102,7 @@ for _bin in \
     kova_common.py rice-theme qs-cliphist qs-record qs-netbt qs-eq qs-fastfetch \
     qs-hypr-sync qs-wallhaven qs-lyrics qs-theme qs-capture qs-depth qs-livewall \
     qs-shader qs-scratchpad qs-cursor-tint qs-disks qs-updates qs-sysmon qs-display \
-    kova-ctl kova-sddm kova-update; do
+    kova-ctl kova-init kova-shell kova-sddm kova-update; do
     safe_sync_file "$HOME/.local/bin/$_bin" "$REPO_DIR/local/bin/$_bin"
 done
 mkdir -p "$REPO_DIR/local/share/applications"

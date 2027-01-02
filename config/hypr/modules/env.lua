@@ -11,6 +11,19 @@ hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 
+-- Ensure ~/.local/bin is on PATH ahead of /usr/bin so user overrides take precedence
+-- while AUR /usr/bin installs work seamlessly as fallback.
+do
+    local home = os.getenv("HOME") or ""
+    if home ~= "" then
+        local local_bin = home .. "/.local/bin"
+        local cur_path = os.getenv("PATH") or "/usr/local/bin:/usr/bin:/bin"
+        if not ((":" .. cur_path .. ":"):find(":" .. local_bin .. ":", 1, true)) then
+            hl.env("PATH", local_bin .. ":" .. cur_path)
+        end
+    end
+end
+
 -- Ensure Flatpak exported .desktop entries and icons resolve in Quickshell/Qt/GTK
 -- even on display managers/OpenRC sessions that do not source /etc/profile.d/flatpak.sh
 do

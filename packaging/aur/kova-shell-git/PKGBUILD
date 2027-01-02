@@ -1,0 +1,146 @@
+# Maintainer: kalugz <https://github.com/kalugz/Kova>
+_pkgname=kova-shell
+pkgname="${_pkgname}-git"
+pkgver=5.0.1.r0.gb3d5a40
+pkgrel=1
+pkgdesc="Material 3 Expressive Wayland desktop shell for Hyprland (Lua) and Quickshell (Qt6/QML) (git main)"
+arch=('any')
+url="https://github.com/kalugz/Kova"
+license=('MIT')
+depends=(
+    'hyprland>=0.57'
+    'quickshell'
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-wayland'
+    'qt6-imageformats'
+    'python'
+    'pipewire'
+    'pipewire-pulse'
+    'wireplumber'
+    'wl-clipboard'
+    'libnotify'
+    'xdg-utils'
+    'curl'
+    'jq'
+    'ttf-jetbrains-mono-nerd'
+    'inter-font'
+)
+makedepends=('git')
+optdepends=(
+    'matugen: Material You v4 dynamic color generation from wallpapers'
+    'awww: smooth animated Wayland wallpaper transitions (swww successor)'
+    'python-pillow: Depth Lockscreen subject cutout, color grading and wallpaper thumbnails'
+    'networkmanager: Wi-Fi scanning and connection management in Control Center (nmcli)'
+    'bluez-utils: Bluetooth pairing and device management in Control Center (bluetoothctl)'
+    'playerctl: MPRIS media playback controls, Dynamic Island and synced lyrics'
+    'cava: live audio spectrum visualizer in Bar, Dynamic Island and Desktop Widgets'
+    'grim: Wayland screenshots for Capture Studio'
+    'slurp: interactive region selection for screenshots and recordings'
+    'satty: interactive screenshot annotation editor'
+    'wf-recorder: Wayland screen and region recording'
+    'hyprpicker: screen color picker with HEX clipboard history'
+    'cliphist: persistent text and image clipboard history'
+    'hypridle: idle management and auto-lock daemon'
+    'hyprsunset: blue-light filter / Night Light'
+    'hyprlock: fallback Wayland screen locker'
+    'hyprpolkitagent: Wayland Polkit authentication agent'
+    'xdg-desktop-portal-hyprland: screen sharing and Wayland desktop portals'
+    'udisks2: drive inspection, mount and safe eject in Disks Studio'
+    'upower: battery status and peripheral charge indicators'
+    'brightnessctl: laptop display backlight control'
+    'power-profiles-daemon: Balanced / Performance / Power Saver switcher'
+    'ddcutil: external monitor hardware brightness over DDC/CI'
+    'fd: fast file search in App Launcher'
+    'pacman-contrib: Arch update counter (checkupdates) in top bar'
+    'mpvpaper: video live wallpapers in Wallpaper Picker'
+    'linux-wallpaperengine: Steam Workshop live wallpapers (AUR)'
+    'ffmpeg: video wallpaper thumbnail extraction'
+    'tesseract: OCR text extraction from screenshots in Capture Studio'
+    'zbar: QR code scanning from screenshots in Capture Studio'
+    'sddm: login manager support for the Kova Qt6 SDDM theme (kova-sddm)'
+    'kitty: default terminal emulator with Matugen color sync'
+    'btop: system monitor with Matugen theme sync'
+    'fastfetch: system info with Kova Fastfetch Studio presets'
+    'qt6ct: Qt6 palette synchronization'
+    'adw-gtk-theme: GTK3/GTK4 Material You theming'
+    'spicetify-cli: Spotify dynamic Matugen color sync (AUR)'
+    'vimix-cursors: default cursor theme (AUR)'
+)
+provides=("${_pkgname}")
+conflicts=("${_pkgname}")
+install=kova-shell.install
+source=("${_pkgname}::git+https://github.com/kalugz/Kova.git#branch=main")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "${srcdir}/${_pkgname}"
+    git describe --long --tags --abbrev=7 2>/dev/null \
+        | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' \
+        || printf '0.r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+    cd "${srcdir}/${_pkgname}"
+
+    # 1. Shared Kova shell files, default configs, shaders, SDDM theme & assets (/usr/share/kova)
+    install -dm755 "${pkgdir}/usr/share/kova"
+    cp -a config assets sddm "${pkgdir}/usr/share/kova/"
+    install -Dm644 zshrc "${pkgdir}/usr/share/kova/zshrc"
+    install -Dm644 VERSION "${pkgdir}/usr/share/kova/VERSION"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/kova/LICENSE"
+
+    # Dereference VERSION inside config/quickshell to a regular file (avoid dangling relative symlinks)
+    rm -f "${pkgdir}/usr/share/kova/config/quickshell/VERSION"
+    install -Dm644 VERSION "${pkgdir}/usr/share/kova/config/quickshell/VERSION"
+
+    # Strip any machine-specific caches, backups or lockfiles from packaged defaults
+    find "${pkgdir}/usr/share/kova/config" -name '*.bak' -delete
+    rm -rf "${pkgdir}/usr/share/kova/config/matugen/generated"
+    rm -f \
+        "${pkgdir}/usr/share/kova/config/quickshell/state.json.lock" \
+        "${pkgdir}/usr/share/kova/config/quickshell/notes.txt" \
+        "${pkgdir}/usr/share/kova/config/quickshell/notes.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/todos.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/profiles.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/display_profiles.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/app_freq.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/pinned_clips.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/notif_history.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/user_keybinds.json" \
+        "${pkgdir}/usr/share/kova/config/quickshell/user_rules.json" \
+        "${pkgdir}/usr/share/kova/config/hypr/monitors.lua" \
+        "${pkgdir}/usr/share/kova/config/hypr/modules/user_binds.lua" \
+        "${pkgdir}/usr/share/kova/config/hypr/modules/user_rules.lua" \
+        "${pkgdir}/usr/share/kova/config/hypr/modules/user_cursor.lua" \
+        "${pkgdir}/usr/share/kova/config/hypr/modules/user_animations.lua" \
+        "${pkgdir}/usr/share/kova/config/hypr/modules/user_workspaces.lua"
+
+    # Normalize permissions under /usr/share/kova
+    find "${pkgdir}/usr/share/kova" -type d -exec chmod 755 {} +
+    find "${pkgdir}/usr/share/kova" -type f -exec chmod 644 {} +
+    if [[ -f "${pkgdir}/usr/share/kova/config/quickshell/shaders/compile.sh" ]]; then
+        chmod 755 "${pkgdir}/usr/share/kova/config/quickshell/shaders/compile.sh"
+    fi
+
+    # 2. Shared Python helper library (/usr/share/kova/lib/kova_common.py)
+    install -Dm644 local/bin/kova_common.py "${pkgdir}/usr/share/kova/lib/kova_common.py"
+
+    # 3. Executables and wrapper scripts (/usr/bin)
+    local _script _name
+    for _script in local/bin/*; do
+        [[ -f "${_script}" && ! -L "${_script}" ]] || continue
+        _name="$(basename "${_script}")"
+        [[ "${_name}" == *.py ]] && continue
+        install -Dm755 "${_script}" "${pkgdir}/usr/bin/${_name}"
+    done
+    ln -sf kova-ctl "${pkgdir}/usr/bin/vitrum-ctl"
+    ln -sf kova-update "${pkgdir}/usr/bin/vitrum-update"
+
+    # 4. Desktop entry, license and documentation
+    install -Dm644 local/share/applications/kova-disks.desktop \
+        "${pkgdir}/usr/share/applications/kova-disks.desktop"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 CHANGELOG.md "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG.md"
+}

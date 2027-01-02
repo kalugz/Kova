@@ -109,7 +109,7 @@ PanelWindow {
     }
 
     function applyMonitorCfg(mon, newMode, newPos, newScale, newVrr) {
-        const script = Quickshell.env("HOME") + "/.local/bin/qs-display";
+        const script = ShellState.bin("qs-display");
         Quickshell.execDetached([
             script, "apply", mon.name, newMode, newPos, String(newScale), newVrr ? "1" : "0"
         ]);
@@ -118,7 +118,7 @@ PanelWindow {
 
     function toggleMonitorEnabled(mon) {
         if (!mon || (!mon.disabled && !mon.canDisable)) return;
-        const script = Quickshell.env("HOME") + "/.local/bin/qs-display";
+        const script = ShellState.bin("qs-display");
         Quickshell.execDetached([script, "toggle", mon.name, mon.disabled ? "enable" : "disable"]);
         dispRefreshAfterTimer.restart();
     }
@@ -128,7 +128,7 @@ PanelWindow {
     }
 
     function applyDisplayPreset(presetId) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "preset", presetId]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "preset", presetId]);
         win.dispToastMsg = I18n.t("dispProfileAppliedToast");
         dispToastTimer.restart();
         dispRefreshAfterTimer.restart();
@@ -136,7 +136,7 @@ PanelWindow {
 
     function saveDisplayProfile() {
         const nm = String(win.dispProfileDraft || "").trim();
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-save", nm || "Custom"]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "profile-save", nm || "Custom"]);
         win.dispProfileDraft = "";
         win.dispToastMsg = I18n.t("dispProfileSavedToast");
         dispToastTimer.restart();
@@ -144,14 +144,14 @@ PanelWindow {
     }
 
     function applyDisplayProfile(profId) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-apply", String(profId)]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "profile-apply", String(profId)]);
         win.dispToastMsg = I18n.t("dispProfileAppliedToast");
         dispToastTimer.restart();
         dispRefreshAfterTimer.restart();
     }
 
     function deleteDisplayProfile(profId) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "profile-delete", String(profId)]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "profile-delete", String(profId)]);
         dispRefreshAfterTimer.restart();
     }
 
@@ -166,18 +166,18 @@ PanelWindow {
             if (idx >= 0 && idx + 1 < mons.length) next = mons[idx + 1];
             else next = "auto";
         }
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-set", String(wsNum), next]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "ws-set", String(wsNum), next]);
         dispRefreshAfterTimer.restart();
     }
 
     function applyWorkspacePreset(presetId) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-preset", presetId]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "ws-preset", presetId]);
         dispRefreshAfterTimer.restart();
     }
 
     function toggleWorkspacePersistent() {
         const next = !win.displayWsPersistent;
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-display", "ws-persistent", next ? "1" : "0"]);
+        Quickshell.execDetached([ShellState.bin("qs-display"), "ws-persistent", next ? "1" : "0"]);
         dispRefreshAfterTimer.restart();
     }
 
@@ -455,7 +455,7 @@ PanelWindow {
     property bool fontsLoaded: false
     property var iconThemes: []
     property bool iconThemesLoaded: false
-    property var sddmStatus: ({ installed: false, active: false, hasGreeterQt6: false, installCmd: "doas ~/.local/bin/kova-sddm install", syncCmd: "doas ~/.local/bin/kova-sddm sync", currentTheme: "default" })
+    property var sddmStatus: ({ installed: false, active: false, hasGreeterQt6: false, installCmd: "sudo " + ShellState.bin("kova-sddm") + " install", syncCmd: "sudo " + ShellState.bin("kova-sddm") + " sync", currentTheme: "default" })
     property string sddmToastMsg: ""
     property bool fastfetchInstalled: true
     property bool fastfetchHasBackup: false
@@ -497,7 +497,7 @@ PanelWindow {
         const priv = (win.sddmStatus && (win.sddmStatus.privCmd === "doas" || win.sddmStatus.privCmd === "sudo"))
             ? win.sddmStatus.privCmd
             : "sudo";
-        const binPath = Quickshell.env("HOME") + "/.local/bin/kova-sddm";
+        const binPath = ShellState.bin("kova-sddm");
         Quickshell.execDetached([
             "kitty", "-e", "sh", "-c",
             "\"$1\" \"$2\" \"$3\"; printf '\\nPress Enter to close... '; IFS= read -r _",
@@ -519,7 +519,7 @@ PanelWindow {
         win.fastfetchPreviewLoading = true;
         fastfetchPreviewProc.running = false;
         fastfetchPreviewProc.command = [
-            Quickshell.env("HOME") + "/.local/bin/qs-fastfetch",
+            ShellState.bin("qs-fastfetch"),
             "preview", p, "--matugen", m ? "1" : "0", "--image", img
         ];
         fastfetchPreviewProc.running = true;
@@ -569,7 +569,7 @@ PanelWindow {
 
     Process {
         id: fastfetchRestoreProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-fastfetch", "restore-backup"]
+        command: [ShellState.bin("qs-fastfetch"), "restore-backup"]
         stdout: StdioCollector {
             id: ffRestCollector
             waitForEnd: true
@@ -587,7 +587,7 @@ PanelWindow {
 
     Process {
         id: cursorListProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-cursors"]
+        command: [ShellState.bin("qs-hypr-sync"), "list-cursors"]
         stdout: StdioCollector {
             id: cursorListCollector
             waitForEnd: true
@@ -605,7 +605,7 @@ PanelWindow {
 
     Process {
         id: fontListProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-fonts"]
+        command: [ShellState.bin("qs-hypr-sync"), "list-fonts"]
         stdout: StdioCollector {
             id: fontListCollector
             waitForEnd: true
@@ -621,7 +621,7 @@ PanelWindow {
 
     Process {
         id: iconListProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "list-icons"]
+        command: [ShellState.bin("qs-hypr-sync"), "list-icons"]
         stdout: StdioCollector {
             id: iconListCollector
             waitForEnd: true
@@ -646,7 +646,7 @@ PanelWindow {
 
     Process {
         id: sddmStatusProc
-        command: [Quickshell.env("HOME") + "/.local/bin/kova-sddm", "status", "--json"]
+        command: [ShellState.bin("kova-sddm"), "status", "--json"]
         stdout: StdioCollector {
             id: sddmStatusCollector
             waitForEnd: true
@@ -661,7 +661,7 @@ PanelWindow {
 
     Process {
         id: detectAppsProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-theme", "detect-apps"]
+        command: [ShellState.bin("qs-theme"), "detect-apps"]
         stdout: StdioCollector {
             id: detectAppsCollector
             waitForEnd: true
@@ -733,7 +733,7 @@ PanelWindow {
         onTriggered: {
             if (win.pendingDdcNum > 0) {
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/qs-display",
+                    ShellState.bin("qs-display"),
                     "ddc-set", String(win.pendingDdcNum), String(win.pendingDdcVal)
                 ]);
             }
@@ -742,7 +742,7 @@ PanelWindow {
 
     Process {
         id: dispListProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "list"]
+        command: [ShellState.bin("qs-display"), "list"]
         stdout: StdioCollector {
             id: dispListCollector
             waitForEnd: true
@@ -762,7 +762,7 @@ PanelWindow {
 
     Process {
         id: ddcProbeProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "ddc-probe"]
+        command: [ShellState.bin("qs-display"), "ddc-probe"]
         stdout: StdioCollector {
             id: ddcProbeCollector
             waitForEnd: true
@@ -781,7 +781,7 @@ PanelWindow {
 
     Process {
         id: dispSaveProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-display", "save"]
+        command: [ShellState.bin("qs-display"), "save"]
         stdout: StdioCollector {
             id: dispSaveCollector
             waitForEnd: true
@@ -991,7 +991,7 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "v" + String(UpdateService.kovaCurrentVersion || "5.0.0").slice(0, 5)
+                                text: "v" + String(UpdateService.kovaCurrentVersion || "5.0.2").slice(0, 5)
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
                                 font.bold: true

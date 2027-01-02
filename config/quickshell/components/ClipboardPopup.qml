@@ -140,7 +140,7 @@ PanelWindow {
         onTriggered: {
             if (!targetId) return;
             previewProc.running = false;
-            previewProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "preview", targetId];
+            previewProc.command = [ShellState.bin("qs-cliphist"), "preview", targetId];
             previewProc.running = true;
         }
     }

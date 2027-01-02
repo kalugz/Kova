@@ -22,7 +22,7 @@ Singleton {
     // Persistent notification history store (~/.config/quickshell/notif_history.json)
     FileView {
         id: histFile
-        path: Qt.resolvedUrl("../notif_history.json")
+        path: ShellState.userDataPath("notif_history.json")
         blockLoading: true
         onLoaded: root.loadPersistedHistory()
     }

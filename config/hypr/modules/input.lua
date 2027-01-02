@@ -3,11 +3,21 @@
 
 local function read_state_file()
     local home = os.getenv("HOME") or ""
-    local f = io.open(home .. "/.config/quickshell/state.json", "r")
-    if not f then return "" end
-    local content = f:read("*a")
-    f:close()
-    return content or ""
+    local xdg = os.getenv("XDG_CONFIG_HOME")
+    local user_cfg = (xdg and xdg ~= "") and xdg or (home .. "/.config")
+    local candidates = {
+        user_cfg .. "/quickshell/state.json",
+        "/usr/share/kova/config/quickshell/state.json",
+    }
+    for _, path in ipairs(candidates) do
+        local f = io.open(path, "r")
+        if f then
+            local content = f:read("*a")
+            f:close()
+            if content and content ~= "" then return content end
+        end
+    end
+    return ""
 end
 
 local state = read_state_file()

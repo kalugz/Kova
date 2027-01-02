@@ -148,7 +148,7 @@ Singleton {
 
     FileView {
         id: todoFile
-        path: Qt.resolvedUrl("../todos.json")
+        path: ShellState.userDataPath("todos.json")
         watchChanges: true
         onFileChanged: reload()
 

@@ -7,6 +7,43 @@ import Quickshell.Hyprland
 QtObject {
     id: root
 
+    // --- System / AUR path fallback helpers (user ~/.local/bin & ~/.config/quickshell first, then /usr/bin & /usr/share/kova) ---
+    readonly property string _userBinDir: Quickshell.env("HOME") + "/.local/bin"
+    readonly property string userConfigDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/quickshell"
+    readonly property bool runningFromSystemDir: String(Qt.resolvedUrl("..")).indexOf("/usr/share/kova/") >= 0
+    property string binDir: {
+        const envDir = String(Quickshell.env("KOVA_BIN_DIR") || "").trim();
+        if (envDir.length > 0) return envDir;
+        return runningFromSystemDir ? "/usr/bin" : _userBinDir;
+    }
+
+    function bin(name) {
+        return binDir + "/" + name;
+    }
+
+    function userDataPath(relPath) {
+        return runningFromSystemDir
+            ? (userConfigDir + "/" + relPath)
+            : Qt.resolvedUrl("../" + relPath);
+    }
+
+    // One-shot startup probe: supports AUR users who ran `kova-init` into ~/.config/quickshell
+    // while helper executables live in /usr/bin instead of ~/.local/bin.
+    property Process binProbeProc: Process {
+        running: !String(Quickshell.env("KOVA_BIN_DIR") || "").trim()
+        command: ["sh", "-c", "if [ -x \"$HOME/.local/bin/kova-ctl\" ]; then printf '%s' \"$HOME/.local/bin\"; elif [ -x /usr/bin/kova-ctl ]; then printf '/usr/bin'; fi"]
+        stdout: StdioCollector {
+            id: binProbeCollector
+            waitForEnd: true
+            onStreamFinished: {
+                const detected = String(binProbeCollector.text || "").trim();
+                if (detected.length > 0 && detected !== root.binDir) {
+                    root.binDir = detected;
+                }
+            }
+        }
+    }
+
     property bool controlCenterOpen: false
     property bool controlCenterVisible: false
     property int controlCenterTab: 0 // 0 = Panel, 1 = Alerts, 2 = Clipboard
@@ -301,13 +338,13 @@ QtObject {
         next[appId] = !!enabled;
         themeAppsJson = JSON.stringify(next);
         stateFile.writeAdapter();
-        const args = [Quickshell.env("HOME") + "/.local/bin/qs-theme", "sync-apps"];
+        const args = [root.bin("qs-theme"), "sync-apps"];
         if (enabled) args.push("--reapply");
         Quickshell.execDetached(args);
     }
 
     function reapplyActiveTheme() {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-theme", "sync-apps", "--reapply"]);
+        Quickshell.execDetached([root.bin("qs-theme"), "sync-apps", "--reapply"]);
     }
     property alias currentWallpaper: stateAdapter.wallpaper
     property alias liquidGlass: stateAdapter.liquidGlass
@@ -770,7 +807,7 @@ QtObject {
         const id = String(actionId || "");
         closeControlCenterSmooth();
         if (id === "record") {
-            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "record-toggle"]);
+            Quickshell.execDetached([root.bin("qs-capture"), "record-toggle"]);
         } else if (id === "capture") {
             toggleCaptureHub();
         } else if (id === "wallpapers") {
@@ -778,7 +815,7 @@ QtObject {
         } else if (id === "loupe") {
             toggleOpticalLoupe();
         } else if (id === "picker") {
-            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "color"]);
+            Quickshell.execDetached([root.bin("qs-capture"), "color"]);
         } else if (id === "notes") {
             toggleNotes();
         } else if (id === "overview") {
@@ -1815,7 +1852,7 @@ QtObject {
             const wp = String(stateAdapter.wallpaper || "").trim();
             if (!wp) return;
             const cmd = [
-                Quickshell.env("HOME") + "/.local/bin/qs-depth",
+                root.bin("qs-depth"),
                 "generate", wp,
                 "--sensitivity", String(Number(stateAdapter.lockDepthSensitivity || 0.55).toFixed(2)),
                 "--engine", String(stateAdapter.lockDepthEngine || "auto")
@@ -2026,7 +2063,7 @@ QtObject {
         stateFile.writeAdapter();
         liveWallPaused = false;
         const cmd = [
-            Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+            root.bin("qs-livewall"),
             "apply", src,
             "--kind", k,
             "--title", ttl,
@@ -2046,7 +2083,7 @@ QtObject {
         stateAdapter.liveWallBright = 0;
         stateFile.writeAdapter();
         liveWallPaused = false;
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-livewall", "stop"]);
+        Quickshell.execDetached([root.bin("qs-livewall"), "stop"]);
     }
 
     function evaluateLiveWallAutoPause() {
@@ -2077,7 +2114,7 @@ QtObject {
         if (shouldPause !== liveWallPaused) {
             liveWallPaused = shouldPause;
             Quickshell.execDetached([
-                Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+                root.bin("qs-livewall"),
                 shouldPause ? "pause" : "resume"
             ]);
         }
@@ -2109,7 +2146,7 @@ QtObject {
                 return;
             }
             wallColorProc.command = [
-                Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+                root.bin("qs-livewall"),
                 "color",
                 "--no-state",
                 "--sat", String(Math.round(stateAdapter.liveWallSat)),
@@ -2195,7 +2232,7 @@ QtObject {
         if (sid === "" || sid === "off" || sid === "none") {
             stateAdapter.screenShader = "off";
             stateFile.writeAdapter();
-            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-shader", "off"]);
+            Quickshell.execDetached([root.bin("qs-shader"), "off"]);
             showStatusOsd("󰈉", I18n.t("setCardShaders"), I18n.t("shaderOffShort"), false);
             return;
         }
@@ -2203,7 +2240,7 @@ QtObject {
             stateAdapter.screenShader = "calibrate";
             stateFile.writeAdapter();
             Quickshell.execDetached([
-                Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+                root.bin("qs-shader"), "calibrate",
                 "--brightness", String(stateAdapter.calBrightness),
                 "--contrast", String(stateAdapter.calContrast),
                 "--gamma", String(stateAdapter.calGamma),
@@ -2222,7 +2259,7 @@ QtObject {
         stateAdapter.screenShaderStrength = val;
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-shader",
+            root.bin("qs-shader"),
             "apply", sid, "--strength", String(val)
         ]);
         showStatusOsd(meta.icon, meta.name, val.toFixed(2) + meta.suffix, true);
@@ -2245,7 +2282,7 @@ QtObject {
             const sid = String(stateAdapter.screenShader || "off");
             if (sid !== "off" && sid !== "" && sid !== "calibrate") {
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/qs-shader",
+                    root.bin("qs-shader"),
                     "apply", sid, "--strength", String(stateAdapter.screenShaderStrength)
                 ]);
             }
@@ -2281,7 +2318,7 @@ QtObject {
         stateFile.writeAdapter();
         calShaderDebounce.stop();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+            root.bin("qs-shader"), "calibrate",
             "--brightness", String(b), "--contrast", String(c),
             "--gamma", String(g), "--vibrance", String(v),
             "--r", String(r), "--g", String(gr), "--b", String(bl)
@@ -2298,7 +2335,7 @@ QtObject {
         repeat: false
         onTriggered: {
             Quickshell.execDetached([
-                Quickshell.env("HOME") + "/.local/bin/qs-shader", "calibrate",
+                root.bin("qs-shader"), "calibrate",
                 "--brightness", String(stateAdapter.calBrightness),
                 "--contrast", String(stateAdapter.calContrast),
                 "--gamma", String(stateAdapter.calGamma),
@@ -2466,7 +2503,7 @@ QtObject {
         interval: 180
         repeat: false
         onTriggered: Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync",
+            root.bin("qs-hypr-sync"),
             "cursor",
             String(stateAdapter.cursorTheme || "Vimix-cursors"),
             String(stateAdapter.cursorSize || 24),
@@ -2505,7 +2542,7 @@ QtObject {
         stateFile.writeAdapter();
 
         const cmd = [
-            Quickshell.env("HOME") + "/.local/bin/qs-cursor-tint",
+            root.bin("qs-cursor-tint"),
             "generate",
             "--outline", cleanOut,
             "--size", String(sz)
@@ -2527,7 +2564,7 @@ QtObject {
         stateAdapter.iconTheme = cleanTheme;
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync",
+            root.bin("qs-hypr-sync"),
             "icons",
             cleanTheme
         ]);
@@ -2542,7 +2579,7 @@ QtObject {
         stateAdapter.fastfetchCustomImage = img;
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-fastfetch",
+            root.bin("qs-fastfetch"),
             "apply",
             cleanPreset,
             "--matugen", matOn ? "1" : "0",
@@ -3073,7 +3110,7 @@ QtObject {
                 mode = b.mode || "dark";
                 stateFile.writeAdapter();
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    root.bin("rice-theme"),
                     "--mode", mode,
                     "--scheme", scheme
                 ]);
@@ -3134,7 +3171,7 @@ QtObject {
                 mode = s.mode || "dark";
                 stateFile.writeAdapter();
                 Quickshell.execDetached([
-                    Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                    root.bin("rice-theme"),
                     "--mode", mode,
                     "--scheme", scheme
                 ]);
@@ -3395,7 +3432,7 @@ QtObject {
     function toggleEq() {
         eqEnabled = !eqEnabled;
         stateFile.writeAdapter();
-        const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+        const script = root.bin("qs-eq");
         if (eqEnabled) {
             if (eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
                 const loaded = applySavedEqForDevice(AudioService.activeHardwareSinkName, true);
@@ -3428,7 +3465,7 @@ QtObject {
         if (eqAutoProfile && AudioService.activeHardwareSinkName.length > 0) {
             saveCurrentEqForDevice(AudioService.activeHardwareSinkName);
         }
-        const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+        const script = root.bin("qs-eq");
         if (!eqEnabled && name !== "Flat") {
             eqEnabled = true;
             stateFile.writeAdapter();
@@ -3456,7 +3493,7 @@ QtObject {
             monitorWallpapersJson = JSON.stringify(mw);
             stateFile.writeAdapter();
             Quickshell.execDetached([
-                Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                root.bin("rice-theme"),
                 "--wallpaper", path,
                 "--output", out
             ]);
@@ -3465,7 +3502,7 @@ QtObject {
             monitorWallpapersJson = "{}";
             stateFile.writeAdapter();
             Quickshell.execDetached([
-                Quickshell.env("HOME") + "/.local/bin/rice-theme",
+                root.bin("rice-theme"),
                 "--wallpaper", path
             ]);
         }
@@ -3477,7 +3514,7 @@ QtObject {
         else if (presetId !== "matugen") mode = "dark";
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/qs-theme",
+            root.bin("qs-theme"),
             "apply", presetId
         ]);
     }
@@ -3495,7 +3532,7 @@ QtObject {
         mode = (mode === "dark") ? "light" : "dark";
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/rice-theme",
+            root.bin("rice-theme"),
             "--mode", mode,
             "--scheme", scheme
         ]);
@@ -3506,7 +3543,7 @@ QtObject {
         scheme = newScheme;
         stateFile.writeAdapter();
         Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.local/bin/rice-theme",
+            root.bin("rice-theme"),
             "--mode", mode,
             "--scheme", scheme
         ]);
@@ -3562,7 +3599,7 @@ QtObject {
     property Timer hyprAnimReloadTimer: Timer {
         interval: 220
         repeat: false
-        onTriggered: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "animations"])
+        onTriggered: Quickshell.execDetached([root.bin("qs-hypr-sync"), "animations"])
     }
 
     property Timer hyprWinReloadTimer: Timer {
@@ -3621,7 +3658,7 @@ QtObject {
 
     // --- Kova Studio Graphical Keybind Editor (synced to ~/.config/hypr/modules/user_binds.lua) ---
     function syncUserHypr(target) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", target || "all"]);
+        Quickshell.execDetached([root.bin("qs-hypr-sync"), target || "all"]);
     }
 
     function addUserKeybind(modsStr, keyStr, actionType, commandStr, descStr) {
@@ -3687,7 +3724,7 @@ QtObject {
 
     property Process activeSurfaceProc: Process {
         id: activeSurfaceProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-hypr-sync", "toggle-active-surface"]
+        command: [root.bin("qs-hypr-sync"), "toggle-active-surface"]
         stdout: StdioCollector {
             id: activeSurfCollector
             waitForEnd: true
@@ -3713,14 +3750,14 @@ QtObject {
     function exportStudioProfileFile(filePath) {
         if (studioExportProc.running) return;
         const p = String(filePath || "~/kova-profile.json").trim() || "~/kova-profile.json";
-        studioExportProc.command = [Quickshell.env("HOME") + "/.local/bin/kova-ctl", "export-profile", p, "--json"];
+        studioExportProc.command = [root.bin("kova-ctl"), "export-profile", p, "--json"];
         studioExportProc.running = true;
     }
 
     function importStudioProfileFile(filePath) {
         if (studioImportProc.running) return;
         const p = String(filePath || "~/kova-profile.json").trim() || "~/kova-profile.json";
-        studioImportProc.command = [Quickshell.env("HOME") + "/.local/bin/kova-ctl", "import-profile", p, "--json"];
+        studioImportProc.command = [root.bin("kova-ctl"), "import-profile", p, "--json"];
         studioImportProc.running = true;
     }
 
@@ -3945,11 +3982,10 @@ QtObject {
         hyprAnimReloadTimer.restart();
 
         const wallChanged = (currentWallpaper !== prevWall);
-        const home = Quickshell.env("HOME");
         if (colorPreset === "matugen") {
             if (wallChanged || mode !== prevMode || scheme !== prevScheme || prevPreset !== "matugen") {
                 Quickshell.execDetached([
-                    home + "/.local/bin/rice-theme",
+                    root.bin("rice-theme"),
                     "--wallpaper", currentWallpaper,
                     "--mode", mode,
                     "--scheme", scheme
@@ -3959,17 +3995,17 @@ QtObject {
             if (wallChanged && colorPreset !== prevPreset) {
                 Quickshell.execDetached([
                     "sh", "-c", "\"$1\" --wallpaper \"$2\" && \"$3\" apply \"$4\"", "_",
-                    home + "/.local/bin/rice-theme", currentWallpaper,
-                    home + "/.local/bin/qs-theme", colorPreset
+                    root.bin("rice-theme"), currentWallpaper,
+                    root.bin("qs-theme"), colorPreset
                 ]);
             } else if (wallChanged) {
                 Quickshell.execDetached([
-                    home + "/.local/bin/rice-theme",
+                    root.bin("rice-theme"),
                     "--wallpaper", currentWallpaper
                 ]);
             } else if (colorPreset !== prevPreset) {
                 Quickshell.execDetached([
-                    home + "/.local/bin/qs-theme",
+                    root.bin("qs-theme"),
                     "apply", colorPreset
                 ]);
             }
@@ -4072,14 +4108,14 @@ QtObject {
     }
 
     function copyClipboardItem(id) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "copy", id]);
+        Quickshell.execDetached([root.bin("qs-cliphist"), "copy", id]);
         closeAll();
     }
 
     function pinClipboardItem(id) {
         if (!id) return;
         clipPinProc.running = false;
-        clipPinProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "pin", String(id)];
+        clipPinProc.command = [root.bin("qs-cliphist"), "pin", String(id)];
         clipPinProc.running = true;
         showStatusOsd("󰓎", I18n.t("clipPinnedOsd"), I18n.t("clipPinnedOsdSub"), true);
     }
@@ -4088,19 +4124,19 @@ QtObject {
         if (!id) return;
         clipboardItems = clipboardItems.filter(it => it.id !== id);
         clipPinProc.running = false;
-        clipPinProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "unpin", String(id)];
+        clipPinProc.command = [root.bin("qs-cliphist"), "unpin", String(id)];
         clipPinProc.running = true;
         showStatusOsd("󰓏", I18n.t("clipUnpinnedOsd"), "", false);
     }
 
     function deleteClipboardItem(id) {
         clipboardItems = clipboardItems.filter(it => it.id !== id);
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "delete", id]);
+        Quickshell.execDetached([root.bin("qs-cliphist"), "delete", id]);
     }
 
     function wipeClipboard() {
         clipboardItems = (clipboardItems || []).filter(it => it && !!it.pinned);
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "wipe"]);
+        Quickshell.execDetached([root.bin("qs-cliphist"), "wipe"]);
     }
 
     property Timer ccCloseTimer: Timer {
@@ -4209,7 +4245,7 @@ QtObject {
                 stateFile.writeAdapter();
             }
             if (root.eqEnabled) {
-                const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                const script = root.bin("qs-eq");
                 Quickshell.execDetached([script, "set"].concat(root.eqBands.map(v => v.toFixed(1))));
             }
         }
@@ -4225,7 +4261,7 @@ QtObject {
     }
 
     property Process eqExportProc: Process {
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "export"]
+        command: [root.bin("qs-eq"), "export"]
         stdout: StdioCollector {
             id: eqExportCollector
             waitForEnd: true
@@ -4241,7 +4277,7 @@ QtObject {
     }
 
     property Process eqImportProc: Process {
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "import-clipboard"]
+        command: [root.bin("qs-eq"), "import-clipboard"]
         stdout: StdioCollector {
             id: eqImportCollector
             waitForEnd: true
@@ -4349,7 +4385,7 @@ QtObject {
 
     property FileView profilesFile: FileView {
         id: profilesFile
-        path: Qt.resolvedUrl("../profiles.json")
+        path: root.userDataPath("profiles.json")
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
@@ -4362,7 +4398,7 @@ QtObject {
 
     property FileView userKeybindsFile: FileView {
         id: userKeybindsFile
-        path: Qt.resolvedUrl("../user_keybinds.json")
+        path: root.userDataPath("user_keybinds.json")
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
@@ -4375,7 +4411,7 @@ QtObject {
 
     property FileView userRulesFile: FileView {
         id: userRulesFile
-        path: Qt.resolvedUrl("../user_rules.json")
+        path: root.userDataPath("user_rules.json")
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
@@ -4401,7 +4437,7 @@ QtObject {
 
     property FileView stateFile: FileView {
         id: stateFile
-        path: Qt.resolvedUrl("../state.json")
+        path: root.userDataPath("state.json")
         blockLoading: true
         watchChanges: true
         onFileChanged: stateReloadDebounce.restart()
@@ -4852,7 +4888,7 @@ QtObject {
 
     property Process clipboardScanner: Process {
         id: clipboardScanner
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-cliphist", "list"]
+        command: [root.bin("qs-cliphist"), "list"]
         stdout: StdioCollector {
             id: clipListCollector
             waitForEnd: true

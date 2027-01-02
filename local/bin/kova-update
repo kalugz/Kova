@@ -69,6 +69,13 @@ notify() {
     fi
 }
 
+# Detect system / AUR package install (/usr/share/kova without a local git checkout)
+if [[ ! -d "$REPO_DIR/.git" && -f "/usr/share/kova/VERSION" ]]; then
+    PKG_VER="$(tr -d '[:space:]' < /usr/share/kova/VERSION 2>/dev/null || echo "unknown")"
+    notify "Kova System Package (v${PKG_VER})" "Installed via system package (AUR). Upgrade with your AUR helper (e.g. 'paru -Syu' / 'yay -Syu'), then run 'kova-init --merge' to sync configs."
+    exit 0
+fi
+
 # 1. Ensure repository exists locally
 if [[ ! -d "$REPO_DIR/.git" ]]; then
     if [[ "$CHECK_ONLY" == "1" || "$DRY_RUN" == "1" ]]; then
@@ -276,7 +283,7 @@ else
                 cp -a "$src" "$dst"
             fi
         done
-        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-cursor-tint,qs-disks,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-sddm,kova-update} 2>/dev/null || true
+        chmod +x "$HOME/.local/bin/"{rice-theme,qs-cliphist,qs-record,qs-netbt,qs-eq,qs-fastfetch,qs-hypr-sync,qs-wallhaven,qs-lyrics,qs-theme,qs-capture,qs-depth,qs-livewall,qs-shader,qs-scratchpad,qs-cursor-tint,qs-disks,qs-updates,qs-sysmon,qs-display,kova-ctl,kova-init,kova-shell,kova-sddm,kova-update} 2>/dev/null || true
     fi
 fi
 

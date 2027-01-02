@@ -172,7 +172,7 @@ PanelWindow {
         loadingOnline = true;
         onlineError = "";
         whSearchProc.running = false;
-        whSearchProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-wallhaven", "search", queryStr, String(p)];
+        whSearchProc.command = [ShellState.bin("qs-wallhaven"), "search", queryStr, String(p)];
         whSearchProc.running = true;
     }
 
@@ -180,7 +180,7 @@ PanelWindow {
         if (!item || !item.url || downloading) return;
         downloading = true;
         whDlProc.running = false;
-        whDlProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-wallhaven", "download", item.url, item.id];
+        whDlProc.command = [ShellState.bin("qs-wallhaven"), "download", item.url, item.id];
         whDlProc.running = true;
     }
 
@@ -208,7 +208,7 @@ PanelWindow {
         wsDiscoverError = "";
         wsSearchProc.running = false;
         wsSearchProc.command = [
-            Quickshell.env("HOME") + "/.local/bin/qs-livewall",
+            ShellState.bin("qs-livewall"),
             "search-workshop",
             "--query", wsDiscoverQuery,
             "--kind", wsDiscoverKind,
@@ -232,7 +232,7 @@ PanelWindow {
             return;
         }
         picker.wsSubscribeBanner = String(item.title || item.id);
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-livewall", "subscribe", String(item.id)]);
+        Quickshell.execDetached([ShellState.bin("qs-livewall"), "subscribe", String(item.id)]);
     }
 
     Process {
@@ -260,7 +260,7 @@ PanelWindow {
 
     Process {
         id: liveScanProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-livewall", "scan"]
+        command: [ShellState.bin("qs-livewall"), "scan"]
         stdout: StdioCollector {
             id: liveScanCollector
             waitForEnd: true

@@ -329,7 +329,7 @@ ColumnLayout {
                         }
                     }
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([Quickshell.env("HOME") + "/.local/bin/kova-update"]) }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand([ShellState.bin("kova-update")]) }
             }
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 42; radius: Theme.rMd; color: Theme.tonalMid
@@ -525,7 +525,7 @@ ColumnLayout {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: ShellState.runCommand(["bash", "-lc", "$HOME/.local/bin/kova-ctl --doctor --copy && notify-send -a 'Kova' 'Doctor Report Copied' 'Ready to paste into a GitHub Issue.'"])
+                onClicked: ShellState.runCommand(["bash", "-c", "\"$1\" --doctor --copy && notify-send -a 'Kova' 'Doctor Report Copied' 'Ready to paste into a GitHub Issue.'", "_", ShellState.bin("kova-ctl")])
             }
         }
     }

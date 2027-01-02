@@ -35,17 +35,17 @@ PanelWindow {
     function triggerShot(mode) {
         const action = annotateMode ? "annotate" : "copy";
         ShellState.closeAll();
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", mode, action]);
+        Quickshell.execDetached([ShellState.bin("qs-capture"), mode, action]);
     }
 
     function triggerPicker() {
         ShellState.closeAll();
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "pick"]);
+        Quickshell.execDetached([ShellState.bin("qs-capture"), "pick"]);
     }
 
     function triggerTool(mode) {
         ShellState.closeAll();
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", mode]);
+        Quickshell.execDetached([ShellState.bin("qs-capture"), mode]);
     }
 
     Timer {

@@ -11,11 +11,19 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+if os.path.isdir("/usr/share/kova/lib") and "/usr/share/kova/lib" not in sys.path:
+    sys.path.append("/usr/share/kova/lib")
+from kova_common import resolve_data_file
+
 HOME = os.path.expanduser("~")
 FASTFETCH_DIR = os.path.join(HOME, ".config/fastfetch")
 FASTFETCH_CONF = os.path.join(FASTFETCH_DIR, "config.jsonc")
 FASTFETCH_BAK = FASTFETCH_CONF + ".bak"
-KOVA_CUP_LOGO = os.path.join(FASTFETCH_DIR, "kova-cup.txt")
+KOVA_CUP_LOGO = resolve_data_file(
+    "config", "fastfetch", "kova-cup.txt",
+    user_config_rel=("fastfetch", "kova-cup.txt"),
+)
 STATE_FILE = os.path.join(HOME, ".config/quickshell/state.json")
 COLORS_FILE = os.path.join(HOME, ".config/quickshell/colors.json")
 STUDIO_HEADER = "// Managed by Kova Fastfetch Studio"

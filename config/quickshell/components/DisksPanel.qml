@@ -28,7 +28,7 @@ ColumnLayout {
         statusIsError = false;
         copyHintCmd = "";
         actionProc.running = false;
-        actionProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-disks", actionName, targetArg];
+        actionProc.command = [ShellState.bin("qs-disks"), actionName, targetArg];
         actionProc.running = true;
     }
 
@@ -36,7 +36,7 @@ ColumnLayout {
 
     Process {
         id: scanProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-disks", "scan"]
+        command: [ShellState.bin("qs-disks"), "scan"]
         stdout: StdioCollector {
             id: scanCollector
             waitForEnd: true

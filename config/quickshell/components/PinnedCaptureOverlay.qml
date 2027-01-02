@@ -213,7 +213,7 @@ PanelWindow {
                         Text { anchors.centerIn: parent; text: "󰆏"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.fgSurface }
                         MouseArea {
                             id: cpyM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "copy-file", pinWin.imgPath])
+                            onClicked: Quickshell.execDetached([ShellState.bin("qs-capture"), "copy-file", pinWin.imgPath])
                         }
                     }
 
@@ -224,7 +224,7 @@ PanelWindow {
                         Text { anchors.centerIn: parent; text: "󰦨"; font.family: Theme.fontIcon; font.pixelSize: 12; color: Theme.tertiary }
                         MouseArea {
                             id: ocrM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-capture", "ocr-file", pinWin.imgPath])
+                            onClicked: Quickshell.execDetached([ShellState.bin("qs-capture"), "ocr-file", pinWin.imgPath])
                         }
                     }
 

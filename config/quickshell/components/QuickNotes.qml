@@ -36,13 +36,13 @@ PanelWindow {
 
     FileView {
         id: notesJsonFile
-        path: Qt.resolvedUrl("../notes.json")
+        path: ShellState.userDataPath("notes.json")
         blockLoading: true
     }
 
     FileView {
         id: legacyNotesFile
-        path: Qt.resolvedUrl("../notes.txt")
+        path: ShellState.userDataPath("notes.txt")
         blockLoading: true
     }
 

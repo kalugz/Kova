@@ -56,6 +56,8 @@ LINKS=(
     "local/bin/qs-updates|$BIN_DIR/qs-updates"
     "local/bin/qs-wallhaven|$BIN_DIR/qs-wallhaven"
     "local/bin/kova-ctl|$BIN_DIR/kova-ctl"
+    "local/bin/kova-init|$BIN_DIR/kova-init"
+    "local/bin/kova-shell|$BIN_DIR/kova-shell"
     "local/bin/kova-sddm|$BIN_DIR/kova-sddm"
     "local/bin/kova-update|$BIN_DIR/kova-update"
     "local/bin/vitrum-ctl|$BIN_DIR/vitrum-ctl"
@@ -249,7 +251,7 @@ print_banner_and_confirm() {
         mode_label="Dependencies + Symlinked configs & scripts"
     fi
 
-    local kova_ver="5.0.0"
+    local kova_ver="5.0.2"
     [[ -f "$REPO_DIR/VERSION" ]] && kova_ver="$(tr -d '[:space:]' < "$REPO_DIR/VERSION")"
 
     printf "\n"

@@ -59,7 +59,7 @@
 
 | Distro / Family | Status | Installation Method |
 | :--- | :---: | :--- |
-| **Arch / CachyOS / EndeavourOS / Garuda / Manjaro / Artix** | Tested | Automatic (`pacman` + `paru` / `yay`) |
+| **Arch / CachyOS / EndeavourOS / Garuda / Manjaro / Artix** | Tested | AUR (`kova-shell` / `kova-shell-git`) or automatic (`pacman` + `paru` / `yay`) |
 | **Gentoo Linux (OpenRC + elogind & systemd)** | Tested | Automatic (`emerge` + `guru` / `hyproverlay`, optional `--binpkg`) |
 | **Fedora** | Tested | Automatic (`dnf` + COPR) |
 | **openSUSE Tumbleweed / Slowroll** | Tested | Automatic (`zypper` + OBS) |
@@ -99,6 +99,20 @@ Existing configs are automatically backed up to `~/.local/share/kova/backups/` b
 ./install.sh --skip-deps --laptop      # symlink configs only (NixOS or manually installed deps)
 ./deps.sh --check-only                 # verify runtime binaries, PipeWire DSP, GPU, Polkit & fonts
 ./uninstall.sh                         # remove symlinks and optionally restore the latest backup
+```
+
+### Arch Linux (AUR)
+
+```bash
+paru -S kova-shell       # tagged release (or: paru -S kova-shell-git for main)
+kova-init                # copy default configs to ~/.config (with automatic backup)
+kova-shell               # start Quickshell (or run `kova-init --quickshell-only` first)
+```
+
+After upgrading the AUR package (`paru -Syu`), refresh your user configs while preserving `state.json`, monitors, notes, todos, and profiles:
+
+```bash
+kova-init --merge && kova-ctl restart
 ```
 
 <details>
@@ -303,6 +317,16 @@ kova-ctl --doctor --copy
 ```
 
 `kova-ctl --doctor --copy` copies a clean Markdown report (distro, kernel, CPU sensors, GPU telemetry, Hyprland/Quickshell versions, PSS RAM, PipeWire DSP status, monitors, and binaries) straight to your clipboard — paste it when opening an [issue](https://github.com/kalugz/Kova/issues).
+
+---
+
+## Versioning
+
+Kova follows [Semantic Versioning](https://semver.org/) for the `5.x.x` line (full policy in [CONTRIBUTING.md](CONTRIBUTING.md) and release history in [CHANGELOG.md](CHANGELOG.md)):
+
+- **`5.0.x` (Patch):** bugfixes, multi-monitor edge cases, memory/GPU optimizations, packaging fixes, and small UI polish.
+- **`5.1.0` / `5.x.0` (Minor):** backwards-compatible new features, including planned **multi-WM support (Niri, etc.)** and a **QML plugin system**.
+- **`6.0.0` (Major):** breaking config or API changes.
 
 ---
 

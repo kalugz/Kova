@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Shared stdlib helpers for Kova backend scripts (v4.9.0).
+"""Shared stdlib helpers for Kova backend scripts (v5.0).
 
 Provides:
 - Atomic file writes (`NamedTemporaryFile` + `fsync` + `os.replace`)
 - Lock-protected `patch_state()` that refuses to wipe `state.json` on parse errors
 - Private `$XDG_RUNTIME_DIR/kova` (`0700`) runtime directory management
+- User-first -> system (`/usr/share/kova`, `/usr/bin`) path resolution for AUR & git installs
 - Safe PID ownership + `/proc/<pid>/cmdline` verification before signaling
 - Canonical path containment checks (`realpath` + `commonpath`)
 - Consistent `LC_ALL=C` subprocess execution and safe `notify-send`
@@ -21,7 +22,57 @@ import tempfile
 from typing import Any, Iterable
 
 HOME = os.path.expanduser("~")
-DEFAULT_STATE_FILE = os.path.join(HOME, ".config", "quickshell", "state.json")
+XDG_CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_BIN_DIR = os.path.join(HOME, ".local", "bin")
+SYSTEM_DATA_DIR = os.environ.get("KOVA_SYSTEM_DATA_DIR") or "/usr/share/kova"
+SYSTEM_LIB_DIR = os.path.join(SYSTEM_DATA_DIR, "lib")
+SYSTEM_BIN_DIR = "/usr/bin"
+DEFAULT_STATE_FILE = os.path.join(XDG_CONFIG_HOME, "quickshell", "state.json")
+
+
+def resolve_bin(name: str, caller_file: str | None = None) -> str:
+    """Resolve a Kova executable: ~/.local/bin -> sibling dir -> PATH -> /usr/bin."""
+    clean = os.path.basename(str(name or "").strip())
+    if not clean:
+        return ""
+    candidates: list[str] = [os.path.join(USER_BIN_DIR, clean)]
+    if caller_file:
+        candidates.append(os.path.join(os.path.dirname(os.path.realpath(caller_file)), clean))
+    which_hit = shutil.which(clean)
+    if which_hit:
+        candidates.append(which_hit)
+    candidates.append(os.path.join(SYSTEM_BIN_DIR, clean))
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return candidates[0]
+
+
+def resolve_data_file(*rel_parts: str, user_config_rel: tuple[str, ...] | None = None) -> str:
+    """Resolve a Kova asset/config file: user ~/.config -> git repo -> /usr/share/kova."""
+    candidates: list[str] = []
+    if user_config_rel:
+        candidates.append(os.path.join(XDG_CONFIG_HOME, *user_config_rel))
+    # Git checkout root when running from ~/Kova/local/bin/kova_common.py
+    repo_cand = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+    if os.path.isfile(os.path.join(repo_cand, "VERSION")):
+        candidates.append(os.path.join(repo_cand, *rel_parts))
+    candidates.append(os.path.join(SYSTEM_DATA_DIR, *rel_parts))
+    for cand in candidates:
+        if os.path.exists(cand):
+            return cand
+    return candidates[0] if candidates else os.path.join(SYSTEM_DATA_DIR, *rel_parts)
+
+
+def resolve_state_read_file(state_file: str = DEFAULT_STATE_FILE) -> str:
+    """Return user state.json when present, else fall back to /usr/share/kova defaults (read-only)."""
+    user_path = os.path.expanduser(state_file)
+    if os.path.isfile(user_path):
+        return user_path
+    sys_path = os.path.join(SYSTEM_DATA_DIR, "config", "quickshell", "state.json")
+    if os.path.isfile(sys_path):
+        return sys_path
+    return user_path
 
 
 def get_runtime_dir(subdir: str = "") -> str:

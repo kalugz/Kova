@@ -54,7 +54,7 @@ PanelWindow {
     // Lightweight MRU app usage store (~/.config/quickshell/app_freq.json)
     FileView {
         id: freqFile
-        path: Qt.resolvedUrl("../app_freq.json")
+        path: ShellState.userDataPath("app_freq.json")
         blockLoading: true
         onLoaded: launcher.loadFreqMap()
     }
@@ -720,9 +720,9 @@ PanelWindow {
             case "focus":     ShellState.openFocusPopup(); break;
             case "capture":   ShellState.toggleCaptureHub(); break;
             case "notes":     ShellState.toggleNotes(); break;
-            case "scr-term":  Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "terminal"]); break;
-            case "scr-mon":   Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "monitor"]); break;
-            case "scr-music": Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-scratchpad", "toggle", "music"]); break;
+            case "scr-term":  Quickshell.execDetached([ShellState.bin("qs-scratchpad"), "toggle", "terminal"]); break;
+            case "scr-mon":   Quickshell.execDetached([ShellState.bin("qs-scratchpad"), "toggle", "monitor"]); break;
+            case "scr-music": Quickshell.execDetached([ShellState.bin("qs-scratchpad"), "toggle", "music"]); break;
             case "prism":     ShellState.togglePrismWheel(); break;
             case "loupe":     ShellState.toggleOpticalLoupe(); break;
             case "welcome":   ShellState.openWelcome(); break;
@@ -730,9 +730,9 @@ PanelWindow {
             case "about":     ShellState.toggleAbout(); break;
             case "reload":    Quickshell.execDetached(["hyprctl", "reload"]); break;
             case "sync":      Quickshell.execDetached(["bash", "-lc", "R=\"$HOME/Kova\"; [ -x \"$R/sync-from-system.sh\" ] || R=\"$HOME/Vitrum\"; \"$R/sync-from-system.sh\" && notify-send -a 'Kova' 'Synced to Repo' 'Ready to commit & push!'"]); break;
-            case "update":    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/kova-update"]); break;
+            case "update":    Quickshell.execDetached([ShellState.bin("kova-update")]); break;
             case "restart":   ShellState.restartShellClean(); break;
-            case "doctor":    Quickshell.execDetached(["bash", "-lc", "$HOME/.local/bin/kova-ctl --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'"]); break;
+            case "doctor":    Quickshell.execDetached(["bash", "-c", "\"$1\" --doctor --copy && notify-send -a 'Kova' 'Diagnostics Copied' 'Doctor report copied to clipboard!'", "_", ShellState.bin("kova-ctl")]); break;
             case "lock":      ShellState.lockScreen(); break;
         }
     }

@@ -1,67 +1,100 @@
-# Kova v5.0.1
+# Changelog
 
-**Hotfix — Up to 7.5× Lower Idle GPU Usage, Synced Karaoke Desktop Lyrics Widget Fix & Big Clock Font Picker**
+All notable changes to **Kova** are documented in this file.
 
-### Performance Fixes
-- **Slim Idle Bar Layer Surfaces (`Bar.qml`, `VerticalBar.qml`, `rules.lua`):**
-  - Dynamically shrinks the idle `quickshell-glass-bar` Wayland layer from `1920 × 916 px` down to **`1920 × 56 px`** on horizontal bars (and `638 × 1080 px` → **`58 × 1080 px`** on vertical rails) whenever drawers/peek are closed, expanding on-demand ONLY while a drawer is open so Bar + Drawer continue sharing **one single Wayland surface & one Kawase blur pass** (`0.00 px` seam, identical shade, **~16× less idle blur area**).
-- **Zero-Blur Bottom Desktop Layer (`rules.lua`):**
-  - Added `quickshell-desktop-no-blur` for `quickshell-glass-desktop` (`WlrLayer.Bottom`), matching its documented `0% idle GPU` design so Desktop Depth Clock never triggers full-screen `1920 × 1080` Kawase blur passes behind open windows.
-- **Spotify Opaque / No-Blur Window Rule (`rules.lua`):**
-  - Added `spotify-opaque` (`opacity = 1.0`, `no_blur = true`, matching `firefox-opaque`) so 60 fps Spotify playback animations on secondary monitors stop waking up full-window Kawase blur.
-
-### Bug Fixes & Customization
-- **Desktop Lyrics Widget (`wLyrics`) Sync & Visual Overhaul (`DesktopWidgets.qml`, `MediaService.qml`, `KaraokeLine.qml`):**
-  - Fixed a QML animation bug (`target: parent` inside `ParallelAnimation`) that left the bold active lyric line stuck at `opacity: 0.0`, leaving only the small gray upcoming `nextLine` visible (appearing 1 line out of sync).
-  - Upgraded `wLyrics` with a live word-by-word synced `KaraokeLine` sweep (`textShadow: true`, `0%` extra GPU FBO), previous/next lyric context lines, tighter `350 ms / 0.20 s` MPRIS drift resync, and immediate anchor reset on track/player changes.
-- **iOS 26-Style Visual Big Clock Font & Weight Picker (`ClockFontPicker.qml`, `StretchClockCanvas.qml`, `ShellState.qml`, `DepthClockView.qml`, `LockScreen.qml`, `StudioLockPreview.qml`, `DesktopEditHud.qml`, `Tab14Lockscreen.qml`):**
-  - Added 6 live visual `"12"` numeral style cards (**Modern, Rounded, Stencil, Serif, Slab, Outline**) + the iconic **tapered thin-to-bold Weight Slider** (`lockClockWeight`, ultra-thin hairline → chunky bold) + optional custom system font family input in both **Studio Canvas (`SUPER + Alt + W` → Lock Screen)** and **Kova Studio (`SUPER + ,` → Lockscreen)** — with full Undo/Redo and live support across all 6 clock layouts.
-- **Automated Regression Gates (`tests/test_kova.py`):**
-  - Added static checks enforcing slim `Bar.qml` / `VerticalBar.qml` dimensions, lazy `quickshell-glass-drawer`, `quickshell-desktop-no-blur`, `spotify-opaque`, `deskLyricBox` animation target, and `lockClockFont` wiring (22/22 unit tests passing).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (see [CONTRIBUTING.md](CONTRIBUTING.md#versioning-policy-semantic-versioning-5xx)).
 
 ---
 
-# Kova v5.0.0
+## [Unreleased]
 
-**Studio Canvas (Desktop + Lockscreen + Dock Live Visual Editor), Desktop Depth Clock & iOS 26 Tall Stretch Clock, Animated Two-Stage Ambient LockScreen, Editable Control Center Tile Grid, App Launcher Most Used & Categories, 1-Click Theme Bundles, Lazy-Loaded Gaming Hub & In-Game HUD (`SUPER + Shift + G`), Peripheral Batteries, Moon/UV/Pressure Weather, Offline Calendar Holidays, Wallpaper-Only Color Grading & Pre-Release Hardening**
+---
 
-### Phase 1 — Studio Canvas, Desktop Depth Clock & Animated Ambient LockScreen
+## [5.0.2] - 2027-01-02
+
+*Arch Linux AUR packaging, system-path fallback compatibility & SemVer 5.x.x governance.*
+
+### Added
+- **Arch Linux AUR Packaging (`packaging/aur/`):**
+  - Added `packaging/aur/kova-shell/PKGBUILD` (tracks tagged GitHub release tarballs `v$pkgver.tar.gz`) and `packaging/aur/kova-shell-git/PKGBUILD` (tracks `main` via `pkgver()`), installing shared assets/configs to `/usr/share/kova/`, `kova_common.py` to `/usr/share/kova/lib/`, executables to `/usr/bin/`, and `kova-disks.desktop` to `/usr/share/applications/`.
+  - Added `kova-shell.install` (`post_install` / `post_upgrade`) with clean user setup and upgrade instructions — strictly never modifying `~/.config/` during `pacman` transactions.
+- **User Config Initializer & Shell Launcher (`local/bin/kova-init`, `local/bin/kova-shell`):**
+  - Added `kova-init` to copy default configs from `/usr/share/kova/config/` (or a local checkout) into `~/.config/` with automatic timestamped backups, `--merge` upgrade mode (deep-merges `state.json` and preserves monitors, colors, notes, todos, profiles, and `user_*.lua`), `--quickshell-only`, `--with-zshrc`, and `--dry-run`.
+  - Added `kova-shell` low-RAM launcher wrapper checking `~/.config/quickshell/shell.qml` first and falling back cleanly to `quickshell -p /usr/share/kova/config/quickshell`.
+- **SemVer `5.x.x` Governance (`CONTRIBUTING.md`, `README.md`):**
+  - Documented the `5.0.x` (Patch), `5.1.0` / `5.x.0` (Minor — including planned multi-WM Niri support and QML plugin system), and `6.0.0` (Major) versioning policy and release checklist.
+
+### Changed
+- **System-Path Fallback Compatibility (User First → `/usr/share/kova` & `/usr/bin`):**
+  - Added `resolve_bin()`, `resolve_data_file()`, and `resolve_state_read_file()` to `local/bin/kova_common.py` and added `/usr/share/kova/lib` `sys.path` fallback across all Python helpers (`kova-ctl`, `kova-sddm`, `qs-theme`, `qs-shader`, `qs-livewall`, `qs-display`, `qs-cursor-tint`, `qs-eq`, `qs-cliphist`, `qs-hypr-sync`, `qs-fastfetch`, `qs-capture`, `rice-theme`).
+  - Replaced all hardcoded `~/.local/bin/...` invocations across 20 Quickshell QML files with `ShellState.bin("<tool>")` (auto-probing `~/.local/bin` → `/usr/bin` once at startup), added `ShellState.userDataPath()` so running directly from read-only `/usr/share/kova/config/quickshell` still persists mutable state to `~/.config/quickshell/`, and added `/usr/share/kova` fallbacks for `VERSION`, `binds.lua`, and `cava.conf`.
+  - Updated Hyprland Lua modules (`env.lua`, `autostart.lua`, `binds.lua`, `appearance.lua`, `input.lua`) to prepend `~/.local/bin` to `PATH`, resolve helpers via `~/.local/bin` → `PATH` (`/usr/bin`), and fall back to `/usr/share/kova/config/quickshell/state.json`.
+  - Updated `kova-update` to detect system/AUR package installs (`/usr/share/kova/VERSION` without a local git checkout) and guide users to `paru -Syu` / `yay -Syu` + `kova-init --merge`.
+  - Synced stale hardcoded version fallbacks across QML, installer scripts, User-Agents, and docs to `5.0.1` / `KovaShell/5.0`.
+
+---
+
+## [5.0.1] - 2026-12-31
+
+*Hotfix — Depth Lockscreen Font & Weight Picker, Up to 7.5× Lower Idle GPU Usage & Synced Karaoke Desktop Lyrics Fix*
+
+### Added
+- **iOS 26-Style Visual Big Clock Font & Weight Picker for Depth Lockscreen & Desktop Clock (`ClockFontPicker.qml`, `StretchClockCanvas.qml`, `ShellState.qml`, `DepthClockView.qml`, `LockScreen.qml`, `StudioLockPreview.qml`, `DesktopEditHud.qml`, `Tab14Lockscreen.qml`):**
+  - Added 6 live visual `"12"` numeral style cards (**Modern, Rounded, Stencil, Serif, Slab, Outline**) + the tapered thin-to-bold Weight Slider (`lockClockWeight`, hairline → chunky bold) + optional custom system font family input in both **Studio Canvas (`SUPER + Alt + W` → Lock Screen)** and **Kova Studio (`SUPER + ,` → Lockscreen)** — with full Undo/Redo and live support across all 6 clock layouts.
+- **Automated Regression Gates (`tests/test_kova.py`):**
+  - Added static checks enforcing slim `Bar.qml` / `VerticalBar.qml` dimensions, lazy `quickshell-glass-drawer`, `quickshell-desktop-no-blur`, `spotify-opaque`, `deskLyricBox` animation target, and `lockClockFont` wiring.
+
+### Changed
+- **Slim Idle Bar Layer Surfaces (`Bar.qml`, `VerticalBar.qml`, `rules.lua`):**
+  - Dynamically shrinks the idle `quickshell-glass-bar` Wayland layer from `1920 × 916 px` down to **`1920 × 56 px`** on horizontal bars (and `638 × 1080 px` → **`58 × 1080 px`** on vertical rails) whenever drawers/peek are closed, expanding on-demand ONLY while a drawer is open so Bar + Drawer continue sharing **one single Wayland surface & one Kawase blur pass** (`0.00 px` seam, identical shade, **~16× less idle blur area**).
+- **Zero-Blur Bottom Desktop Layer & Spotify Opaque Rule (`rules.lua`):**
+  - Added `quickshell-desktop-no-blur` for `quickshell-glass-desktop` (`WlrLayer.Bottom`) so Desktop Depth Clock never triggers full-screen Kawase blur passes behind open windows.
+  - Added `spotify-opaque` (`opacity = 1.0`, `no_blur = true`, matching `firefox-opaque`) so 60 fps Spotify animations on secondary monitors stop waking up full-window Kawase blur.
+
+### Fixed
+- **Desktop Lyrics Widget (`wLyrics`) Sync & Visual Overhaul (`DesktopWidgets.qml`, `MediaService.qml`, `KaraokeLine.qml`):**
+  - Fixed a QML animation bug (`target: parent` inside `ParallelAnimation`) that left the bold active lyric line stuck at `opacity: 0.0`, leaving only the small gray upcoming `nextLine` visible (appearing 1 line out of sync).
+  - Upgraded `wLyrics` with a live word-by-word synced `KaraokeLine` sweep (`textShadow: true`, `0%` extra GPU FBO), previous/next lyric context lines, tighter `350 ms / 0.20 s` MPRIS drift resync, and immediate anchor reset on track/player changes.
+
+---
+
+## [5.0.0] - 2026-12-31
+
+*Major Feature Release — Studio Canvas, Desktop Depth Clock & iOS 26 Tall Stretch Clock, Animated Ambient LockScreen, Editable Control Center Tile Grid, 1-Click Theme Bundles, Lazy-Loaded Gaming Hub & In-Game HUD (`SUPER + Shift + G`), Peripheral Batteries, Rich Weather, Offline Holidays & Wallpaper-Only Color Grading*
+
+### Added
 - **Unified Studio Canvas (`SUPER + Alt + W` — `DesktopWidgets.qml`, `DesktopEditHud.qml`, `StudioLockPreview.qml`, `StudioDockPreview.qml`):**
-  - Evolved Desktop Widgets Edit Mode into a 3-tab full-screen live visual editor (**Desktop / Lockscreen / Dock**) with unified 30-step `Ctrl+Z` / `Ctrl+Shift+Z` Undo/Redo, per-widget shapes (*Rounded / Pill / Soft / Scallop*), per-widget opacity & lock toggles, live 1:1 Lockscreen Depth & Auth preview, live interactive Dock icon-size/lift/style preview, and strict `Loader` lazy-loading (`0 MB` idle RAM).
+  - 3-tab full-screen live visual editor (**Desktop / Lockscreen / Dock**) with unified 30-step `Ctrl+Z` / `Ctrl+Shift+Z` Undo/Redo, per-widget shapes (*Rounded / Pill / Soft / Scallop*), per-widget opacity & lock toggles, live 1:1 Lockscreen Depth & Auth preview, live interactive Dock icon-size/lift/style preview, and strict `Loader` lazy-loading (`0 MB` idle RAM).
 - **Desktop Depth Clock & iOS 26 Tall Stretch Clock (`DepthClockView.qml`, `StretchClockCanvas.qml`, `qs-depth` v4):**
-  - Shared foreground-cutout depth clock layered behind your wallpaper's mountains/buildings right on the live desktop and seamlessly matched on LockScreen — featuring **iOS 26 Tall Stretch** (adjustable stretch factor with smooth vector stroke-draw animation), **Poster**, **Hairline**, **Minimal**, **Split**, and **Classic** styles.
-  - Upgraded `qs-depth` to **v4** with full-resolution trimap edge refinement (`ImageChops.subtract` + C `bytes.find(255)` for **5–10× faster** generation, ~1.0 s at 1080p) and sky-color halo decontamination.
+  - Shared foreground-cutout depth clock layered behind your wallpaper's foreground subject right on the live desktop and seamlessly matched on LockScreen — featuring **iOS 26 Tall Stretch** (adjustable stretch factor with smooth vector stroke-draw animation), **Poster**, **Hairline**, **Minimal**, **Split**, and **Classic** styles.
 - **Animated Two-Stage Ambient LockScreen (`LockScreen.qml`):**
   - Seamless transition from the desktop Depth Clock into a clean Ambient stage (giant depth clock + date/weather + subtle unlock hint), opening a centered Material 3 Hero Auth bar right under the clock on any key/click — with full PAM `"login"` fallback and FIDO2/fingerprint compatibility.
-- **Bug Fixes:** Eliminated missing-texture glitches on notification attachments (`NotificationService.safeImageUrl` + `Image.Ready`), fixed Depth Clock side glyph clipping, Karaoke line overlaps, and launcher search result wrapping.
-
-### Phase 2 — Editable Control Center Tile Grid & Smart App Launcher
 - **Editable Control Center Tile Grid (`ControlCenterTileGrid.qml`, `ControlCenter.qml`, `IslandControlCenter.qml`):**
-  - Customize both Control Centers with a live **Edit Grid** mode: reorder tiles, toggle `1×1` / `2×1` spans, switch 2–4 column grids, add/remove tiles from a lazy-loaded tile palette, or reset to defaults — persisted in `ccTilesJson` & `ccGridCols`.
+  - Live **Edit Grid** mode in both Control Centers: reorder tiles, toggle `1×1` / `2×1` spans, switch 2–4 column grids, add/remove tiles from a lazy-loaded palette, or reset to defaults (`ccTilesJson`, `ccGridCols`).
 - **App Launcher `Most Used` & Smart Categories (`AppLauncher.qml`):**
-  - Added a top **Most Used** quick strip driven by MRU frequency plus instant category filter pills (*All, Internet, Dev, Media, Games, Graphics, Office, System*) with `Tab` cycling.
-
-### Phase 3 — 1-Click Theme Bundles, Visual Bar Styles & Lazy-Loaded Gaming Hub
+  - Top **Most Used** MRU strip plus instant category filter pills (*All, Internet, Dev, Media, Games, Graphics, Office, System*) with `Tab` cycling.
 - **1-Click Theme Bundles with Instant Revert (`Tab00Appearance.qml`, `ShellState.qml`):**
-  - Apply curated full-desktop looks (surface blur, palette, bar style, corners, animation springs/curves, workspace style, battery style) in one click, with optional wallpaper-color preservation (`bundleKeepWallColors`) and full 1-click **Revert** snapshot.
+  - Curated full-desktop look bundles with optional wallpaper-color preservation (`bundleKeepWallColors`) and 1-click **Revert** snapshot.
 - **7 Workspace Styles & 4 Battery Indicator Styles (`LiquidWorkspaces.qml`, `VerticalBar.qml`, `BatteryIndicator.qml`, `Tab02PanelDock.qml`):**
-  - Expanded both horizontal & vertical bars to 7 workspace styles (*Pills, Bars, Numbers, Dots, Lines, Letters, Pac-Man*) and introduced modular lazy-loaded battery indicators (*Pill, Ring Canvas, Bar, Icon*).
+  - Expanded horizontal & vertical bars to 7 workspace styles (*Pills, Bars, Numbers, Dots, Lines, Letters, Pac-Man*) and modular lazy-loaded battery indicators (*Pill, Ring Canvas, Bar, Icon*).
 - **Gaming Hub & Lazy-Loaded In-Game HUD Game Bar (`SUPER + Shift + G` — `GameBar.qml`, `Tab09System.qml`):**
-  - Granular Game Mode rules (*Keep Blur*, *Keep Animations*, *Keep Shadows*, *Pause Live Wallpaper*) plus a strictly lazy-loaded (`0 MB` idle RAM) top HUD bar with live CPU/GPU/VRAM/Temp/RAM/Ping telemetry, Game Mode toggle, Digital Vibrance strength slider, Gaming EQ toggle, instant full-screen Screenshot, Screen Recorder with live timer, Mic mute, and Master Volume slider.
-
-### Phase 4 — Peripheral Batteries, Rich Weather, Offline Holidays & Wallpaper-Only Color Grading
+  - Granular Game Mode rules (*Keep Blur*, *Keep Animations*, *Keep Shadows*, *Pause Live Wallpaper*) plus a strictly lazy-loaded (`0 MB` idle RAM) top HUD bar with live CPU/GPU/VRAM/Temp/RAM/Ping telemetry, Game Mode toggle, Digital Vibrance slider, Gaming EQ toggle, Screenshot, Screen Recorder with live timer, Mic mute, and Master Volume slider.
 - **Peripheral Batteries (`PowerService.qml`, `ControlCenter.qml`, `IslandControlCenter.qml`):**
-  - Displays wireless mouse, keyboard, headset, stylus, and gamepad battery levels via `upower` / `/sys/class/power_supply` (works on both Desktop PCs and Laptops, polled strictly on-demand while Control Center is open — `0%` idle CPU).
+  - Wireless mouse, keyboard, headset, stylus, and gamepad battery telemetry via `upower` / `/sys/class/power_supply` (polled strictly on-demand while Control Center is open — `0%` idle CPU).
 - **Moon Phase, UV Index & Atmospheric Pressure (`WeatherService.qml`, `SolarArcWeather.qml`):**
-  - Added real astronomical moon phase + illumination, live & daily max UV Index, and surface atmospheric pressure (`hPa`) to Kova Solar Arc Weather.
+  - Real astronomical moon phase + illumination, live & daily max UV Index, and surface atmospheric pressure (`hPa`).
 - **Offline PL & EN Calendar Holidays (`CalendarService.qml`, `MediaPopup.qml`, `DesktopWidgets.qml`):**
-  - Built-in offline holiday engine (fixed dates + Computus Easter/Corpus Christi + US floating holidays) with holiday dots, hover tooltips, and next-holiday summary in both Kova Hub and the Desktop Calendar widget.
+  - Built-in offline holiday engine (fixed dates + Computus Easter/Corpus Christi + US floating holidays) with holiday dots, tooltips, and next-holiday summary.
 - **Wallpaper-Only Saturation / Hue / Brightness (`WallpaperPicker.qml`, `qs-livewall`, `ShellState.qml`):**
-  - Adjust Saturation, Hue, and Brightness strictly for your wallpaper (live `mpvpaper` IPC at `0 ms`, `linux-wallpaperengine` scene props, or atomic `ffmpeg`-graded static `awww` cache) without affecting windows or desktop screen shaders.
+  - Adjust Saturation, Hue, and Brightness strictly for the wallpaper (`mpvpaper` IPC at `0 ms`, `linux-wallpaperengine` scene props, or atomic `ffmpeg`-graded static `awww` cache) without affecting windows or screen shaders.
 
-### Pre-Release v5.0 Hardening, Lazy-Loading & Audit Fixes
-- **Idle RAM & GPU Savings:** Wrapped all 8 Desktop Widgets (`wClock`..`wQuickLaunch`), `Bar.qml` `CrownBarSurface` / `islandNotch` / `barKaraoke`, `VerticalBar.qml` `VerticalWorkspaces`, and `ControlCenter.qml` `EmojiPickerGrid` under lazy `Loader`s; gated `RoundedImage` decoding on visibility; gated `WallpaperPicker` models, `DesktopEditHud` photo thumbs, and `MediaPopup` Cava/lyrics when hidden — holding dual-monitor cold-boot memory around **~139 MB PSS** with **0% idle GPU**.
-- **Edge-Case & Multi-Monitor Fixes:** Added `ShellState.resolveScreenName()` fallback on monitor disconnect, `lockTransitioning` IPC guard, `qs-display` disconnected-profile blackout guard, exponential `-e4` brightness readback in `PowerService`, declarative `_backoffPause` in `SystemStatsService` (eliminates stray `qs-sysmon` processes), `MediaService` player-exit reset & smooth seek fallback, network-reconnect auto-refresh in `WeatherService`/`UpdateService`, safe `shlex` quoting + atomic writes in `qs-hypr-sync`, LUKS/raw-partition `canMount` guard + Polkit `eject` retry in `qs-disks`, batched `nmcli` in `qs-netbt`, `spicetify` config batching in `qs-theme`, and expanded `kova-update` / `sync-from-system.sh` / `deps.sh` / `tests/test_kova.py` (22/22 automated regression gates passing).
+### Changed
+- **Faster `qs-depth` v4 Engine:** Full-resolution trimap edge refinement (`ImageChops.subtract` + C `bytes.find(255)`) for **5–10× faster** cutout generation (~1.0 s at 1080p) with sky-color halo decontamination.
+- **Idle RAM & GPU Optimizations:** Wrapped all 8 Desktop Widgets (`wClock`..`wQuickLaunch`), `Bar.qml` `CrownBarSurface` / `islandNotch` / `barKaraoke`, `VerticalBar.qml` `VerticalWorkspaces`, and `ControlCenter.qml` `EmojiPickerGrid` under lazy `Loader`s; gated `RoundedImage` decoding, `WallpaperPicker` models, `DesktopEditHud` photo thumbs, and `MediaPopup` Cava/lyrics when hidden (~139 MB dual-monitor PSS, 0% idle GPU).
+
+### Fixed
+- Eliminated missing-texture glitches on notification attachments (`NotificationService.safeImageUrl` + `Image.Ready`), Depth Clock side glyph clipping, Karaoke line overlaps, and launcher search result wrapping.
+- Hardened multi-monitor & edge cases: `ShellState.resolveScreenName()` fallback on monitor disconnect, `lockTransitioning` IPC guard, `qs-display` disconnected-profile blackout guard, exponential `-e4` brightness readback in `PowerService`, declarative `_backoffPause` in `SystemStatsService`, `MediaService` player-exit reset & smooth seek fallback, network-reconnect auto-refresh in `WeatherService`/`UpdateService`, safe `shlex` quoting + atomic writes in `qs-hypr-sync`, LUKS/raw-partition `canMount` guard + Polkit `eject` retry in `qs-disks`, batched `nmcli` in `qs-netbt`, and `spicetify` config batching in `qs-theme`.
 
 ---
 
@@ -508,3 +541,8 @@
 - **Auto-Detected Distro Logos (50+ distros):** Automatic logo in About (`SUPER + I`), Panel, Dock, Settings, and Fastfetch.
 - **Multi-Distro System Updates Pill** (`pacman`/`dnf`/`zypper`/`apt`/`xbps`) & safe **`vitrum-update`** updater preserving `state.json`, `todos.json`, `notes.txt`, and `monitors.lua`.
 - **Performance & Stability:** Tuned for low RAM (~200–250 MB PSS) and minimal idle GPU usage (`vfr`, `direct_scanout`), plus global **Fast / Normal / Relaxed** spring animation speed.
+
+[Unreleased]: https://github.com/kalugz/Kova/compare/v5.0.2...HEAD
+[5.0.2]: https://github.com/kalugz/Kova/compare/v5.0.1...v5.0.2
+[5.0.1]: https://github.com/kalugz/Kova/compare/v5.0.0...v5.0.1
+[5.0.0]: https://github.com/kalugz/Kova/compare/v4.9.0...v5.0.0

@@ -258,9 +258,11 @@ case "$MODE" in
             command -v wl-copy >/dev/null 2>&1 && printf '%s' "$HEX" | wl-copy || true
             if [[ -f "$STATE_FILE" ]]; then
                 python3 - "$STATE_FILE" "$HEX" "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" <<'PY'
-import sys
+import os, sys
 path, hx, bindir = sys.argv[1:4]
 sys.path.insert(0, bindir)
+if os.path.isdir("/usr/share/kova/lib") and "/usr/share/kova/lib" not in sys.path:
+    sys.path.append("/usr/share/kova/lib")
 from kova_common import read_json_safe, patch_state
 data = read_json_safe(path, {})
 cur = [c for c in (data.get("recentColorsCsv") or "").split(",") if c]

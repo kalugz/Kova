@@ -24,8 +24,13 @@ PanelWindow {
 
     FileView {
         id: bindsLuaFile
-        path: Quickshell.env("HOME") + "/.config/hypr/modules/binds.lua"
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/hypr/modules/binds.lua"
         blockLoading: true
+        onLoadFailed: {
+            if (String(bindsLuaFile.path) !== "/usr/share/kova/config/hypr/modules/binds.lua") {
+                bindsLuaFile.path = "/usr/share/kova/config/hypr/modules/binds.lua";
+            }
+        }
         onLoaded: sheetWin.parsedSections = sheetWin.parseBindsLua(text())
     }
 

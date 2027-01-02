@@ -13,7 +13,7 @@ THUMB_CACHE_MAX = 60
 MAX_THUMB_BYTES = 8 * 1024 * 1024
 MAX_WALL_BYTES = 60 * 1024 * 1024
 ALLOWED_HOSTS = {"wallhaven.cc", "w.wallhaven.cc", "th.wallhaven.cc"}
-HEADERS = {"User-Agent": "KovaShell/4.9 (Hyprland)"}
+HEADERS = {"User-Agent": "KovaShell/5.0 (Hyprland)"}
 
 
 def _is_allowed_url(url: str) -> bool:

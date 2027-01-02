@@ -59,12 +59,12 @@ Item {
     function refreshNow(force) {
         if (monProc.running && !force) return;
         monProc.running = false;
-        monProc.command = [Quickshell.env("HOME") + "/.local/bin/qs-sysmon", sortBy];
+        monProc.command = [ShellState.bin("qs-sysmon"), sortBy];
         monProc.running = true;
     }
 
     function killPid(pid, force) {
-        Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-sysmon", force ? "kill9" : "kill", String(pid)]);
+        Quickshell.execDetached([ShellState.bin("qs-sysmon"), force ? "kill9" : "kill", String(pid)]);
         killRefreshTimer.restart();
     }
 

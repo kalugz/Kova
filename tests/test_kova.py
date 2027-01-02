@@ -547,8 +547,100 @@ class TestRepoStaticGates(unittest.TestCase):
             rd = f.read()
         self.assertNotIn("<<div", rd)
 
+    def test_v502_aur_packaging_system_paths_and_semver(self):
+        # 1. kova_common system-path fallback resolvers
+        resolved_ctl = kova_common.resolve_bin("kova-ctl", os.path.join(BIN_DIR, "kova-ctl"))
+        self.assertTrue(os.path.isfile(resolved_ctl), f"resolve_bin failed: {resolved_ctl}")
+        resolved_ver = kova_common.resolve_data_file("VERSION")
+        self.assertTrue(os.path.isfile(resolved_ver), f"resolve_data_file failed: {resolved_ver}")
+        resolved_logo = kova_common.resolve_data_file(
+            "config", "fastfetch", "kova-cup.txt",
+            user_config_rel=("fastfetch", "kova-cup.txt"),
+        )
+        self.assertTrue(os.path.isfile(resolved_logo), f"resolve_data_file logo failed: {resolved_logo}")
+
+        # 2. Every Python script importing kova_common must include /usr/share/kova/lib fallback
+        for fn in sorted(os.listdir(BIN_DIR)):
+            fp = os.path.join(BIN_DIR, fn)
+            if not os.path.isfile(fp) or fn == "kova_common.py" or fn.endswith(".pyc"):
+                continue
+            with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                src = f.read()
+            if "from kova_common import" in src or "import kova_common" in src:
+                self.assertIn("/usr/share/kova/lib", src, f"{fn} imports kova_common without /usr/share/kova/lib fallback")
+
+        # 3. Zero hardcoded ~/.local/bin paths in QML outside ShellState.qml's binDir resolver
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+        for root_dir, _, files in os.walk(qs_root):
+            for fn in files:
+                if not fn.endswith(".qml"):
+                    continue
+                fp = os.path.join(root_dir, fn)
+                rel = os.path.relpath(fp, qs_root)
+                with open(fp, "r", encoding="utf-8") as f:
+                    txt = f.read()
+                if rel == os.path.join("services", "ShellState.qml"):
+                    self.assertIn("function bin(name)", txt)
+                    self.assertIn("function userDataPath(relPath)", txt)
+                    self.assertIn("property Process binProbeProc:", txt)
+                    self.assertNotIn('Quickshell.env("HOME") + "/.local/bin/', txt)
+                else:
+                    self.assertNotIn(".local/bin", txt, f"Hardcoded .local/bin leak in {rel}")
+
+        # 4. System-path fallbacks in UpdateService, CheatSheet, MediaService, and Hyprland Lua
+        with open(os.path.join(qs_root, "services", "UpdateService.qml"), "r", encoding="utf-8") as f:
+            self.assertIn("/usr/share/kova/VERSION", f.read())
+        with open(os.path.join(qs_root, "components", "CheatSheet.qml"), "r", encoding="utf-8") as f:
+            self.assertIn("/usr/share/kova/config/hypr/modules/binds.lua", f.read())
+        with open(os.path.join(qs_root, "services", "MediaService.qml"), "r", encoding="utf-8") as f:
+            self.assertIn("/usr/share/kova/config/quickshell/cava.conf", f.read())
+        for lua_rel in ("appearance.lua", "input.lua"):
+            with open(os.path.join(REPO_ROOT, "config", "hypr", "modules", lua_rel), "r", encoding="utf-8") as f:
+                self.assertIn("/usr/share/kova/config/quickshell/state.json", f.read())
+        with open(os.path.join(REPO_ROOT, "config", "hypr", "modules", "binds.lua"), "r", encoding="utf-8") as f:
+            bl = f.read()
+            self.assertIn("local function kbin(name)", bl)
+            self.assertNotIn('"~/.local/bin/', bl)
+
+        # 5. AUR PKGBUILDs & install hooks exist, install to /usr/share/kova + /usr/bin, never touch ~/.config
+        for pkg_dir in ("kova-shell", "kova-shell-git"):
+            pkgbuild = os.path.join(REPO_ROOT, "packaging", "aur", pkg_dir, "PKGBUILD")
+            inst = os.path.join(REPO_ROOT, "packaging", "aur", pkg_dir, "kova-shell.install")
+            self.assertTrue(os.path.isfile(pkgbuild), f"Missing {pkgbuild}")
+            self.assertTrue(os.path.isfile(inst), f"Missing {inst}")
+            with open(pkgbuild, "r", encoding="utf-8") as f:
+                pb = f.read()
+            self.assertIn("/usr/share/kova", pb)
+            self.assertIn("/usr/bin/", pb)
+            self.assertIn("kova-shell.install", pb)
+            self.assertNotIn("~/.config", pb)
+            with open(inst, "r", encoding="utf-8") as f:
+                ih = f.read()
+            self.assertIn("post_install()", ih)
+            self.assertIn("post_upgrade()", ih)
+            self.assertIn("kova-init", ih)
+            # Ensure install hook never writes to user home/config
+            for bad in ("cp ", "mv ", "mkdir ", "ln ", "rm "):
+                self.assertNotIn(bad, ih, f"{inst} must not execute filesystem writes ({bad.strip()})")
+
+        # 6. Keep a Changelog & SemVer 5.x.x policy checks
+        with open(os.path.join(REPO_ROOT, "CHANGELOG.md"), "r", encoding="utf-8") as f:
+            cl = f.read()
+        for hdr in ("Keep a Changelog", "## [Unreleased]", "## [5.0.1]", "## [5.0.0]"):
+            self.assertIn(hdr, cl)
+        with open(os.path.join(REPO_ROOT, "CONTRIBUTING.md"), "r", encoding="utf-8") as f:
+            ct = f.read()
+        for tok in ("5.0.x", "5.1.0", "6.0.0", "Niri", "plugin"):
+            self.assertIn(tok, ct)
+
     def test_bash_and_python_syntax_all_scripts(self):
-        for rel in ("install.sh", "deps.sh", "get.sh", "uninstall.sh", "sync-from-system.sh"):
+        for rel in (
+            "install.sh", "deps.sh", "get.sh", "uninstall.sh", "sync-from-system.sh",
+            "packaging/aur/kova-shell/PKGBUILD",
+            "packaging/aur/kova-shell/kova-shell.install",
+            "packaging/aur/kova-shell-git/PKGBUILD",
+            "packaging/aur/kova-shell-git/kova-shell.install",
+        ):
             r = subprocess.run(["bash", "-n", os.path.join(REPO_ROOT, rel)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"bash -n failed for {rel}: {r.stderr}")
 

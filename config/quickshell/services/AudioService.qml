@@ -156,7 +156,7 @@ Singleton {
             if (fb && fb.name) {
                 eqTargetSinkName = fb.name;
                 const gains = ShellState.applySavedEqForDevice(fb.name, false) || ShellState.eqBands;
-                const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                const script = ShellState.bin("qs-eq");
                 Quickshell.execDetached([script, "retarget", fb.name].concat(gains.map(v => v.toFixed(1))));
                 Quickshell.execDetached([
                     "notify-send", "-a", "Kova Audio", "--",
@@ -176,7 +176,7 @@ Singleton {
                 if (prof) {
                     eqTargetSinkName = newName;
                     const gains = ShellState.applySavedEqForDevice(newName, false) || prof.bands;
-                    const script = Quickshell.env("HOME") + "/.local/bin/qs-eq";
+                    const script = ShellState.bin("qs-eq");
                     Quickshell.execDetached([script, "retarget", newName].concat(gains.map(v => v.toFixed(1))));
                     break;
                 }
@@ -192,7 +192,7 @@ Singleton {
             const loadedGains = ShellState.eqAutoProfile ? ShellState.applySavedEqForDevice(targetName, false) : null;
             if (ShellState.eqEnabled) {
                 const gains = loadedGains || ShellState.eqBands;
-                Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/qs-eq", "retarget", targetName].concat(gains.map(v => v.toFixed(1))));
+                Quickshell.execDetached([ShellState.bin("qs-eq"), "retarget", targetName].concat(gains.map(v => v.toFixed(1))));
                 return;
             }
         }
@@ -310,7 +310,7 @@ Singleton {
 
     Process {
         id: eqTargetProc
-        command: [Quickshell.env("HOME") + "/.local/bin/qs-eq", "target"]
+        command: [ShellState.bin("qs-eq"), "target"]
         stdout: SplitParser {
             onRead: line => {
                 const name = line.trim();

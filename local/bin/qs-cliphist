@@ -12,6 +12,8 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+if os.path.isdir("/usr/share/kova/lib") and "/usr/share/kova/lib" not in sys.path:
+    sys.path.append("/usr/share/kova/lib")
 from kova_common import atomic_write_json, get_runtime_dir
 
 HOME = os.path.expanduser("~")
