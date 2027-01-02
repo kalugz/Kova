@@ -17,7 +17,7 @@ QtObject {
     readonly property bool visibleOnBar: ShellState.barShowUpdates && updateCount > 0
 
     // --- Kova Shell GitHub release notifications ---
-    property string kovaCurrentVersion: "5.0.2"
+    property string kovaCurrentVersion: "5.1.0"
     property string kovaLatestVersion: ""
     property string kovaReleaseName: ""
     property string kovaReleaseNotes: ""

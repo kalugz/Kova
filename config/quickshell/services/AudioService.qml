@@ -3,7 +3,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
-import Quickshell.Hyprland
 
 Singleton {
     id: root
@@ -231,7 +230,7 @@ Singleton {
         // Avoid duplicate OSD while dragging sliders directly in Control Center or Audio Popup
         if (ShellState.controlCenterOpen || ShellState.audioPopupOpen) return;
         osdKind = kind;
-        osdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        osdScreen = Compositor.focusedMonitorName;
         osdCloseTimer.stop();
         osdVisible = true;
         osdOpen = true;

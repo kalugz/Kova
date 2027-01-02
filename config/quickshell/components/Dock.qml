@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -63,24 +62,21 @@ PanelWindow {
     }
 
     function matchingWindows(matchStr) {
-        if (!matchStr || !Hyprland.toplevels) return [];
-        const list = Hyprland.toplevels.values;
+        if (!matchStr) return [];
+        const list = Compositor.windows || [];
         const out = [];
         for (let i = 0; i < list.length; i++) {
-            const t = list[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const cls = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
-            const title = t.title || ipc.title || cls || matchStr;
+            const w = list[i];
+            if (!w || w.hidden) continue;
+            const cls = w.appClass || "";
+            const title = w.title || cls || matchStr;
             if (matchesWindow(cls, title, matchStr)) {
-                const ws = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 1);
                 out.push({
-                    addr: ipc.address || t.address || "",
+                    addr: w.addr || w.id || "",
                     title: title,
                     appClass: cls,
-                    ws: ws,
-                    wayland: t.wayland || null
+                    ws: w.wsId || 1,
+                    wayland: w.wayland || null
                 });
             }
         }
@@ -106,19 +102,17 @@ PanelWindow {
 
     // Deduplicated open windows whose app class is NOT already pinned on the Dock
     readonly property var runningUnpinnedApps: {
-        if (!ShellState.dockShowRunningUnpinned || !Hyprland.toplevels) return [];
-        const list = Hyprland.toplevels.values;
+        if (!ShellState.dockShowRunningUnpinned) return [];
+        const list = Compositor.windows || [];
         const pinned = pinnedApps || [];
         const seen = {};
         const out = [];
         for (let i = 0; i < list.length; i++) {
-            const t = list[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const cls = String(ipc.class || (t.wayland ? t.wayland.appId : "") || "").trim();
+            const w = list[i];
+            if (!w || w.hidden) continue;
+            const cls = String(w.appClass || "").trim();
             if (!cls) continue;
-            const title = String(t.title || ipc.title || cls);
+            const title = String(w.title || cls);
             const norm = cls.toLowerCase();
             if (seen[norm]) continue;
 
@@ -196,27 +190,7 @@ PanelWindow {
         }
     }
 
-    readonly property bool workspaceEmpty: {
-        if (!screen || !Hyprland.monitors || !Hyprland.toplevels) return true;
-        const mons = Hyprland.monitors.values;
-        let activeWsId = -1;
-        for (let i = 0; i < mons.length; i++) {
-            if (mons[i] && mons[i].name === screen.name && mons[i].activeWorkspace) {
-                activeWsId = mons[i].activeWorkspace.id;
-                break;
-            }
-        }
-        if (activeWsId < 0) return true;
-
-        const wins = Hyprland.toplevels.values;
-        for (let j = 0; j < wins.length; j++) {
-            const w = wins[j];
-            if (!w) continue;
-            const wsId = w.workspace ? w.workspace.id : (w.lastIpcObject && w.lastIpcObject.workspace ? w.lastIpcObject.workspace.id : -999);
-            if (wsId === activeWsId) return false;
-        }
-        return true;
-    }
+    readonly property bool workspaceEmpty: !Compositor.hasWindowOnScreen(screen ? screen.name : "", false)
 
     readonly property bool dockShown: {
         if (ShellState.lockTransitioning) return false;
@@ -245,29 +219,24 @@ PanelWindow {
     function focusFirstWindow(matchStr) {
         const wins = matchingWindows(matchStr);
         if (wins.length === 0) return false;
-        if (wins[0].addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + wins[0].addr + "' })");
-        else Hyprland.dispatch("hl.dsp.focus({ workspace = " + wins[0].ws + " })");
+        Compositor.focusWindow(wins[0].addr, wins[0].ws);
         return true;
     }
 
     function closeAllAppWindows(matchStr) {
         const wins = matchingWindows(matchStr);
         for (let i = 0; i < wins.length; i++) {
-            if (wins[i].addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + wins[i].addr + "' })");
+            if (wins[i].addr) Compositor.closeWindow(wins[i].addr);
         }
     }
 
     function isRunning(matchStr) {
-        if (!matchStr || !Hyprland.toplevels) return false;
-        const list = Hyprland.toplevels.values;
+        if (!matchStr) return false;
+        const list = Compositor.windows || [];
         for (let i = 0; i < list.length; i++) {
-            const t = list[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const cls = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
-            const title = t.title || ipc.title || "";
-            if (matchesWindow(cls, title, matchStr)) return true;
+            const w = list[i];
+            if (!w || w.hidden) continue;
+            if (matchesWindow(w.appClass || "", w.title || "", matchStr)) return true;
         }
         return false;
     }
@@ -490,7 +459,7 @@ PanelWindow {
                                         anchors.fill: parent; anchors.margins: -3
                                         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (liveCard.modelData.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + liveCard.modelData.addr + "' })");
+                                            if (liveCard.modelData.addr) Compositor.closeWindow(liveCard.modelData.addr);
                                         }
                                     }
                                 }
@@ -537,8 +506,7 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (liveCard.modelData.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + liveCard.modelData.addr + "' })");
-                                else Hyprland.dispatch("hl.dsp.focus({ workspace = " + liveCard.modelData.ws + " })");
+                                Compositor.focusWindow(liveCard.modelData.addr, liveCard.modelData.ws);
                                 dockWin.tipCardHovered = false;
                                 dockWin.hoveredTooltip = "";
                                 dockWin.hoveredMatch = "";
@@ -607,7 +575,7 @@ PanelWindow {
                                 anchors.fill: parent; anchors.margins: -4
                                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    if (dwItem.modelData.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + dwItem.modelData.addr + "' })");
+                                    if (dwItem.modelData.addr) Compositor.closeWindow(dwItem.modelData.addr);
                                 }
                             }
                         }
@@ -620,8 +588,7 @@ PanelWindow {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (dwItem.modelData.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + dwItem.modelData.addr + "' })");
-                            else Hyprland.dispatch("hl.dsp.focus({ workspace = " + dwItem.modelData.ws + " })");
+                            Compositor.focusWindow(dwItem.modelData.addr, dwItem.modelData.ws);
                             dockWin.tipCardHovered = false;
                             dockWin.hoveredTooltip = "";
                             dockWin.hoveredMatch = "";

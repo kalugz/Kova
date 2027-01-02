@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import "../services"
 
@@ -106,25 +105,18 @@ PanelWindow {
     onHasActiveDrawerChanged: if (hasActiveDrawer) { pendingPeekWsId = -1; peekWsId = -1; peekCardHovered = false; }
 
     function windowsForWorkspace(wsId) {
-        if (!Hyprland.toplevels || wsId <= 0) return [];
-        const list = Hyprland.toplevels.values;
+        const list = Compositor.windowsForWorkspace(wsId, screen ? screen.name : "");
         const out = [];
-        for (let i = 0; i < list.length; i++) {
-            const t = list[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const wid = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
-            if (wid === wsId) {
-                out.push({
-                    addr: ipc.address || "",
-                    cls: ipc.class || "Window",
-                    title: t.title || ipc.title || ipc.class || "Window",
-                    floating: !!ipc.floating
-                });
-            }
+        for (let i = 0; i < list.length && out.length < 6; i++) {
+            const w = list[i];
+            out.push({
+                addr: w.addr || w.id || "",
+                cls: w.appClass || "Window",
+                title: w.title || w.appClass || "Window",
+                floating: !!w.floating
+            });
         }
-        return out.slice(0, 6);
+        return out;
     }
 
     function requestWorkspacePeek(wsId, centerX) {
@@ -175,14 +167,7 @@ PanelWindow {
         height: barWindow.wsPeekShown ? wsPeekCard.height : 0
     }
 
-    readonly property var hyprMon: {
-        if (!screen || !Hyprland.monitors) return null;
-        const ms = Hyprland.monitors.values;
-        for (let i = 0; i < ms.length; i++) {
-            if (ms[i] && ms[i].name === screen.name) return ms[i];
-        }
-        return null;
-    }
+    readonly property var compMon: Compositor.monitorForScreen(screen ? screen.name : "")
 
     SystemClock {
         id: clock
@@ -295,15 +280,11 @@ PanelWindow {
 
             Behavior on width { NumberAnimation { duration: ShellState.animMs(190); easing.type: ShellState.animEase } }
 
-            readonly property int activeWsId: barWindow.hyprMon?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
+            readonly property int activeWsId: Compositor.activeWorkspaceIdForScreen(barWindow.screen ? barWindow.screen.name : "")
             readonly property int wsCount: Math.max(4, Math.min(8, Math.max(ShellState.barWorkspaceCount || 4, activeWsId)))
 
             function isWsOccupied(wsId) {
-                const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
-                for (let i = 0; i < list.length; i++) {
-                    if (list[i].id === wsId) return true;
-                }
-                return false;
+                return Compositor.isWorkspaceOccupied(wsId, barWindow.screen ? barWindow.screen.name : "");
             }
 
             // Sculpted C1 concave edge-fusing notch (identical silhouette to Dynamic Island / MediaPopup)
@@ -387,7 +368,7 @@ PanelWindow {
                     MouseArea {
                         anchors.fill: parent
                         onWheel: wheel => {
-                            Hyprland.dispatch(wheel.angleDelta.y > 0 ? "hl.dsp.focus({ workspace = 'e-1' })" : "hl.dsp.focus({ workspace = 'e+1' })");
+                            Compositor.focusRelativeWorkspace(wheel.angleDelta.y > 0 ? -1 : 1, "e");
                         }
                     }
 
@@ -440,7 +421,7 @@ PanelWindow {
                                     onExited: barWindow.cancelWorkspacePeek()
                                     onClicked: {
                                         barWindow.peekWsId = -1;
-                                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + islWsPill.wsId + " })");
+                                        Compositor.focusWorkspace(islWsPill.wsId);
                                     }
                                 }
                             }
@@ -931,11 +912,7 @@ PanelWindow {
                             const wid = barWindow.peekWsId;
                             barWindow.peekCardHovered = false;
                             barWindow.peekWsId = -1;
-                            if (addr && addr.length > 0) {
-                                Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })");
-                            } else {
-                                Hyprland.dispatch("hl.dsp.focus({ workspace = " + wid + " })");
-                            }
+                            Compositor.focusWindow(addr, wid);
                         }
                     }
                 }
@@ -1064,7 +1041,8 @@ PanelWindow {
             LiquidWorkspaces {
                 id: wsInner
                 anchors.centerIn: parent
-                targetMonitor: barWindow.hyprMon
+                targetMonitor: barWindow.compMon
+                targetScreenName: barWindow.screen ? barWindow.screen.name : ""
                 onWorkspaceHovered: (wsId, lx) => {
                     const pt = wsInner.mapToItem(barWindow.contentItem, lx, 0);
                     barWindow.requestWorkspacePeek(wsId, pt.x);
@@ -1207,9 +1185,7 @@ PanelWindow {
                     id: windowTitle
                     visible: !MediaService.hasPlayer && text.length > 0
                     Layout.maximumWidth: 185
-                    text: barWindow.hyprMon?.activeWorkspace?.lastIpcObject?.lastwindowtitle
-                        ?? Hyprland.focusedMonitor?.activeWorkspace?.lastIpcObject?.lastwindowtitle
-                        ?? ""
+                    text: Compositor.activeWindowTitleForScreen(barWindow.screen ? barWindow.screen.name : "")
                     font.family: Theme.fontUi
                     font.pixelSize: 12
                     font.weight: Font.Medium

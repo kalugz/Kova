@@ -349,7 +349,7 @@ ColumnLayout {
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid
                 RowLayout { anchors.centerIn: parent; spacing: 8; Text { text: "󰑐"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.primary } Text { text: I18n.t("setReloadHypr"); font.family: Theme.fontUi; font.pixelSize: 12; color: Theme.fgSurface } }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.runCommand(["hyprctl", "reload"]) }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Compositor.reloadConfig() }
             }
             Rectangle {
                 Layout.fillWidth: true; implicitHeight: 40; radius: Theme.rMd; color: Theme.tonalMid

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import "../services"
 
@@ -83,14 +82,7 @@ PanelWindow {
         height: tgt ? tgt.height : 0
     }
 
-    readonly property var hyprMon: {
-        if (!screen || !Hyprland.monitors) return null;
-        const ms = Hyprland.monitors.values;
-        for (let i = 0; i < ms.length; i++) {
-            if (ms[i] && ms[i].name === screen.name) return ms[i];
-        }
-        return null;
-    }
+    readonly property string screenName: screen ? String(screen.name || "") : ""
 
     SystemClock {
         id: clock
@@ -107,7 +99,7 @@ PanelWindow {
         readonly property int wsCount: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
         readonly property string wsStyle: ShellState.workspaceStyle || "bars"
         readonly property bool isTextMode: wsStyle === "numbers" || wsStyle === "roman" || wsStyle === "letters"
-        readonly property int activeWsId: vbar.hyprMon?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
+        readonly property int activeWsId: Compositor.activeWorkspaceIdForScreen(vbar.screenName)
         readonly property var romanMap: ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
         readonly property var letterMap: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
         property int lastActiveWs: 1
@@ -127,13 +119,7 @@ PanelWindow {
                 required property int index
                 readonly property int wsId: index + 1
                 readonly property bool isActive: vws.activeWsId === wsId
-                readonly property bool isOccupied: {
-                    const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
-                    for (let i = 0; i < list.length; i++) {
-                        if (list[i].id === wsId) return true;
-                    }
-                    return false;
-                }
+                readonly property bool isOccupied: Compositor.isWorkspaceOccupied(wsId, vbar.screenName)
 
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: vws.isTextMode ? 28 : 26
@@ -258,7 +244,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsItem.wsId + " })")
+                    onClicked: Compositor.focusWorkspace(wsItem.wsId)
                 }
             }
         }
@@ -460,8 +446,8 @@ PanelWindow {
                         anchors.fill: parent
                         acceptedButtons: Qt.NoButton
                         onWheel: wheel => {
-                            if (wheel.angleDelta.y > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = 'r-1' })");
-                            else if (wheel.angleDelta.y < 0) Hyprland.dispatch("hl.dsp.focus({ workspace = 'r+1' })");
+                            if (wheel.angleDelta.y > 0) Compositor.focusRelativeWorkspace(-1, "r");
+                            else if (wheel.angleDelta.y < 0) Compositor.focusRelativeWorkspace(1, "r");
                         }
                     }
 
@@ -603,8 +589,8 @@ PanelWindow {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
                     onWheel: wheel => {
-                        if (wheel.angleDelta.y > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = 'r-1' })");
-                        else if (wheel.angleDelta.y < 0) Hyprland.dispatch("hl.dsp.focus({ workspace = 'r+1' })");
+                        if (wheel.angleDelta.y > 0) Compositor.focusRelativeWorkspace(-1, "r");
+                        else if (wheel.angleDelta.y < 0) Compositor.focusRelativeWorkspace(1, "r");
                     }
                 }
 

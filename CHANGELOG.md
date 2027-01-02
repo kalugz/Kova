@@ -10,6 +10,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [5.1.0] - 2027-01-02
+
+*Multi-WM Compositor Abstraction (Hyprland + Niri) & Lazy-Loaded Custom QML Widget Plugin System*
+
+### Added
+- **Multi-WM Compositor Abstraction (`services/Compositor.qml`, `services/compositors/hyprland.qml`, `services/compositors/niri.qml`):**
+  - Added the `Compositor` singleton detecting the active Wayland compositor via `HYPRLAND_INSTANCE_SIGNATURE` (`hyprland`) or `NIRI_SOCKET` (`niri`) and lazily loading ONLY the matching backend through `Loader` (`0` overhead for unused WMs).
+  - Exposed unified reactive state and actions: `name`, `workspaces`, `activeWorkspaceId`, `activeWindowTitle`, `activeWindowClass`, `focusedMonitorName`, `monitors`, `windows`, `focusWorkspace(id)`, `focusRelativeWorkspace(delta)`, `dispatch(actionOrCmd)`, `focusWindow(...)`, `closeWindow(...)`, `exitSession()`, and `reloadConfig()`.
+  - Built a push-driven Niri backend powered by `niri msg --json event-stream` (0% polling) and `niri msg action focus-workspace` / `focus-window` / `close-window` / `quit`.
+- **Custom QML Desktop Widget Plugin System (`services/PluginManager.qml`, `DesktopWidgets.qml`, `DesktopEditHud.qml`, `ShellState.qml`):**
+  - Added `PluginManager` scanning `~/.config/kova/widgets/` (with `/usr/share/kova/widgets/` fallback) on startup and via manual `reload()`, validating `manifest.json` (`id`, `name`, `version`, `author`, `entry`, `defaultWidth`, `defaultHeight`, `description`) with strict `realpath` path-traversal protection.
+  - Mounted ONLY active plugins on the desktop inside `DraggableCard` + error-isolated `Loader` (`Loader.Error` renders an inline error card so a broken plugin never crashes Kova Shell or the Bar; unused plugins consume `0 MB` RAM) with live reactive `kova` context (`kova.theme`, `kova.compositor`, `kova.manifest`, `kova.editMode`) and hot-reload (`?rev=`).
+  - Integrated detected plugins into **Studio Canvas (`SUPER + Alt + W`)** under **Custom Plugins** with `Plugin` badges, reload button, metadata summary, full drag/scale/shape/opacity/lock/Undo/Redo support, and persistence in `customWidgetsJson` (included in Kova Profiles and `kova-ctl export-profile` / `import-profile`).
+- **Example Plugin Template (`examples/widgets/hello-kova/`):**
+  - Added a ready-to-copy `manifest.json` + `Widget.qml` styled with `kova.theme` (live Matugen colors) and `kova.compositor` (active WM, workspace, and window title), also packaged to `/usr/share/kova/widgets/` by the AUR `PKGBUILD`s.
+
+### Changed
+- **Zero Direct `Quickshell.Hyprland` Imports in UI & Services:**
+  - Migrated all 16 bar, dock, overlay, and service QML files (`LiquidWorkspaces.qml`, `Bar.qml`, `VerticalBar.qml`, `Dock.qml`, `WindowOverview.qml`, `AltTabSwitcher.qml`, `AppLauncher.qml`, `DesktopWidgets.qml`, `PrismWheel.qml`, `OpticalLoupe.qml`, `PowerMenu.qml`, `AboutPopup.qml`, `Tab09System.qml`, `SettingsWindow.qml`, `AudioService.qml`, `NotificationService.qml`, `PowerService.qml`, `ShellState.qml`) to `Compositor.*`.
+  - Isolated all Hyprland-only actions (`hyprctl eval`, `setcursor`, `hyprsunset`, `qs-shader`, `qs-hypr-sync`, `qs-display`) behind `Compositor.isHyprland` guards so Kova runs cleanly on Niri with zero errors and unchanged behavior on Hyprland.
+- **Automated Regression Tests (`tests/test_kova.py`):**
+  - Added `test_v51_multi_wm_compositor_and_plugin_system` enforcing strict `Quickshell.Hyprland` isolation, Niri backend contract, `PluginManager` path safety, Studio Canvas wiring, and `examples/widgets/hello-kova` manifest validity (24/24 tests passing).
+
+---
+
 ## [5.0.2] - 2027-01-02
 
 *Arch Linux AUR packaging, system-path fallback compatibility & SemVer 5.x.x governance.*
@@ -542,7 +567,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Multi-Distro System Updates Pill** (`pacman`/`dnf`/`zypper`/`apt`/`xbps`) & safe **`vitrum-update`** updater preserving `state.json`, `todos.json`, `notes.txt`, and `monitors.lua`.
 - **Performance & Stability:** Tuned for low RAM (~200–250 MB PSS) and minimal idle GPU usage (`vfr`, `direct_scanout`), plus global **Fast / Normal / Relaxed** spring animation speed.
 
-[Unreleased]: https://github.com/kalugz/Kova/compare/v5.0.2...HEAD
+[Unreleased]: https://github.com/kalugz/Kova/compare/v5.1.0...HEAD
+[5.1.0]: https://github.com/kalugz/Kova/compare/v5.0.2...v5.1.0
 [5.0.2]: https://github.com/kalugz/Kova/compare/v5.0.1...v5.0.2
 [5.0.1]: https://github.com/kalugz/Kova/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/kalugz/Kova/compare/v4.9.0...v5.0.0

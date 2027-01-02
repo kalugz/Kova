@@ -1,0 +1,11 @@
+{
+  "id": "hello-kova",
+  "name": "Hello Kova",
+  "version": "1.0.0",
+  "author": "Kova Team",
+  "icon": "󰅶",
+  "entry": "Widget.qml",
+  "defaultWidth": 288,
+  "defaultHeight": 124,
+  "description": "Minimal example custom desktop widget styled with Kova's live Matugen palette and Compositor info."
+}

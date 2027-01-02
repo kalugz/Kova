@@ -297,7 +297,7 @@
       const repo = rRepo.ok ? await rRepo.json() : {};
       const rels = rRel.ok ? await rRel.json() : [];
       renderStats({
-        version: rels[0]?.tag_name || "v5.0.2",
+        version: rels[0]?.tag_name || "v5.1.0",
         stars: typeof repo.stargazers_count === "number" ? repo.stargazers_count : 14,
         forks: typeof repo.forks_count === "number" ? repo.forks_count : 1,
         releaseDate: (rels[0]?.published_at || "").slice(0, 10),

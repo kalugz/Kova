@@ -633,6 +633,94 @@ class TestRepoStaticGates(unittest.TestCase):
         for tok in ("5.0.x", "5.1.0", "6.0.0", "Niri", "plugin"):
             self.assertIn(tok, ct)
 
+    def test_v51_multi_wm_compositor_and_plugin_system(self):
+        qs_root = os.path.join(REPO_ROOT, "config", "quickshell")
+
+        # 1. qmldir registers both Compositor and PluginManager singletons
+        with open(os.path.join(qs_root, "services", "qmldir"), "r", encoding="utf-8") as f:
+            qm = f.read()
+        self.assertIn("singleton Compositor 1.0 Compositor.qml", qm)
+        self.assertIn("singleton PluginManager 1.0 PluginManager.qml", qm)
+
+        # 2. Quickshell.Hyprland MUST be strictly isolated inside services/compositors/hyprland.qml
+        allowed_hypr = os.path.join("services", "compositors", "hyprland.qml")
+        for root_dir, _, files in os.walk(qs_root):
+            for fn in files:
+                if not fn.endswith(".qml"):
+                    continue
+                fp = os.path.join(root_dir, fn)
+                rel = os.path.relpath(fp, qs_root)
+                with open(fp, "r", encoding="utf-8") as f:
+                    txt = f.read()
+                if rel == allowed_hypr:
+                    self.assertIn("import Quickshell.Hyprland", txt)
+                else:
+                    self.assertNotIn("Quickshell.Hyprland", txt, f"Direct Quickshell.Hyprland import leaked into {rel}")
+                    self.assertIsNone(re.search(r"\bHyprland\.", txt), f"Direct Hyprland.* reference leaked into {rel}")
+
+        # 3. Compositor.qml lazy Loader & common API contract
+        with open(os.path.join(qs_root, "services", "Compositor.qml"), "r", encoding="utf-8") as f:
+            comp = f.read()
+        for sym in (
+            "HYPRLAND_INSTANCE_SIGNATURE", "NIRI_SOCKET",
+            'Qt.resolvedUrl("compositors/" + root.name + ".qml")',
+            "readonly property var workspaces:",
+            "readonly property int activeWorkspaceId:",
+            "readonly property string activeWindowTitle:",
+            "readonly property string activeWindowClass:",
+            "function focusWorkspace(id)",
+            "function dispatch(actionOrCmd)",
+        ):
+            self.assertIn(sym, comp)
+
+        # 4. Niri backend uses push-driven event-stream (zero polling) and focus-workspace action
+        with open(os.path.join(qs_root, "services", "compositors", "niri.qml"), "r", encoding="utf-8") as f:
+            niri = f.read()
+        for sym in (
+            '"niri", "msg", "--json", "event-stream"',
+            '"niri", "msg", "action", "focus-workspace"',
+            "WorkspacesChanged", "WorkspaceActivated", "WindowsChanged", "WindowFocusChanged",
+        ):
+            self.assertIn(sym, niri)
+
+        # 5. Hyprland-only calls in ShellState guarded by Compositor.isHyprland
+        with open(os.path.join(qs_root, "services", "ShellState.qml"), "r", encoding="utf-8") as f:
+            ss = f.read()
+        for sym in ("Compositor.isHyprland", "customWidgetsJson", "isPluginWidgetKey(", "activeCustomWidgetCount"):
+            self.assertIn(sym, ss)
+
+        # 6. PluginManager, DesktopWidgets error-isolated Loader, and Studio Canvas HUD integration
+        with open(os.path.join(qs_root, "services", "PluginManager.qml"), "r", encoding="utf-8") as f:
+            pm = f.read()
+        for sym in ("/kova/widgets", "/usr/share/kova/widgets", "entry escapes plugin directory", "buildPluginApi("):
+            self.assertIn(sym, pm)
+
+        with open(os.path.join(qs_root, "components", "DesktopWidgets.qml"), "r", encoding="utf-8") as f:
+            dw = f.read()
+        for sym in ("activePluginManifests", "Loader.Error", "PluginManager.buildPluginApi("):
+            self.assertIn(sym, dw)
+
+        with open(os.path.join(qs_root, "components", "DesktopEditHud.qml"), "r", encoding="utf-8") as f:
+            hud = f.read()
+        for sym in ("Custom Plugins", "PluginManager.reload()", "PluginManager.plugins"):
+            self.assertIn(sym, hud)
+
+        # 7. Example hello-kova plugin manifest & QML entry validity
+        ex_dir = os.path.join(REPO_ROOT, "examples", "widgets", "hello-kova")
+        mf_path = os.path.join(ex_dir, "manifest.json")
+        self.assertTrue(os.path.isfile(mf_path))
+        with open(mf_path, "r", encoding="utf-8") as f:
+            mf = json.load(f)
+        for req in ("id", "name", "version", "author", "entry", "defaultWidth", "defaultHeight", "description"):
+            self.assertIn(req, mf)
+        entry_fp = os.path.join(ex_dir, mf["entry"])
+        self.assertTrue(os.path.isfile(entry_fp))
+        with open(entry_fp, "r", encoding="utf-8") as f:
+            w_qml = f.read()
+        self.assertIn("property var kova:", w_qml)
+        self.assertIn("kova.theme", w_qml)
+        self.assertIn("kova.compositor", w_qml)
+
     def test_bash_and_python_syntax_all_scripts(self):
         for rel in (
             "install.sh", "deps.sh", "get.sh", "uninstall.sh", "sync-from-system.sh",

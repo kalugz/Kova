@@ -2,7 +2,6 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 
 // Laptop Power, Battery, Brightness & Power-Profiles service.
 // Completely dormant (0 timers, 0 subprocesses) when ShellState.deviceType === "desktop".
@@ -75,7 +74,7 @@ QtObject {
 
     function showBrightnessOsd() {
         if (ShellState.controlCenterOpen || ShellState.lockScreenOpen) return;
-        osdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        osdScreen = Compositor.focusedMonitorName;
         osdCloseTimer.stop();
         osdVisible = true;
         osdOpen = true;

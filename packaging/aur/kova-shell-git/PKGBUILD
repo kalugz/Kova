@@ -83,9 +83,13 @@ pkgver() {
 package() {
     cd "${srcdir}/${_pkgname}"
 
-    # 1. Shared Kova shell files, default configs, shaders, SDDM theme & assets (/usr/share/kova)
+    # 1. Shared Kova shell files, default configs, shaders, SDDM theme, example plugins & assets (/usr/share/kova)
     install -dm755 "${pkgdir}/usr/share/kova"
     cp -a config assets sddm "${pkgdir}/usr/share/kova/"
+    if [[ -d examples/widgets ]]; then
+        install -dm755 "${pkgdir}/usr/share/kova/widgets"
+        cp -a examples/widgets/* "${pkgdir}/usr/share/kova/widgets/"
+    fi
     install -Dm644 zshrc "${pkgdir}/usr/share/kova/zshrc"
     install -Dm644 VERSION "${pkgdir}/usr/share/kova/VERSION"
     install -Dm644 LICENSE "${pkgdir}/usr/share/kova/LICENSE"

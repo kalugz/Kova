@@ -3,7 +3,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
-import Quickshell.Hyprland
 
 Singleton {
     id: root
@@ -283,7 +282,7 @@ Singleton {
 
         // Show floating toast unless DND or muted app is enabled (critical alerts bypass DND)
         if ((!dnd && !isMutedApp) || isCritical) {
-            activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            activeScreen = Compositor.focusedMonitorName;
             popups = [entry].concat(popups).slice(0, maxPopups);
             const nowMs = Date.now();
             if (ShellState.notifSound && !dnd && (nowMs - root.lastSoundMs) > 300) {

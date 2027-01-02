@@ -60,7 +60,7 @@ FocusScope {
     ]
 
     function widgetEnabled(key) {
-        return !!ShellState[key];
+        return ShellState.isWidgetEnabled(key);
     }
 
     function widgetSupportsShapes(key) {
@@ -70,6 +70,10 @@ FocusScope {
     function selectedLabel() {
         for (let i = 0; i < catalogItems.length; i++) {
             if (catalogItems[i].key === selKey) return catalogItems[i].label;
+        }
+        if (ShellState.isPluginWidgetKey(selKey)) {
+            const p = PluginManager.pluginByKey(selKey);
+            if (p) return p.name;
         }
         return "";
     }
@@ -613,7 +617,7 @@ FocusScope {
                                 font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Bold; color: Theme.fgSurface
                             }
                             Text {
-                                text: ShellState.activeDesktopWidgetCount + " / 13 " + I18n.t("deskEditActiveSub")
+                                text: ShellState.activeDesktopWidgetCount + " / " + (13 + (PluginManager.plugins ? PluginManager.plugins.length : 0)) + " " + I18n.t("deskEditActiveSub")
                                 font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.fgSurfaceVariant; opacity: 0.78
                             }
                         }
@@ -705,6 +709,132 @@ FocusScope {
                         }
                     }
 
+                    // Custom QML Widget Plugins (~/.config/kova/widgets/ + /usr/share/kova/widgets/)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "󰏖"; font.family: Theme.fontIcon; font.pixelSize: 13; color: Theme.tertiary }
+                            Text {
+                                text: "Custom Plugins"
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.fgSurface
+                                Layout.fillWidth: true
+                            }
+                            Rectangle {
+                                implicitWidth: plgCntLbl.implicitWidth + 10; implicitHeight: 18; radius: 9
+                                color: Theme.tonalMid
+                                Text {
+                                    id: plgCntLbl; anchors.centerIn: parent
+                                    text: String(PluginManager.plugins ? PluginManager.plugins.length : 0)
+                                    font.family: Theme.fontMono; font.pixelSize: 9; font.bold: true; color: Theme.tertiary
+                                }
+                            }
+                            Rectangle {
+                                implicitWidth: 24; implicitHeight: 20; radius: 10
+                                color: plgRelM.containsMouse ? Theme.tonalHigh : Theme.tonalMid
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰑐"
+                                    font.family: Theme.fontIcon; font.pixelSize: 11
+                                    color: PluginManager.scanning ? Theme.primary : Theme.fgSurfaceVariant
+                                }
+                                MouseArea {
+                                    id: plgRelM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: PluginManager.reload()
+                                }
+                            }
+                        }
+
+                        GridLayout {
+                            visible: PluginManager.plugins && PluginManager.plugins.length > 0
+                            Layout.fillWidth: true
+                            columns: 2
+                            rowSpacing: 7
+                            columnSpacing: 7
+
+                            Repeater {
+                                model: PluginManager.plugins || []
+
+                                Rectangle {
+                                    id: plgTile
+                                    required property var modelData
+                                    readonly property bool isOn: hud.widgetEnabled(modelData.key)
+                                    readonly property bool isSel: hud.selKey === modelData.key
+                                    Layout.fillWidth: true
+                                    implicitHeight: 68
+                                    radius: 15
+                                    color: isOn
+                                        ? (isSel ? Theme.primary : Theme.primaryContainer)
+                                        : (plgM.containsMouse ? Theme.tonalHigh : Theme.tonalMid)
+                                    border.width: isSel ? 1.5 : (isOn ? 1 : 0)
+                                    border.color: isSel ? Theme.fgPrimary : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                                    Rectangle {
+                                        anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 6
+                                        implicitWidth: plgTagTxt.implicitWidth + 8; implicitHeight: 14; radius: 7
+                                        color: plgTile.isSel
+                                            ? Qt.rgba(Theme.contrastInk(Theme.primary).r, Theme.contrastInk(Theme.primary).g, Theme.contrastInk(Theme.primary).b, 0.18)
+                                            : Theme.tonalHigh
+                                        Text {
+                                            id: plgTagTxt; anchors.centerIn: parent
+                                            text: "Plugin"
+                                            font.family: Theme.fontMono; font.pixelSize: 8; font.bold: true
+                                            color: plgTile.isSel ? Theme.contrastInk(Theme.primary) : Theme.tertiary
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        anchors.margins: 8
+                                        spacing: 2
+                                        Text {
+                                            text: plgTile.modelData.icon || "󰏖"
+                                            font.family: Theme.fontIcon; font.pixelSize: 16
+                                            color: plgTile.isOn
+                                                ? (plgTile.isSel ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer)
+                                                : Theme.tertiary
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: plgTile.modelData.name
+                                            font.family: Theme.fontUi; font.pixelSize: 10
+                                            font.weight: plgTile.isOn ? Font.DemiBold : Font.Medium
+                                            color: plgTile.isOn
+                                                ? (plgTile.isSel ? Theme.contrastInk(Theme.primary) : Theme.fgPrimaryContainer)
+                                                : Theme.fgSurface
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: plgM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: ShellState.toggleDesktopWidget(plgTile.modelData.key, true)
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !PluginManager.plugins || PluginManager.plugins.length === 0
+                            Layout.fillWidth: true
+                            implicitHeight: plgEmptyLbl.implicitHeight + 14
+                            radius: 12
+                            color: Theme.tonalLow
+                            Text {
+                                id: plgEmptyLbl
+                                anchors.fill: parent; anchors.margins: 7
+                                text: "Drop QML widgets into ~/.config/kova/widgets/<id>/ (see examples/widgets/hello-kova)"
+                                font.family: Theme.fontMono; font.pixelSize: 9
+                                color: Theme.fgSurfaceVariant; opacity: 0.78
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+
                     // Selected Widget Detailed Inspector Card
                     Rectangle {
                         visible: hud.selKey.length > 0 && hud.widgetEnabled(hud.selKey)
@@ -737,6 +867,28 @@ FocusScope {
                                         id: rstScM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: ShellState.setWidgetScale(hud.selKey, 1.0, true)
                                     }
+                                }
+                            }
+
+                            // Custom Plugin Metadata Summary (shown when a plugin widget is selected)
+                            ColumnLayout {
+                                readonly property var selPlugin: ShellState.isPluginWidgetKey(hud.selKey) ? PluginManager.pluginByKey(hud.selKey) : null
+                                visible: selPlugin !== null
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: parent.selPlugin
+                                        ? ("v" + parent.selPlugin.version + (parent.selPlugin.author ? ("  ·  " + parent.selPlugin.author) : "") + "  ·  " + parent.selPlugin.source)
+                                        : ""
+                                    font.family: Theme.fontMono; font.pixelSize: 9; color: Theme.tertiary
+                                    elide: Text.ElideRight; Layout.fillWidth: true
+                                }
+                                Text {
+                                    visible: text.length > 0
+                                    text: parent.selPlugin ? String(parent.selPlugin.description || "") : ""
+                                    font.family: Theme.fontUi; font.pixelSize: 10; color: Theme.fgSurfaceVariant
+                                    wrapMode: Text.Wrap; Layout.fillWidth: true
                                 }
                             }
 

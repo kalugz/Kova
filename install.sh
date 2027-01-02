@@ -251,7 +251,7 @@ print_banner_and_confirm() {
         mode_label="Dependencies + Symlinked configs & scripts"
     fi
 
-    local kova_ver="5.0.2"
+    local kova_ver="5.1.0"
     [[ -f "$REPO_DIR/VERSION" ]] && kova_ver="$(tr -d '[:space:]' < "$REPO_DIR/VERSION")"
 
     printf "\n"

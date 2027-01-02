@@ -1,5 +1,7 @@
 singleton Theme 1.0 Theme.qml
 singleton I18n 1.0 I18n.qml
+singleton Compositor 1.0 Compositor.qml
+singleton PluginManager 1.0 PluginManager.qml
 singleton ShellState 1.0 ShellState.qml
 singleton MediaService 1.0 MediaService.qml
 singleton AudioService 1.0 AudioService.qml

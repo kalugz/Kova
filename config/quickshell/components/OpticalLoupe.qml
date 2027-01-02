@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -31,21 +30,10 @@ PanelWindow {
     readonly property real padPx:   22
     readonly property real itemSize: (lensR + padPx) * 2 // 240 px square
 
-    // Resolve monitor origin so initial global Hyprland cursorpos maps 1:1 to local screen coords
-    readonly property var hyprMon: {
-        if (!screen || !Hyprland.monitors) return null;
-        const ms = Hyprland.monitors.values;
-        for (let i = 0; i < ms.length; i++) {
-            if (ms[i] && ms[i].name === screen.name) return ms[i];
-        }
-        return null;
-    }
-    readonly property real monX: (hyprMon && hyprMon.lastIpcObject && hyprMon.lastIpcObject.x !== undefined)
-        ? Number(hyprMon.lastIpcObject.x)
-        : (hyprMon && hyprMon.x !== undefined ? Number(hyprMon.x) : 0)
-    readonly property real monY: (hyprMon && hyprMon.lastIpcObject && hyprMon.lastIpcObject.y !== undefined)
-        ? Number(hyprMon.lastIpcObject.y)
-        : (hyprMon && hyprMon.y !== undefined ? Number(hyprMon.y) : 0)
+    // Resolve monitor origin so initial global cursorpos maps 1:1 to local screen coords
+    readonly property var compMon: Compositor.monitorForScreen(screen ? screen.name : "")
+    readonly property real monX: compMon ? Number(compMon.x || 0) : 0
+    readonly property real monY: compMon ? Number(compMon.y || 0) : 0
 
     readonly property string imageUrl: ShellState.loupeImagePath.length > 0
         ? ("file://" + ShellState.loupeImagePath)

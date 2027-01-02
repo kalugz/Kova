@@ -25,7 +25,7 @@ PanelWindow {
     property string distroIcon: ShellState.distroIcon
     property string distroLogoUrl: ""
     property string hostStr: ""
-    property string hyprVer: "Hyprland"
+    property string hyprVer: Compositor.isNiri ? "Niri" : "Hyprland"
     property string kernelVer: ""
     property string cpuModel: ""
     property string gpuModel: ""
@@ -87,10 +87,13 @@ PanelWindow {
             "gpu = m[-1] if m else (gpu_raw.split(':',2)[-1].strip() if ':' in gpu_raw else 'GPU')\n" +
             "ram = sh(\"awk '/MemTotal/{printf \\\"%.1f GiB\\\", $2/1048576}' /proc/meminfo\")\n" +
             "kern = sh('uname -r')\n" +
-            "hv = sh(\"Hyprland --version | head -n 1 | awk '{print $1, $2}'\") or 'Hyprland'\n" +
+            "if os.getenv('NIRI_SOCKET'):\n" +
+            "    hv = sh(\"niri --version | head -n 1\") or 'niri'\n" +
+            "else:\n" +
+            "    hv = (sh(\"Hyprland --version | head -n 1 | awk '{print $1, $2}'\") or 'Hyprland') + ' (Lua)'\n" +
             "up = sh('uptime -p').replace('up ', '')\n" +
             "host = f\"{os.getenv('USER','user')}@{sh('uname -n')}\"\n" +
-            "print(json.dumps({'os':os_name,'id':os_id,'like':os_like,'logo':os_logo,'host':host,'hypr':hv + ' (Lua)','kernel':kern,'cpu':cpu,'gpu':gpu,'ram':ram,'uptime':up}))\n"
+            "print(json.dumps({'os':os_name,'id':os_id,'like':os_like,'logo':os_logo,'host':host,'hypr':hv,'kernel':kern,'cpu':cpu,'gpu':gpu,'ram':ram,'uptime':up}))\n"
         ]
         stdout: StdioCollector {
             id: infoCollector

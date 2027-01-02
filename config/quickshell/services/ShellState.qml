@@ -2,7 +2,6 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 
 QtObject {
     id: root
@@ -107,37 +106,15 @@ QtObject {
 
     // Returns true if screenName's active workspace has at least one tiled (non-floating) window covering the desktop
     function hasTiledWindowOnScreen(screenName) {
-        if (!screenName || !Hyprland.monitors || !Hyprland.toplevels) return false;
-        const mons = Hyprland.monitors.values;
-        let activeWsId = -1;
-        for (let i = 0; i < mons.length; i++) {
-            if (mons[i] && mons[i].name === screenName && mons[i].activeWorkspace) {
-                activeWsId = mons[i].activeWorkspace.id;
-                break;
-            }
-        }
-        if (activeWsId < 0) return false;
-        const wins = Hyprland.toplevels.values;
-        for (let j = 0; j < wins.length; j++) {
-            const w = wins[j];
-            if (!w) continue;
-            const ipc = w.lastIpcObject || {};
-            if (ipc.hidden || ipc.floating) continue;
-            const wsId = w.workspace ? w.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
-            if (wsId === activeWsId) return true;
-        }
-        return false;
+        return Compositor.hasWindowOnScreen(screenName, true);
     }
 
     // Detect if any floating window exists on any normal workspace (keeps idle polling 0% on tiled workspaces!)
     readonly property bool hasFloatingWindows: {
-        if (!Hyprland.toplevels) return false;
-        const list = Hyprland.toplevels.values;
+        const list = Compositor.windows || [];
         for (let i = 0; i < list.length; i++) {
-            const t = list[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.floating && !ipc.hidden) return true;
+            const w = list[i];
+            if (w && w.floating && !w.hidden) return true;
         }
         return false;
     }
@@ -165,8 +142,8 @@ QtObject {
                 if (screens[i] && screens[i].name === want) return want;
             }
         }
-        if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name) {
-            const fn = Hyprland.focusedMonitor.name;
+        const fn = Compositor.focusedMonitorName;
+        if (fn.length > 0) {
             for (let j = 0; j < screens.length; j++) {
                 if (screens[j] && screens[j].name === fn) return fn;
             }
@@ -848,10 +825,21 @@ QtObject {
         "wFocus", "wNotes", "wQuickLaunch",
         "wLyrics", "wVisualizer", "wPhoto", "wCountdown", "wWorldClock"
     ]
+    readonly property int activeCustomWidgetCount: {
+        const list = PluginManager.plugins || [];
+        const map = customWidgetsMap;
+        let n = 0;
+        for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            if (p && map[p.id] && map[p.id].enabled) n++;
+        }
+        return n;
+    }
     readonly property bool anyDesktopWidgetEnabled: (
         (desktopDepthClock && lockDepthEnabled && !liveWallEnabled)
         || wClock || wWeather || wStats || wMedia || wCalendar || wFocus || wNotes || wQuickLaunch
         || wLyrics || wVisualizer || wPhoto || wCountdown || wWorldClock
+        || activeCustomWidgetCount > 0
     )
     readonly property int activeDesktopWidgetCount: {
         let n = 0;
@@ -859,7 +847,7 @@ QtObject {
         for (let i = 0; i < keys.length; i++) {
             if (stateAdapter[keys[i]]) n++;
         }
-        return n;
+        return n + activeCustomWidgetCount;
     }
     property alias dockMode: stateAdapter.dockMode             // "auto" | "autohide" | "always"
     property alias dockStyle: stateAdapter.dockStyle           // "auto" | "sculpted" | "floating"
@@ -1041,6 +1029,53 @@ QtObject {
     property alias widgetShapesJson: stateAdapter.widgetShapesJson
     property alias widgetOpacitiesJson: stateAdapter.widgetOpacitiesJson
     property alias widgetLocksJson: stateAdapter.widgetLocksJson
+    property alias customWidgetsJson: stateAdapter.customWidgetsJson
+
+    readonly property var customWidgetsMap: {
+        try {
+            const o = JSON.parse(customWidgetsJson || "{}");
+            return (o && typeof o === "object") ? o : ({});
+        } catch (e) { return ({}); }
+    }
+
+    function isPluginWidgetKey(key) {
+        return String(key || "").indexOf("plugin:") === 0;
+    }
+
+    function pluginIdFromKey(key) {
+        const s = String(key || "");
+        return s.indexOf("plugin:") === 0 ? s.slice(7) : s;
+    }
+
+    function customWidgetEntry(idOrKey) {
+        const id = pluginIdFromKey(idOrKey);
+        const cur = customWidgetsMap[id];
+        return (cur && typeof cur === "object") ? cur : ({ enabled: false, x: 0.50, y: 0.50 });
+    }
+
+    function isWidgetEnabled(key) {
+        if (!key) return false;
+        if (isPluginWidgetKey(key)) return !!customWidgetEntry(key).enabled;
+        return !!stateAdapter[key];
+    }
+
+    function widgetPosX(key) {
+        if (!key) return 0.50;
+        if (isPluginWidgetKey(key)) {
+            const v = Number(customWidgetEntry(key).x);
+            return isFinite(v) ? Math.max(0.0, Math.min(1.0, v)) : 0.50;
+        }
+        return Number(stateAdapter[key + "X"] || 0);
+    }
+
+    function widgetPosY(key) {
+        if (!key) return 0.50;
+        if (isPluginWidgetKey(key)) {
+            const v = Number(customWidgetEntry(key).y);
+            return isFinite(v) ? Math.max(0.0, Math.min(1.0, v)) : 0.50;
+        }
+        return Number(stateAdapter[key + "Y"] || 0);
+    }
 
     readonly property var widgetScales: {
         try {
@@ -1430,7 +1465,7 @@ QtObject {
     }
 
     function toggleSysMon() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1458,7 +1493,7 @@ QtObject {
 
     function showCapturePreview(filePath) {
         if (!filePath || String(filePath).trim().length === 0) return;
-        lastCaptureScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        lastCaptureScreen = Compositor.focusedMonitorName;
         lastCapturePath = String(filePath).trim();
     }
 
@@ -1469,7 +1504,7 @@ QtObject {
     function pinCapture(filePath, w, h) {
         const clean = String(filePath || "").trim();
         if (clean.length === 0) return;
-        pinnedCaptureScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        pinnedCaptureScreen = Compositor.focusedMonitorName;
         pinnedCaptureW = Math.max(0, Math.round(Number(w) || 0));
         pinnedCaptureH = Math.max(0, Math.round(Number(h) || 0));
         pinnedCapturePath = clean;
@@ -1484,7 +1519,7 @@ QtObject {
 
     function altTabStep(delta) {
         if (!altTabOpen) {
-            activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            activeScreen = Compositor.focusedMonitorName;
             closeControlCenterSmooth();
             closeMediaSmooth();
             closeAudioSmooth();
@@ -1512,7 +1547,7 @@ QtObject {
         const was = clipboardOpen;
         closeAll();
         if (!was) {
-            activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            activeScreen = Compositor.focusedMonitorName;
             clipboardOpen = true;
             refreshClipboard();
         }
@@ -1523,7 +1558,7 @@ QtObject {
             return;
         }
         clipSubTab = 1;
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1535,7 +1570,7 @@ QtObject {
     }
 
     function openFocusPopup() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeAudioSmooth();
         closeSysMonSmooth();
@@ -1551,7 +1586,7 @@ QtObject {
     }
 
     function openWeatherPopup() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeAudioSmooth();
         closeSysMonSmooth();
@@ -1575,7 +1610,7 @@ QtObject {
     }
 
     function openControlCenterTab(tabIdx) {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeModals();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1599,7 +1634,7 @@ QtObject {
     }
 
     function toggleWallpaperPicker() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1625,7 +1660,7 @@ QtObject {
     }
 
     function toggleLauncher() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1635,7 +1670,7 @@ QtObject {
     }
 
     function togglePowerMenu() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1646,7 +1681,7 @@ QtObject {
 
     function toggleGameBar() {
         if (lockScreenOpen) return;
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1657,7 +1692,7 @@ QtObject {
     }
 
     function toggleCheatSheet() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1667,7 +1702,7 @@ QtObject {
     }
 
     function toggleAbout() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1695,7 +1730,7 @@ QtObject {
     }
 
     function toggleDisks() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1711,7 +1746,7 @@ QtObject {
     }
 
     function openSettingsTab(tabIdx) {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1724,7 +1759,7 @@ QtObject {
     }
 
     function toggleSettings(tabIdx) {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1741,7 +1776,7 @@ QtObject {
     }
 
     function toggleOverview() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1751,7 +1786,7 @@ QtObject {
     }
 
     function toggleCaptureHub() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1761,7 +1796,7 @@ QtObject {
     }
 
     function toggleNotes() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1771,7 +1806,7 @@ QtObject {
     }
 
     function toggleDashboard() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1782,7 +1817,7 @@ QtObject {
     }
 
     function toggleAmbient() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1905,7 +1940,7 @@ QtObject {
     }
 
     function showStatusOsd(iconStr, titleStr, subStr, accentOn) {
-        statusOsdScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        statusOsdScreen = Compositor.focusedMonitorName;
         statusOsdIcon = String(iconStr || "󰒓");
         statusOsdTitle = String(titleStr || "");
         statusOsdSub = String(subStr || "");
@@ -1954,7 +1989,7 @@ QtObject {
             prismWheelOpen = false;
             return;
         }
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -1962,7 +1997,7 @@ QtObject {
         closeModals();
         _prismWheelRequested = true;
         prismWheelHasCursor = false;
-        if (!prismCursorProc.running) {
+        if (Compositor.isHyprland && !prismCursorProc.running) {
             prismCursorProc.running = true;
         } else {
             prismWheelOpen = true;
@@ -1991,7 +2026,7 @@ QtObject {
             closeOpticalLoupe();
             return;
         }
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -2008,7 +2043,7 @@ QtObject {
     }
 
     function openWelcome() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeAudioSmooth();
@@ -2228,6 +2263,7 @@ QtObject {
     }
 
     function applyScreenShader(shaderId, strengthOpt) {
+        if (!Compositor.isHyprland) return;
         const sid = String(shaderId || "off").trim().toLowerCase();
         if (sid === "" || sid === "off" || sid === "none") {
             stateAdapter.screenShader = "off";
@@ -2279,6 +2315,7 @@ QtObject {
         interval: 90
         repeat: false
         onTriggered: {
+            if (!Compositor.isHyprland) return;
             const sid = String(stateAdapter.screenShader || "off");
             if (sid !== "off" && sid !== "" && sid !== "calibrate") {
                 Quickshell.execDetached([
@@ -2317,6 +2354,7 @@ QtObject {
         stateAdapter.screenShader = neutral ? "off" : "calibrate";
         stateFile.writeAdapter();
         calShaderDebounce.stop();
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([
             root.bin("qs-shader"), "calibrate",
             "--brightness", String(b), "--contrast", String(c),
@@ -2334,6 +2372,7 @@ QtObject {
         interval: 80
         repeat: false
         onTriggered: {
+            if (!Compositor.isHyprland) return;
             Quickshell.execDetached([
                 root.bin("qs-shader"), "calibrate",
                 "--brightness", String(stateAdapter.calBrightness),
@@ -2394,7 +2433,7 @@ QtObject {
     }
 
     function toggleMediaPopup() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeAudioSmooth();
         closeSysMonSmooth();
@@ -2409,7 +2448,7 @@ QtObject {
     }
 
     function toggleAudioPopup() {
-        activeScreen = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        activeScreen = Compositor.focusedMonitorName;
         closeControlCenterSmooth();
         closeMediaSmooth();
         closeSysMonSmooth();
@@ -2447,7 +2486,7 @@ QtObject {
     // Apply appearance settings live in Hyprland via hyprctl eval (Pure Kawase Frosted or Solid matte)
     function applyHyprAppearance() {
         stateFile.writeAdapter();
-        if (gameMode) return;
+        if (!Compositor.isHyprland || gameMode) return;
         const isSolid = (glassMode === "solid");
         const actOp = isSolid ? 1.0 : activeOpacity;
         const inactOp = isSolid ? 1.0 : Math.max(0.65, Math.round((activeOpacity - 0.06) * 100) / 100);
@@ -2494,6 +2533,7 @@ QtObject {
         stateAdapter.cursorTheme = cleanTheme;
         stateAdapter.cursorSize = clampedSize;
         stateFile.writeAdapter();
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached(["hyprctl", "setcursor", cleanTheme, String(clampedSize)]);
         cursorSyncTimer.restart();
     }
@@ -2594,6 +2634,7 @@ QtObject {
             widgetShapesJson: String(stateAdapter.widgetShapesJson || "{}"),
             widgetOpacitiesJson: String(stateAdapter.widgetOpacitiesJson || "{}"),
             widgetLocksJson: String(stateAdapter.widgetLocksJson || "{}"),
+            customWidgetsJson: String(stateAdapter.customWidgetsJson || "{}"),
             wPhotoPath: String(stateAdapter.wPhotoPath || ""),
             wCountdownTitle: String(stateAdapter.wCountdownTitle || ""),
             wCountdownDate: String(stateAdapter.wCountdownDate || ""),
@@ -2650,6 +2691,7 @@ QtObject {
         stateAdapter.widgetShapesJson = String(snap.widgetShapesJson || "{}");
         stateAdapter.widgetOpacitiesJson = String(snap.widgetOpacitiesJson || "{}");
         stateAdapter.widgetLocksJson = String(snap.widgetLocksJson || "{}");
+        if (snap.customWidgetsJson !== undefined) stateAdapter.customWidgetsJson = String(snap.customWidgetsJson || "{}");
         if (snap.wPhotoPath !== undefined) stateAdapter.wPhotoPath = String(snap.wPhotoPath);
         if (snap.wCountdownTitle !== undefined) stateAdapter.wCountdownTitle = String(snap.wCountdownTitle);
         if (snap.wCountdownDate !== undefined) stateAdapter.wCountdownDate = String(snap.wCountdownDate);
@@ -2770,6 +2812,21 @@ QtObject {
     function toggleDesktopWidget(key, recordUndo) {
         if (!key) return;
         if (recordUndo) pushDesktopUndo();
+        if (isPluginWidgetKey(key)) {
+            const pid = pluginIdFromKey(key);
+            const map = Object.assign({}, customWidgetsMap);
+            const prev = (map[pid] && typeof map[pid] === "object") ? Object.assign({}, map[pid]) : ({ enabled: false, x: 0.50, y: 0.50 });
+            const nextEn = !prev.enabled;
+            prev.enabled = nextEn;
+            if (prev.x === undefined) prev.x = 0.50;
+            if (prev.y === undefined) prev.y = 0.50;
+            map[pid] = prev;
+            stateAdapter.customWidgetsJson = JSON.stringify(map);
+            if (nextEn) selectedDesktopWidget = key;
+            else if (selectedDesktopWidget === key) selectedDesktopWidget = "";
+            stateFile.writeAdapter();
+            return;
+        }
         const next = !stateAdapter[key];
         stateAdapter[key] = next;
         if (next) selectedDesktopWidget = key;
@@ -2826,6 +2883,17 @@ QtObject {
     function setWidgetPos(key, nx, ny) {
         const cx = Math.max(0.0, Math.min(1.0, Math.round(nx * 1000) / 1000));
         const cy = Math.max(0.0, Math.min(1.0, Math.round(ny * 1000) / 1000));
+        if (isPluginWidgetKey(key)) {
+            const pid = pluginIdFromKey(key);
+            const map = Object.assign({}, customWidgetsMap);
+            const prev = (map[pid] && typeof map[pid] === "object") ? Object.assign({}, map[pid]) : ({ enabled: true, x: cx, y: cy });
+            prev.x = cx;
+            prev.y = cy;
+            map[pid] = prev;
+            stateAdapter.customWidgetsJson = JSON.stringify(map);
+            stateFile.writeAdapter();
+            return;
+        }
         stateAdapter[key + "X"] = cx;
         stateAdapter[key + "Y"] = cy;
         stateFile.writeAdapter();
@@ -2850,6 +2918,17 @@ QtObject {
         stateAdapter.widgetShapesJson = "{}";
         stateAdapter.widgetOpacitiesJson = "{}";
         stateAdapter.widgetLocksJson = "{}";
+        // Reset enabled custom plugin positions back to center without removing them
+        const curCustom = customWidgetsMap;
+        const resetCustom = {};
+        const cKeys = Object.keys(curCustom);
+        for (let i = 0; i < cKeys.length; i++) {
+            const ck = cKeys[i];
+            if (curCustom[ck] && curCustom[ck].enabled) {
+                resetCustom[ck] = { enabled: true, x: 0.50, y: 0.50 };
+            }
+        }
+        stateAdapter.customWidgetsJson = JSON.stringify(resetCustom);
         stateFile.writeAdapter();
     }
 
@@ -3183,7 +3262,7 @@ QtObject {
     }
 
     function applyGameModeHypr() {
-        if (!gameMode) return;
+        if (!Compositor.isHyprland || !gameMode) return;
         const animOn = stateAdapter.gameKeepAnims && (animSpeed !== "instant");
         const blurOn = stateAdapter.gameKeepBlur && (glassMode !== "solid");
         const shadowOn = stateAdapter.gameKeepShadows && !!shadowEnabled;
@@ -3235,8 +3314,10 @@ QtObject {
 
             showStatusOsd("󰊴", gameModeAutoTriggered ? "Auto Game Mode ON" : "Game Mode ON", (triggerName ? (triggerName + " · ") : "") + "Blur & anims paused", true);
         } else {
-            const animOn = (animSpeed !== "instant") ? "true" : "false";
-            Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=" + (shadowEnabled ? "true" : "false") + "}}})"]);
+            if (Compositor.isHyprland) {
+                const animOn = (animSpeed !== "instant") ? "true" : "false";
+                Quickshell.execDetached(["hyprctl", "eval", "hl.config({animations={enabled=" + animOn + "},decoration={shadow={enabled=" + (shadowEnabled ? "true" : "false") + "}}})"]);
+            }
             applyHyprAppearance();
 
             // Restore pre-game EQ snapshot cleanly
@@ -3266,15 +3347,16 @@ QtObject {
     }
 
     function evaluateAutoGameMode() {
-        if (!gameModeAutoFullscreen || !Hyprland.monitors || !Hyprland.toplevels) {
+        const mons = Compositor.monitors || [];
+        const wins = Compositor.windows || [];
+        if (!gameModeAutoFullscreen || wins.length === 0) {
             if (gameMode && gameModeAutoTriggered) setGameMode(false, false, "");
             return;
         }
         const activeWsIds = {};
-        const mons = Hyprland.monitors.values;
         for (let i = 0; i < mons.length; i++) {
-            if (mons[i] && mons[i].activeWorkspace) {
-                activeWsIds[mons[i].activeWorkspace.id] = true;
+            if (mons[i] && mons[i].activeWorkspaceId > 0) {
+                activeWsIds[mons[i].activeWorkspaceId] = true;
             }
         }
         const nonGameRe = /(firefox|chromium|google-chrome|brave|vivaldi|zen|librewolf|mpv|vlc|celluloid|imv|loupe|kitty|alacritty|foot|wezterm|code|obsidian)/i;
@@ -3285,19 +3367,14 @@ QtObject {
             .filter(s => s.length > 0);
 
         let detectedApp = "";
-        const wins = Hyprland.toplevels.values;
         for (let j = 0; j < wins.length; j++) {
             const w = wins[j];
-            if (!w) continue;
-            const ipc = w.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const wsId = w.workspace ? w.workspace.id : (ipc.workspace ? ipc.workspace.id : -999);
-            if (!activeWsIds[wsId]) continue;
+            if (!w || w.hidden) continue;
+            if (mons.length > 0 && !activeWsIds[w.wsId]) continue;
 
-            const cls = String(ipc.class || (w.wayland ? w.wayland.appId : "") || "");
+            const cls = String(w.appClass || "");
             const clsLow = cls.toLowerCase();
-            const title = String(w.title || ipc.title || cls || "");
-            const fsMode = Number(ipc.fullscreen || 0);
+            const title = String(w.title || cls || "");
 
             let customHit = false;
             for (let k = 0; k < customNeedles.length; k++) {
@@ -3311,7 +3388,7 @@ QtObject {
                 detectedApp = title || cls;
                 break;
             }
-            if ((fsMode & 2) !== 0 && cls.length > 0 && !nonGameRe.test(cls)) {
+            if (w.fullscreen && cls.length > 0 && !nonGameRe.test(cls)) {
                 detectedApp = title || cls;
                 break;
             }
@@ -3328,6 +3405,7 @@ QtObject {
         interval: 80
         repeat: false
         onTriggered: {
+            if (!Compositor.isHyprland) return;
             const t = Math.max(1500, Math.min(6500, Math.round(Number(root.nightLightTemp) || 4200)));
             const cmd = root.nightLight
                 ? "(pgrep -x hyprsunset >/dev/null || (nohup hyprsunset >/dev/null 2>&1 & sleep 0.3)); hyprctl hyprsunset temperature " + t
@@ -3589,23 +3667,29 @@ QtObject {
         kbOptions = cleanOptions;
         stateFile.writeAdapter();
 
-        const batch = "keyword input:kb_layout " + cleanLayout
-            + " ; keyword input:kb_variant " + cleanVariant
-            + " ; keyword input:kb_options " + cleanOptions;
-        Quickshell.execDetached(["hyprctl", "--batch", batch]);
+        if (Compositor.isHyprland) {
+            const batch = "keyword input:kb_layout " + cleanLayout
+                + " ; keyword input:kb_variant " + cleanVariant
+                + " ; keyword input:kb_options " + cleanOptions;
+            Quickshell.execDetached(["hyprctl", "--batch", batch]);
+        }
         showStatusOsd("󰌌", "Keyboard: " + cleanLayout.toUpperCase(), cleanVariant || "XKB Live", true);
     }
 
     property Timer hyprAnimReloadTimer: Timer {
         interval: 220
         repeat: false
-        onTriggered: Quickshell.execDetached([root.bin("qs-hypr-sync"), "animations"])
+        onTriggered: {
+            if (Compositor.isHyprland) Quickshell.execDetached([root.bin("qs-hypr-sync"), "animations"]);
+        }
     }
 
     property Timer hyprWinReloadTimer: Timer {
         interval: 220
         repeat: false
-        onTriggered: Quickshell.execDetached(["hyprctl", "reload"])
+        onTriggered: {
+            if (Compositor.isHyprland) Compositor.reloadConfig();
+        }
     }
 
     function setAnimSpeed(speed) {
@@ -3658,6 +3742,7 @@ QtObject {
 
     // --- Kova Studio Graphical Keybind Editor (synced to ~/.config/hypr/modules/user_binds.lua) ---
     function syncUserHypr(target) {
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([root.bin("qs-hypr-sync"), target || "all"]);
     }
 
@@ -3718,6 +3803,7 @@ QtObject {
     }
 
     function toggleActiveWindowSurface() {
+        if (!Compositor.isHyprland) return;
         if (activeSurfaceProc.running) return;
         activeSurfaceProc.running = true;
     }
@@ -3893,7 +3979,12 @@ QtObject {
             animWindowsEnabled: animWindowsEnabled,
             animWorkspacesEnabled: animWorkspacesEnabled,
             animLayersEnabled: animLayersEnabled,
-            animBorderEnabled: animBorderEnabled
+            animBorderEnabled: animBorderEnabled,
+            customWidgetsJson: String(stateAdapter.customWidgetsJson || "{}"),
+            widgetScalesJson: String(stateAdapter.widgetScalesJson || "{}"),
+            widgetShapesJson: String(stateAdapter.widgetShapesJson || "{}"),
+            widgetOpacitiesJson: String(stateAdapter.widgetOpacitiesJson || "{}"),
+            widgetLocksJson: String(stateAdapter.widgetLocksJson || "{}")
         };
         if (existingIdx >= 0) list.splice(existingIdx, 1);
         list.unshift(snap);
@@ -3943,6 +4034,11 @@ QtObject {
         if (p.animSpeed !== undefined) animSpeed = enumVal(p.animSpeed, ["instant", "snappy", "smooth", "bouncy", "minimal"], animSpeed);
         if (p.animDurationScale !== undefined) animDurationScale = clampNum(p.animDurationScale, 0.25, 2.5, animDurationScale);
         if (p.animWindowStyle !== undefined) animWindowStyle = String(p.animWindowStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+        if (p.customWidgetsJson !== undefined) stateAdapter.customWidgetsJson = String(p.customWidgetsJson || "{}");
+        if (p.widgetScalesJson !== undefined) stateAdapter.widgetScalesJson = String(p.widgetScalesJson || "{}");
+        if (p.widgetShapesJson !== undefined) stateAdapter.widgetShapesJson = String(p.widgetShapesJson || "{}");
+        if (p.widgetOpacitiesJson !== undefined) stateAdapter.widgetOpacitiesJson = String(p.widgetOpacitiesJson || "{}");
+        if (p.widgetLocksJson !== undefined) stateAdapter.widgetLocksJson = String(p.widgetLocksJson || "{}");
         if (p.animWorkspaceStyle !== undefined) animWorkspaceStyle = String(p.animWorkspaceStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
         if (p.animLayerStyle !== undefined) animLayerStyle = String(p.animLayerStyle || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
         if (p.springStiffness !== undefined) springStiffness = Math.round(clampNum(p.springStiffness, 100, 900, springStiffness));
@@ -4199,31 +4295,22 @@ QtObject {
         onTriggered: root.evaluateLiveWallAutoPause()
     }
 
-    property Timer hyprToplevelRefreshTimer: Timer {
-        interval: 60
-        repeat: false
-        onTriggered: Hyprland.refreshToplevels()
-    }
-
-    property Connections hyprEventWatcher: Connections {
-        target: Hyprland
-        function onRawEvent(ev) {
-            if (!ev || !ev.name) return;
-            const n = ev.name;
-            if (n === "movewindow" || n === "movewindowv2" || n === "changefloatingmode"
-                || n === "fullscreen" || n === "openwindow"
-                || n === "closewindow" || n === "workspace" || n === "workspacev2") {
-                hyprToplevelRefreshTimer.restart();
-                if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
-                    gameModeCheckTimer.restart();
-                }
-                if (root.liveWallEnabled && root.liveWallAutoPause && root.liveWallKind !== "gif") {
-                    liveWallPauseTimer.restart();
-                }
-            } else if (n === "activewindow") {
-                if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
-                    gameModeCheckTimer.restart();
-                }
+    property Connections compositorEventWatcher: Connections {
+        target: Compositor
+        function onWindowsChanged() {
+            if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
+                gameModeCheckTimer.restart();
+            }
+            if (root.liveWallEnabled && root.liveWallAutoPause && root.liveWallKind !== "gif") {
+                liveWallPauseTimer.restart();
+            }
+        }
+        function onActiveWorkspaceIdChanged() {
+            if (root.gameModeAutoFullscreen || root.gameModeAutoTriggered) {
+                gameModeCheckTimer.restart();
+            }
+            if (root.liveWallEnabled && root.liveWallAutoPause && root.liveWallKind !== "gif") {
+                liveWallPauseTimer.restart();
             }
         }
     }
@@ -4708,6 +4795,7 @@ QtObject {
             property string widgetShapesJson: "{}"
             property string widgetOpacitiesJson: "{}"
             property string widgetLocksJson: "{}"
+            property string customWidgetsJson: "{}"
 
             property string weatherCity: "Gorzów Wlkp."
             property real weatherLat: 52.7325
@@ -4785,17 +4873,24 @@ QtObject {
             "    try: os.remove(f)\n" +
             "    except OSError: pass\n" +
             "mon = ''\n" +
-            "try:\n" +
-            "    ms = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True, timeout=2))\n" +
-            "    for m in ms:\n" +
-            "        if m.get('focused'): mon = m.get('name', ''); break\n" +
-            "    if not mon and ms: mon = ms[0].get('name', '')\n" +
-            "except Exception: pass\n" +
             "cx = cy = None\n" +
-            "try:\n" +
-            "    cp = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j'], text=True, timeout=2))\n" +
-            "    cx, cy = cp.get('x'), cp.get('y')\n" +
-            "except Exception: pass\n" +
+            "if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE') and shutil.which('hyprctl'):\n" +
+            "    try:\n" +
+            "        ms = json.loads(subprocess.check_output(['hyprctl', 'monitors', '-j'], text=True, timeout=2))\n" +
+            "        for m in ms:\n" +
+            "            if m.get('focused'): mon = m.get('name', ''); break\n" +
+            "        if not mon and ms: mon = ms[0].get('name', '')\n" +
+            "    except Exception: pass\n" +
+            "    try:\n" +
+            "        cp = json.loads(subprocess.check_output(['hyprctl', 'cursorpos', '-j'], text=True, timeout=2))\n" +
+            "        cx, cy = cp.get('x'), cp.get('y')\n" +
+            "    except Exception: pass\n" +
+            "elif os.environ.get('NIRI_SOCKET') and shutil.which('niri'):\n" +
+            "    try:\n" +
+            "        ws = json.loads(subprocess.check_output(['niri', 'msg', '--json', 'workspaces'], text=True, timeout=2))\n" +
+            "        for w in ws:\n" +
+            "            if w.get('is_focused') and w.get('output'): mon = w['output']; break\n" +
+            "    except Exception: pass\n" +
             "fd, out = tempfile.mkstemp(prefix='loupe-', suffix='.png', dir=ldir)\n" +
             "os.close(fd)\n" +
             "cmd = ['grim', '-o', mon, out] if mon else ['grim', out]\n" +

@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell.Hyprland
 import "../services"
 
 // Kova Expressive Workspaces — 7 Live Visual Styles:
@@ -9,6 +8,7 @@ Item {
     id: root
 
     property var targetMonitor: null
+    property string targetScreenName: ""
     property int count: Math.max(4, Math.min(10, ShellState.barWorkspaceCount || 6))
     signal workspaceHovered(int wsId, real localCenterX)
     signal workspaceExited()
@@ -32,7 +32,8 @@ Item {
         : Math.max(slotW, count * stride - slotGap + pillPadX * 2)
     implicitHeight: slotH
 
-    readonly property int activeWsId: targetMonitor?.activeWorkspace?.id ?? (Hyprland.focusedMonitor?.activeWorkspace?.id ?? 1)
+    readonly property string _screenName: targetScreenName || (targetMonitor && targetMonitor.name ? String(targetMonitor.name) : "")
+    readonly property int activeWsId: targetMonitor?.activeWorkspaceId ?? Compositor.activeWorkspaceIdForScreen(_screenName)
     readonly property int activeIdx: Math.max(0, Math.min(count - 1, activeWsId - 1))
     readonly property bool activeInRange: activeWsId >= 1 && activeWsId <= count
     property int prevWsId: 1
@@ -46,11 +47,7 @@ Item {
     }
 
     function isWsOccupied(wsId) {
-        const list = Hyprland.workspaces ? Hyprland.workspaces.values : [];
-        for (let i = 0; i < list.length; i++) {
-            if (list[i].id === wsId) return true;
-        }
-        return false;
+        return Compositor.isWorkspaceOccupied(wsId, _screenName);
     }
 
     // =========================================================================
@@ -134,7 +131,7 @@ Item {
                     onExited: root.workspaceExited()
                     onClicked: {
                         root.workspaceExited();
-                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + barSlot.wsId + " })");
+                        Compositor.focusWorkspace(barSlot.wsId);
                     }
                 }
             }
@@ -280,7 +277,7 @@ Item {
                     onExited: root.workspaceExited()
                     onClicked: {
                         root.workspaceExited();
-                        Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsSlot.wsId + " })");
+                        Compositor.focusWorkspace(wsSlot.wsId);
                     }
                 }
             }

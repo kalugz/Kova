@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 // Kova Instant Alt+Tab MRU Window Switcher (hold Alt + tap Tab, release Alt to switch)
@@ -15,25 +14,18 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
 
     readonly property var mruWindows: {
-        const raw = Hyprland.toplevels ? Hyprland.toplevels.values : [];
+        const raw = Compositor.windows || [];
         const out = [];
         for (let i = 0; i < raw.length; i++) {
-            const t = raw[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const wsId = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 0);
-            const appClass = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
-            const title = t.title || (t.wayland ? t.wayland.title : "") || appClass || "Window";
-            const hist = (ipc.focusHistoryID !== undefined && ipc.focusHistoryID !== null) ? Number(ipc.focusHistoryID) : 999;
+            const w = raw[i];
+            if (!w || w.hidden) continue;
             out.push({
-                toplevel: t,
-                wayland: t.wayland,
-                wsId: wsId,
-                appClass: appClass,
-                title: title,
-                focusHistoryID: hist,
-                address: t.address || ""
+                wayland: w.wayland || null,
+                wsId: w.wsId || 0,
+                appClass: w.appClass || "",
+                title: w.title || w.appClass || "Window",
+                focusHistoryID: w.focusHistoryID !== undefined ? Number(w.focusHistoryID) : 999,
+                address: w.addr || w.id || ""
             });
         }
         out.sort((a, b) => a.focusHistoryID - b.focusHistoryID);
@@ -83,9 +75,7 @@ PanelWindow {
     function activateItem(item) {
         ShellState.altTabOpen = false;
         if (!item) return;
-        if (item.wsId > 0) {
-            Hyprland.dispatch("hl.dsp.focus({ workspace = " + item.wsId + " })");
-        }
+        Compositor.focusWindow(item.address, item.wsId);
         if (item.wayland) {
             item.wayland.activate();
         }

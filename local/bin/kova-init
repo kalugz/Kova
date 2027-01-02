@@ -95,7 +95,7 @@ if [[ -z "$SOURCE_DIR" ]]; then
 fi
 
 SOURCE_DIR_CANON="$(readlink -f "$SOURCE_DIR")"
-KOVA_VER="5.0.2"
+KOVA_VER="5.1.0"
 [[ -f "$SOURCE_DIR/VERSION" ]] && KOVA_VER="$(tr -d '[:space:]' < "$SOURCE_DIR/VERSION")"
 
 if [[ "$QUICKSHELL_ONLY" == "1" ]]; then

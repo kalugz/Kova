@@ -4,7 +4,6 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -60,10 +59,30 @@ PanelWindow {
     readonly property real stageH: isStudioHost ? Math.round(stageFitH) : height
     readonly property real stageScale: stageW / Math.max(1, width)
 
+    function widgetDimsFor(key) {
+        if (!key) return null;
+        if (widgetDims[key]) return widgetDims[key];
+        if (ShellState.isPluginWidgetKey(key)) {
+            const p = PluginManager.pluginByKey(key);
+            if (p) return [Number(p.defaultWidth || 280), Number(p.defaultHeight || 140)];
+        }
+        return null;
+    }
+
+    readonly property var activePluginManifests: {
+        const list = PluginManager.plugins || [];
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            if (p && ShellState.isWidgetEnabled(p.key)) out.push(p);
+        }
+        return out;
+    }
+
     readonly property var selectedWidgetStageRect: {
         const k = ShellState.selectedDesktopWidget;
-        if (!isStudioHost || ShellState.studioEditTab !== "desktop" || !k || !widgetDims[k] || !ShellState[k]) return null;
-        const dims = widgetDims[k];
+        const dims = widgetDimsFor(k);
+        if (!isStudioHost || ShellState.studioEditTab !== "desktop" || !k || !dims || !ShellState.isWidgetEnabled(k)) return null;
         const sc = ShellState.widgetScale(k);
         const effW = dims[0] * sc;
         const effH = dims[1] * sc;
@@ -71,8 +90,8 @@ PanelWindow {
         const ch = Math.max(1, height);
         const availW = Math.max(1, cw - effW - 48);
         const availH = Math.max(1, ch - effH - 152);
-        const normX = Number(ShellState[k + "X"] || 0);
-        const normY = Number(ShellState[k + "Y"] || 0);
+        const normX = ShellState.widgetPosX(k);
+        const normY = ShellState.widgetPosY(k);
         const cx = Math.max(24, Math.min(cw - effW - 24, Math.round((24 + normX * availW) / 8) * 8));
         const cy = Math.max(68, Math.min(ch - effH - 84, Math.round((68 + normY * availH) / 8) * 8));
         return {
@@ -109,15 +128,15 @@ PanelWindow {
 
     function nudgeSelectedWidget(dxPx, dyPx) {
         const k = ShellState.selectedDesktopWidget;
-        if (!k || !widgetDims[k] || ShellState.widgetLocked(k)) return;
-        const dims = widgetDims[k];
+        const dims = widgetDimsFor(k);
+        if (!k || !dims || ShellState.widgetLocked(k)) return;
         const sc = ShellState.widgetScale(k);
         const effW = dims[0] * sc;
         const effH = dims[1] * sc;
         const availW = Math.max(1, deskCanvas.width - effW - 48);
         const availH = Math.max(1, deskCanvas.height - effH - 152);
-        const curX = 24 + Number(ShellState[k + "X"] || 0) * availW;
-        const curY = 68 + Number(ShellState[k + "Y"] || 0) * availH;
+        const curX = 24 + ShellState.widgetPosX(k) * availW;
+        const curY = 68 + ShellState.widgetPosY(k) * availH;
         const nextX = Math.max(24, Math.min(deskCanvas.width - effW - 24, curX + dxPx));
         const nextY = Math.max(68, Math.min(deskCanvas.height - effH - 84, curY + dyPx));
         ShellState.pushDesktopUndo();
@@ -216,26 +235,7 @@ PanelWindow {
     }
 
     // Pause behind-window Cava animations whenever any window covers this monitor's workspace (prevents full-screen GPU re-blur!)
-    readonly property bool workspaceEmpty: {
-        if (!screen || !Hyprland.monitors || !Hyprland.toplevels) return true;
-        const mons = Hyprland.monitors.values;
-        let activeWsId = -1;
-        for (let i = 0; i < mons.length; i++) {
-            if (mons[i] && mons[i].name === screen.name && mons[i].activeWorkspace) {
-                activeWsId = mons[i].activeWorkspace.id;
-                break;
-            }
-        }
-        if (activeWsId < 0) return true;
-        const wins = Hyprland.toplevels.values;
-        for (let j = 0; j < wins.length; j++) {
-            const w = wins[j];
-            if (!w) continue;
-            const wsId = w.workspace ? w.workspace.id : (w.lastIpcObject && w.lastIpcObject.workspace ? w.lastIpcObject.workspace.id : -999);
-            if (wsId === activeWsId) return false;
-        }
-        return true;
-    }
+    readonly property bool workspaceEmpty: !Compositor.hasWindowOnScreen(screen ? screen.name : "", false)
 
     // No restrictive mask needed on WlrLayer.Bottom: normal windows sit above natively,
     // and catching empty-desktop clicks right here eliminates a duplicate full-screen DesktopClickCatcher EGL swapchain!
@@ -1916,6 +1916,92 @@ PanelWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ======================================================
+        // 14. CUSTOM QML WIDGET PLUGINS (Strictly lazy-loaded: ONLY active plugins mounted!)
+        // ======================================================
+        Repeater {
+            model: deskWin.activePluginManifests
+
+            Item {
+                id: plugWrap
+                required property var modelData
+                readonly property string pKey: modelData.key
+                anchors.fill: parent
+                z: plugCard.z
+
+                DraggableCard {
+                    id: plugCard
+                    canvasItem: deskCanvas
+                    widgetKey: plugWrap.pKey
+                    widgetTitle: plugWrap.modelData.name
+                    normX: ShellState.widgetPosX(plugWrap.pKey)
+                    normY: ShellState.widgetPosY(plugWrap.pKey)
+                    width: plugWrap.modelData.defaultWidth
+                    height: plugWrap.modelData.defaultHeight
+                    cornerRadius: 24
+                    onDragGuideChanged: (cx, cy) => { deskWin.guideCenterX = cx; deskWin.guideCenterY = cy; }
+
+                    readonly property var pluginApi: PluginManager.buildPluginApi(
+                        plugWrap.modelData,
+                        plugCard.width,
+                        plugCard.height,
+                        ShellState.desktopEditMode
+                    )
+
+                    onPluginApiChanged: {
+                        if (plugLoader.item && "kova" in plugLoader.item) {
+                            plugLoader.item.kova = pluginApi;
+                        }
+                    }
+
+                    Loader {
+                        id: plugLoader
+                        anchors.fill: parent
+                        active: true
+                        asynchronous: true
+                        source: "file://" + encodeURI(plugWrap.modelData.entryPath) + "?rev=" + PluginManager.reloadRev
+                        onLoaded: {
+                            if (item && "kova" in item) {
+                                item.kova = plugCard.pluginApi;
+                            }
+                        }
+                        onStatusChanged: {
+                            if (status === Loader.Error) {
+                                console.warn("[Kova PluginManager] Failed to load plugin:", plugWrap.modelData.id, plugWrap.modelData.entryPath);
+                            }
+                        }
+                    }
+
+                    // Safe error fallback card — a broken plugin never crashes Kova Shell or the Bar
+                    ColumnLayout {
+                        visible: plugLoader.status === Loader.Error
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text { text: "󰀦"; font.family: Theme.fontIcon; font.pixelSize: 15; color: Theme.errorColor }
+                            Text {
+                                text: plugWrap.modelData.name + " · Plugin Error"
+                                font.family: Theme.fontUi; font.pixelSize: 12; font.bold: true
+                                color: Theme.errorColor
+                                elide: Text.ElideRight; Layout.fillWidth: true
+                            }
+                        }
+                        Text {
+                            text: "Check QML syntax in " + plugWrap.modelData.entry
+                            font.family: Theme.fontMono; font.pixelSize: 10
+                            color: Theme.fgSurfaceVariant
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
                         }
                     }
                 }

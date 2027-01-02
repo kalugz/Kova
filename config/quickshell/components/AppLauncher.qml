@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -196,22 +195,20 @@ PanelWindow {
         return base;
     }
 
-    // Open Hyprland Windows (/ prefix)
+    // Open Compositor Windows (/ prefix)
     readonly property var filteredWindows: {
-        if (!isWinMode || !Hyprland.toplevels) return [];
+        if (!isWinMode) return [];
         const q = query.trim().slice(1).trim().toLowerCase();
-        const raw = Hyprland.toplevels.values;
+        const raw = Compositor.windows || [];
         const out = [];
         for (let i = 0; i < raw.length; i++) {
-            const t = raw[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            if (ipc.hidden) continue;
-            const cls = String(ipc.class || (t.wayland ? t.wayland.appId : "") || "");
-            const title = String(t.title || ipc.title || cls || "Window");
-            const wsId = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 0);
-            const mon = t.monitor ? t.monitor.name : "";
-            const addr = ipc.address || t.address || "";
+            const w = raw[i];
+            if (!w || w.hidden) continue;
+            const cls = String(w.appClass || "");
+            const title = String(w.title || cls || "Window");
+            const wsId = w.wsId || 0;
+            const mon = w.output || "";
+            const addr = w.addr || w.id || "";
             const hay = (title + " " + cls + " ws " + wsId + " " + mon).toLowerCase();
             if (q.length === 0 || hay.includes(q)) {
                 out.push({
@@ -221,7 +218,7 @@ PanelWindow {
                     desc: (wsId < 0 ? "Special" : ("WS " + wsId)) + (cls ? ("  ·  " + cls) : "") + (mon ? ("  ·  " + mon) : ""),
                     addr: addr,
                     wsId: wsId,
-                    wayland: t.wayland || null
+                    wayland: w.wayland || null
                 });
             }
         }
@@ -728,7 +725,7 @@ PanelWindow {
             case "welcome":   ShellState.openWelcome(); break;
             case "sysupd":    UpdateService.launchUpgrade(); break;
             case "about":     ShellState.toggleAbout(); break;
-            case "reload":    Quickshell.execDetached(["hyprctl", "reload"]); break;
+            case "reload":    Compositor.reloadConfig(); break;
             case "sync":      Quickshell.execDetached(["bash", "-lc", "R=\"$HOME/Kova\"; [ -x \"$R/sync-from-system.sh\" ] || R=\"$HOME/Vitrum\"; \"$R/sync-from-system.sh\" && notify-send -a 'Kova' 'Synced to Repo' 'Ready to commit & push!'"]); break;
             case "update":    Quickshell.execDetached([ShellState.bin("kova-update")]); break;
             case "restart":   ShellState.restartShellClean(); break;
@@ -750,8 +747,7 @@ PanelWindow {
             runActionId(item.id);
         } else if (isWinMode) {
             ShellState.closeAll();
-            if (item.addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + item.addr + "' })");
-            else if (item.wsId > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = " + item.wsId + " })");
+            Compositor.focusWindow(item.addr, item.wsId);
             if (item.wayland) item.wayland.activate();
         } else if (isClipMode) {
             ShellState.copyClipboardItem(item.clipId);
@@ -774,7 +770,7 @@ PanelWindow {
         const list = filteredWindows;
         if (list.length > 0 && selectedIndex >= 0 && selectedIndex < list.length) {
             const it = list[selectedIndex];
-            if (it && it.addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + it.addr + "' })");
+            if (it && it.addr) Compositor.closeWindow(it.addr);
             else if (it && it.wayland) it.wayland.close();
         }
     }

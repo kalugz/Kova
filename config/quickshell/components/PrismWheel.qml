@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -32,20 +31,9 @@ PanelWindow {
     readonly property real padPx:    16
     readonly property real itemSize: (outerR + padPx) * 2
 
-    readonly property var hyprMon: {
-        if (!screen || !Hyprland.monitors) return null;
-        const ms = Hyprland.monitors.values;
-        for (let i = 0; i < ms.length; i++) {
-            if (ms[i] && ms[i].name === screen.name) return ms[i];
-        }
-        return null;
-    }
-    readonly property real monX: (hyprMon && hyprMon.lastIpcObject && hyprMon.lastIpcObject.x !== undefined)
-        ? Number(hyprMon.lastIpcObject.x)
-        : (hyprMon && hyprMon.x !== undefined ? Number(hyprMon.x) : 0)
-    readonly property real monY: (hyprMon && hyprMon.lastIpcObject && hyprMon.lastIpcObject.y !== undefined)
-        ? Number(hyprMon.lastIpcObject.y)
-        : (hyprMon && hyprMon.y !== undefined ? Number(hyprMon.y) : 0)
+    readonly property var compMon: Compositor.monitorForScreen(screen ? screen.name : "")
+    readonly property real monX: compMon ? Number(compMon.x || 0) : 0
+    readonly property real monY: compMon ? Number(compMon.y || 0) : 0
 
     readonly property real safeMargin: outerR + padPx + 14
     readonly property real rawCx: ShellState.prismWheelHasCursor ? (ShellState.prismWheelX - monX) : (screenW * 0.5)

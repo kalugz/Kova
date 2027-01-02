@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "../services"
 
 PanelWindow {
@@ -28,30 +27,22 @@ PanelWindow {
         Qt.callLater(() => { entered = true; });
     }
 
-    // Collect and sort all open Hyprland toplevels
+    // Collect and sort all open compositor windows
     readonly property var allWindows: {
-        const raw = Hyprland.toplevels ? Hyprland.toplevels.values : [];
+        const raw = Compositor.windows || [];
         const out = [];
         for (let i = 0; i < raw.length; i++) {
-            const t = raw[i];
-            if (!t) continue;
-            const ipc = t.lastIpcObject || {};
-            const wsId = t.workspace ? t.workspace.id : (ipc.workspace ? ipc.workspace.id : 0);
-            const wsName = t.workspace ? t.workspace.name : (ipc.workspace ? ipc.workspace.name : String(wsId));
-            const appClass = ipc.class || (t.wayland ? t.wayland.appId : "") || "";
-            const title = t.title || (t.wayland ? t.wayland.title : "") || appClass || "Window";
-            const monName = t.monitor ? t.monitor.name : "";
-            const isActive = t.wayland ? !!t.wayland.activated : false;
+            const w = raw[i];
+            if (!w || w.hidden) continue;
             out.push({
-                toplevel: t,
-                wayland: t.wayland,
-                wsId: wsId,
-                wsName: wsName,
-                appClass: appClass,
-                title: title,
-                monitor: monName,
-                isActive: isActive,
-                address: t.address || ""
+                wayland: w.wayland || null,
+                wsId: w.wsId || 0,
+                wsName: w.wsName || String(w.wsId || 0),
+                appClass: w.appClass || "",
+                title: w.title || w.appClass || "Window",
+                monitor: w.output || "",
+                isActive: !!w.focused,
+                address: w.addr || w.id || ""
             });
         }
         out.sort((a, b) => {
@@ -112,17 +103,21 @@ PanelWindow {
     function activateWindow(item) {
         if (!item) return;
         ShellState.closeAll();
-        if (item.wsId > 0) {
-            Hyprland.dispatch("hl.dsp.focus({ workspace = " + item.wsId + " })");
-        }
+        Compositor.focusWindow(item.address, item.wsId);
         if (item.wayland) {
             item.wayland.activate();
         }
     }
 
     function closeWindow(item) {
-        if (!item || !item.wayland) return;
-        item.wayland.close();
+        if (!item) return;
+        if (item.wayland) {
+            item.wayland.close();
+        } else if (item.address) {
+            Compositor.closeWindow(item.address);
+        } else {
+            return;
+        }
         if (selectedIndex >= filteredWindows.length - 1 && selectedIndex > 0) {
             selectedIndex -= 1;
         }

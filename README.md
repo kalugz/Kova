@@ -325,12 +325,88 @@ kova-ctl --doctor --copy
 
 ---
 
+## Multi-WM Support (Hyprland & Niri)
+
+Kova routes workspace, window, and monitor state through a lazy-loaded `Compositor` abstraction (`services/Compositor.qml`), loading **only** the backend matching your active Wayland session (`HYPRLAND_INSTANCE_SIGNATURE` → `hyprland`, `NIRI_SOCKET` → `niri`):
+
+| Capability | Hyprland 0.57+ (Lua) | Niri (`event-stream`) |
+| :--- | :---: | :---: |
+| Top / Bottom / Side Bars, Workspaces & Active Window | Native (`Quickshell.Hyprland`) | Native (`niri msg --json event-stream`, 0% polling) |
+| Dock, App Launcher (`/` windows), Alt+Tab, Overview, OSD | Full (incl. `ScreencopyView`) | Full window focus/close & MRU |
+| Kova Hub, Notifications, Wallpapers, Studio Canvas & Plugins | Full | Full |
+| Live Kawase Blur Sync, GPU Shaders, Display/Keybinds Lua | Full | Isolated & skipped cleanly (no errors) |
+
+<details>
+<summary>Quick Niri setup (<code>~/.config/niri/config.kdl</code>)</summary>
+
+```kdl
+// Start Kova Shell (uses ~/.config/quickshell first, falls back to /usr/share/kova)
+spawn-at-startup "kova-shell"
+
+binds {
+    Mod+R      { spawn "qs" "ipc" "call" "shell" "toggleLauncher"; }
+    Mod+Space  { spawn "qs" "ipc" "call" "shell" "toggleControlCenter"; }
+    Mod+A      { spawn "qs" "ipc" "call" "shell" "toggleMediaPopup"; }
+    Mod+W      { spawn "qs" "ipc" "call" "shell" "toggleWallpaperPicker"; }
+    Mod+Alt+W  { spawn "qs" "ipc" "call" "shell" "toggleDesktopEdit"; }
+    Mod+Comma  { spawn "qs" "ipc" "call" "shell" "toggleSettings"; }
+    Mod+Escape { spawn "qs" "ipc" "call" "shell" "togglePowerMenu"; }
+}
+```
+
+</details>
+
+---
+
+## Custom Widgets (QML Plugin System)
+
+Build your own Matugen-themed desktop widgets with zero idle overhead — `PluginManager` scans **`~/.config/kova/widgets/`** (with `/usr/share/kova/widgets/` fallback) and mounts **only** widgets enabled in **Studio Canvas (`SUPER + Alt + W`)** inside error-isolated `Loader` cards (a broken widget shows an inline error card and never crashes the shell or bar).
+
+### Try the included example
+
+```bash
+mkdir -p ~/.config/kova/widgets
+cp -r ~/Kova/examples/widgets/hello-kova ~/.config/kova/widgets/
+```
+
+Then press **`SUPER + Alt + W`**, click **Reload (`󰑐`)** under **Custom Plugins**, and toggle **Hello Kova**. Positions, scales, shapes, opacity, and locks persist across Undo/Redo, Kova Profiles, and `kova-ctl export-profile` / `import-profile`.
+
+<details>
+<summary>Plugin structure (<code>manifest.json</code> + <code>Widget.qml</code> API)</summary>
+
+Each plugin lives in its own folder (`~/.config/kova/widgets/<id>/`):
+
+```json
+{
+  "id": "hello-kova",
+  "name": "Hello Kova",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "icon": "󰅶",
+  "entry": "Widget.qml",
+  "defaultWidth": 288,
+  "defaultHeight": 124,
+  "description": "Custom Matugen-themed desktop widget."
+}
+```
+
+Declare `property var kova: null` in your `Widget.qml` (see [examples/widgets/hello-kova/Widget.qml](examples/widgets/hello-kova/Widget.qml)) to receive live reactive bindings:
+
+- **`kova.theme`** — live Matugen colors (`primary`, `fgPrimary`, `primaryContainer`, `surface`, `fgSurface`, `fgSurfaceVariant`, `tonalMid`, `tonalHigh`, `hairline`, `errorColor`, `isDark`), fonts (`fontUi`, `fontMono`, `fontIcon`), and radii (`rSm`, `rMd`, `rLg`).
+- **`kova.compositor`** — `name` (`"hyprland"` / `"niri"`), `activeWorkspaceId`, `activeWindowTitle`, `activeWindowClass`, `focusedMonitorName`, `focusWorkspace(id)`, `dispatch(cmd)`.
+- **`kova.manifest` / `kova.width` / `kova.height` / `kova.editMode`** — parsed manifest metadata, current card size, and Studio Canvas edit state.
+- **Hot-reload while developing:** save `Widget.qml` and tap **Reload (`󰑐`)** in Studio Canvas — no Quickshell restart needed.
+
+</details>
+
+---
+
 ## Versioning
 
 Kova follows [Semantic Versioning](https://semver.org/) for the `5.x.x` line (full policy in [CONTRIBUTING.md](CONTRIBUTING.md) and release history in [CHANGELOG.md](CHANGELOG.md)):
 
 - **`5.0.x` (Patch):** bugfixes, multi-monitor edge cases, memory/GPU optimizations, packaging fixes, and small UI polish.
-- **`5.1.0` / `5.x.0` (Minor):** backwards-compatible new features, including planned **multi-WM support (Niri, etc.)** and a **QML plugin system**.
+- **`5.1.0` / `5.x.0` (Minor):** backwards-compatible new features, including **multi-WM support (Hyprland + Niri)** and the **QML widget plugin system**.
 - **`6.0.0` (Major):** breaking config or API changes.
 
 ---

@@ -98,7 +98,7 @@ PanelWindow {
     property int pendingDdcVal: 50
 
     function refreshDisplays() {
-        if (!ShellState.displayPanelEnabled) return;
+        if (!Compositor.isHyprland || !ShellState.displayPanelEnabled) return;
         if (!dispListProc.running) dispListProc.running = true;
     }
 
@@ -109,6 +109,7 @@ PanelWindow {
     }
 
     function applyMonitorCfg(mon, newMode, newPos, newScale, newVrr) {
+        if (!Compositor.isHyprland) return;
         const script = ShellState.bin("qs-display");
         Quickshell.execDetached([
             script, "apply", mon.name, newMode, newPos, String(newScale), newVrr ? "1" : "0"
@@ -117,6 +118,7 @@ PanelWindow {
     }
 
     function toggleMonitorEnabled(mon) {
+        if (!Compositor.isHyprland) return;
         if (!mon || (!mon.disabled && !mon.canDisable)) return;
         const script = ShellState.bin("qs-display");
         Quickshell.execDetached([script, "toggle", mon.name, mon.disabled ? "enable" : "disable"]);
@@ -124,10 +126,12 @@ PanelWindow {
     }
 
     function saveMonitorsLua() {
+        if (!Compositor.isHyprland) return;
         if (!dispSaveProc.running) dispSaveProc.running = true;
     }
 
     function applyDisplayPreset(presetId) {
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([ShellState.bin("qs-display"), "preset", presetId]);
         win.dispToastMsg = I18n.t("dispProfileAppliedToast");
         dispToastTimer.restart();
@@ -135,6 +139,7 @@ PanelWindow {
     }
 
     function saveDisplayProfile() {
+        if (!Compositor.isHyprland) return;
         const nm = String(win.dispProfileDraft || "").trim();
         Quickshell.execDetached([ShellState.bin("qs-display"), "profile-save", nm || "Custom"]);
         win.dispProfileDraft = "";
@@ -144,6 +149,7 @@ PanelWindow {
     }
 
     function applyDisplayProfile(profId) {
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([ShellState.bin("qs-display"), "profile-apply", String(profId)]);
         win.dispToastMsg = I18n.t("dispProfileAppliedToast");
         dispToastTimer.restart();
@@ -151,11 +157,13 @@ PanelWindow {
     }
 
     function deleteDisplayProfile(profId) {
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([ShellState.bin("qs-display"), "profile-delete", String(profId)]);
         dispRefreshAfterTimer.restart();
     }
 
     function cycleWorkspaceMonitor(wsNum) {
+        if (!Compositor.isHyprland) return;
         const mons = (win.displayMonitors || []).map(m => String(m.name || "")).filter(n => n.length > 0);
         const cur = String((win.displayWorkspaces && win.displayWorkspaces[String(wsNum)]) || "");
         let next = "auto";
@@ -171,11 +179,13 @@ PanelWindow {
     }
 
     function applyWorkspacePreset(presetId) {
+        if (!Compositor.isHyprland) return;
         Quickshell.execDetached([ShellState.bin("qs-display"), "ws-preset", presetId]);
         dispRefreshAfterTimer.restart();
     }
 
     function toggleWorkspacePersistent() {
+        if (!Compositor.isHyprland) return;
         const next = !win.displayWsPersistent;
         Quickshell.execDetached([ShellState.bin("qs-display"), "ws-persistent", next ? "1" : "0"]);
         dispRefreshAfterTimer.restart();
@@ -991,7 +1001,7 @@ PanelWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "v" + String(UpdateService.kovaCurrentVersion || "5.0.2").slice(0, 5)
+                                text: "v" + String(UpdateService.kovaCurrentVersion || "5.1.0").slice(0, 5)
                                 font.family: Theme.fontMono
                                 font.pixelSize: 8
                                 font.bold: true
